@@ -4,3 +4,4 @@ public/media
 public/plan/[a-b]*.png
 public/plan/[d-z]*.png
 public/host2
+public/plan/audio
