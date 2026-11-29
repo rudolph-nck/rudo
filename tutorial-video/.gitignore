@@ -1,3 +1,5 @@
 node_modules
 renders
 public/media
+public/plan/[a-b]*.png
+public/plan/[d-z]*.png

@@ -657,9 +657,17 @@ function layoutFor(wallKind,Wover){
       var sill=best2.y+g/2, head=joints[best2.ix+S.nicheRows]-g/2; // finished opening between tile edges
       var nx=S.nicheX-G.finW/2;
       if(G.tileFit&&G.fits){ // line the niche sides up with the joints of its row, inside the framing
-        var jr=best2.ix, off=(((jr%n)+n)%n)*of*p, base=res.sx+off, aL=S.nicheX-G.avail/2, choice=null;
-        for(var kk=-60;kk<=60;kk++){var cx=base+kk*p, fl=(cx-G.wallLayer)-aL, fr=(aL+G.avail)-(cx+G.finW+G.wallLayer);
-          if(fl>=-0.01&&fr>=-0.01){var dd=Math.abs(cx-nx);if(!choice||dd<choice.d) choice={d:dd,x:cx,fl:fl,fr:fr};}}
+        var jr=best2.ix, off=(((jr%n)+n)%n)*of*p, aL=S.nicheX-G.avail/2;
+        var fitAt=function(sx0){var c=null;for(var kk=-60;kk<=60;kk++){var cx=sx0+off+kk*p, fl=(cx-G.wallLayer)-aL, fr=(aL+G.avail)-(cx+G.finW+G.wallLayer);
+          if(fl>=-0.01&&fr>=-0.01){var dd=Math.abs(cx-nx);if(!c||dd<c.d) c={d:dd,x:cx,fl:fl,fr:fr};}} return c;};
+        var choice=fitAt(res.sx);
+        if(!choice&&S.orient==="h"&&wallKind==="back"){ // the best-looking start puts a joint outside the framing: pick the start with the best end cuts among those where the niche lines up
+          var alt=null;
+          for(var j2=0;j2<240;j2++){var sx2=p*j2/240, c2=fitAt(sx2); if(!c2) continue;
+            var m2=Infinity; for(var r3=0;r3<n;r3++) m2=Math.min(m2,endCuts(pieces(W,tw,g,sx2+r3*of*p)));
+            if(!alt||m2>alt.m+0.01||(Math.abs(m2-alt.m)<=0.01&&c2.d<alt.c.d)) alt={m:m2,sx:sx2,c:c2};}
+          if(alt){choice=alt.c;res.sx=alt.sx;res.minEnd=alt.m;var row1=pieces(W,tw,g,res.sx);res.firstEdge=row1.length?(row1[0].full?row1[0].x:(row1[1]?row1[1].x:row1[0].x)):0;}
+        }
         if(choice){nx=choice.x;res.nicheFit="Sides line up with the grout joints of the niche row. Narrow the framed opening with "+frac(Math.max(0,choice.fl))+" of added framing on the left and "+frac(Math.max(0,choice.fr))+" on the right.";res.nicheFill={l:Math.max(0,choice.fl),r:Math.max(0,choice.fr)};}
       }
       res.niche={x:nx,w:G.finW,sill:sill,h:head-sill,row:best2.ix};
