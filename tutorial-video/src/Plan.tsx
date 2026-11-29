@@ -5,6 +5,7 @@ import "@fontsource/barlow/700.css";
 import "@fontsource/barlow-condensed/700.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import { PLAN, type PlanScene } from "./planScript";
+import { Host3D, endX } from "./Host3D";
 import { useAudioData, visualizeAudio } from "@remotion/media-utils";
 
 export type PlanProps = { durations: number[] };
@@ -707,7 +708,7 @@ const Progress: React.FC<{ chapter: string }> = ({ chapter }) => (
   </div>
 );
 
-const SceneView: React.FC<{ s: PlanScene; index: number; dur: number }> = ({ s, index, dur }) => {
+const SceneView: React.FC<{ s: PlanScene; index: number; dur: number; startX: number }> = ({ s, index, dur, startX }) => {
   const f = useCurrentFrame();
   const Diagram = DIAGRAMS[s.diagram];
   const fade = interpolate(f, [0, 10, dur - 8, dur], [0, 1, 1, 0], clamp);
@@ -719,7 +720,7 @@ const SceneView: React.FC<{ s: PlanScene; index: number; dur: number }> = ({ s, 
         </svg>
       </div>
       <TextPanel s={s} index={index} f={f} dur={dur} />
-      <Host pose={s.pose} f={f} audio={`plan/audio/${s.id}.mp3`} />
+      <Host3D f={f} moves={s.moves} startX={startX} audio={`plan/audio/${s.id}.mp3`} />
       <Progress chapter={s.chapter} />
       <Audio src={staticFile(`plan/audio/${s.id}.mp3`)} />
     </AbsoluteFill>
@@ -736,7 +737,7 @@ export const Plan: React.FC<PlanProps> = ({ durations }) => {
         at += dur;
         return (
           <Sequence key={s.id} from={from} durationInFrames={dur}>
-            <SceneView s={s} index={i} dur={dur} />
+            <SceneView s={s} index={i} dur={dur} startX={i === 0 ? -260 : endX(PLAN[i - 1].moves)} />
           </Sequence>
         );
       })}
