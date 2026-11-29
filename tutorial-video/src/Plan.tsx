@@ -433,7 +433,7 @@ const NicheSlide: React.FC<{ f: number; d: number }> = ({ f, d }) => {
       <line x1={X(L)} y1={Y(NICHE_SILL) + 10} x2={X(L)} y2={Y(NICHE_SILL + NICHE_H) - 10} stroke={C.accent} strokeWidth={5} opacity={ease(f, 20, 40)} />
       <g opacity={showBad * (1 - mv)}>
         <Check x={X(W) + 60} y={Y(60)} ok={false} />
-        <Note x={X(W) + 90} y={Y(64)} w={400} color={C.bad} lines={["Niche centered", `corner slivers ${fr(smallest(NICHE_L_CENTER))}`]} o={1} />
+        <Note x={X(W) + 90} y={Y(64)} w={400} color={C.bad} lines={["Niche centered", "corner slivers ≈ 1-3/4″"]} o={1} />
       </g>
       <g opacity={mv}>
         <Check x={X(W) + 60} y={Y(60)} ok />
