@@ -620,11 +620,16 @@ function layoutFor(wallKind,Wover){
 
   // ---- horizontal start ----
   var bestX=null, center=W/2;
-  for(var j=0;j<120;j++){
-    var sx=(p*j/120);
+  // pieces cut beside a niche on this wall count too (any row could be the niche row)
+  var G0=geo(), nA=null;
+  if(S.nicheWall!=="none"&&S.nicheWall===wallKind&&S.orient==="h"&&!G0.tileFit){nA=S.nicheX-G0.finW/2;}
+  var nicheCut=function(row){if(nA===null) return Infinity; var nB=nA+G0.finW, m=Infinity;
+    row.forEach(function(t){var a=t.x,b=t.x+t.w; if(a<nA&&b>nA) m=Math.min(m,nA-a); if(a<nB&&b>nB) m=Math.min(m,b-nB);}); return m;};
+  for(var j=0;j<480;j++){
+    var sx=(p*j/480);
     var minc=Infinity;
     if(S.orient==="h"){
-      for(var r=0;r<n;r++){minc=Math.min(minc,endCuts(pieces(W,tw,g,sx+r*of*p)));}
+      for(var r=0;r<n;r++){var rw=pieces(W,tw,g,sx+r*of*p); minc=Math.min(minc,endCuts(rw),nicheCut(rw));}
     }else{ minc=endCuts(pieces(W,tw,g,sx)); }
     if(wallKind==="side"){ // full tile at the open front edge (x=0 in drawing) for row 1
       if(j>0) continue; sx=0; minc=endCuts(pieces(W,tw,g,0));

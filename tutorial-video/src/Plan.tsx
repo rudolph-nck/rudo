@@ -5,6 +5,7 @@ import "@fontsource/barlow/700.css";
 import "@fontsource/barlow-condensed/700.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import { PLAN, type PlanScene } from "./planScript";
+import { useAudioData, visualizeAudio } from "@remotion/media-utils";
 
 export type PlanProps = { durations: number[] };
 
@@ -45,10 +46,13 @@ const TOP = H - (LEDGER + ROWS * Q); // ~9.52
 const NICHE_ROW = 2; // 0-based full row index -> 34.1
 const NICHE_SILL = LEDGER + NICHE_ROW * Q; // 34.1
 const NICHE_H = T; // 12
-const NICHE_W = TL; // 24
 const LAYER = 1.125; // board + thinset + tile
-const NICHE_L_CENTER = (W - NICHE_W) / 2; // 18
-const NICHE_L_BEST = 15.875;
+const BAY = 30.5; // between the two outside studs (16" on center, middle stud removed)
+const NICHE_W = BAY - 2 * LAYER; // 28.25 finished
+const NL = (W - NICHE_W) / 2; // 15.875: outside studs centered on the wall in this example
+const NR = NL + NICHE_W; // 44.125
+const NICHE_L_BEST = NL;
+const CENTER_START = W / 2 - TL / 2; // 18: a full tile centered on the niche
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 const ease = (f: number, a: number, b: number) => interpolate(f, [a, b], [0, 1], { ...clamp, easing: Easing.inOut(Easing.cubic) });
@@ -64,33 +68,35 @@ const fr = (x: number) => {
   return w ? `${w}-${n}/${d}″` : `${n}/${d}″`;
 };
 
-// ---------- geometry of the tile grid ----------
-type Piece = { x0: number; x1: number; y0: number; y1: number; cut: boolean; row: number };
+// ---------- geometry of the tile grid (half offset) ----------
+type Piece = { x0: number; x1: number; y0: number; y1: number; cut: boolean; row: number; niche?: boolean };
 // Row k (0 = bottom cut row, 1..5 full rows, 6 = top cut row)
 const rowBand = (k: number): [number, number] => {
   if (k === 0) return [GAP, GAP + BOTTOM];
   if (k <= ROWS) { const y = LEDGER + (k - 1) * Q; return [y, y + T]; }
   const y = LEDGER + ROWS * Q; return [y, H];
 };
-const rowPieces = (k: number, nicheL: number, width = W): Piece[] => {
+// odd rows (the niche's rows) have a tile centered on the wall; even rows have a joint there
+const rowStart = (k: number) => (k % 2 === 1 ? CENTER_START : CENTER_START + P / 2);
+const rowPieces = (k: number, withNiche = true): Piece[] => {
   const [y0, y1] = rowBand(k);
-  // the niche row (k = NICHE_ROW + 1) has a joint at nicheL; others shift by thirds
-  const shift = ((((k - (NICHE_ROW + 1)) % 3) + 3) % 3) * (P / 3);
-  let x = nicheL + shift;
+  let x = rowStart(k);
   x -= Math.ceil(x / P) * P;
   const out: Piece[] = [];
-  for (; x < width; x += P) {
-    const a = Math.max(0, x), b = Math.min(width, x + TL);
-    if (b > a + 0.01) out.push({ x0: a, x1: b, y0, y1, cut: b - a < TL - 0.01 || k === 0 || k === ROWS + 1, row: k });
+  const nicheRow = withNiche && k === NICHE_ROW + 1;
+  for (; x < W; x += P) {
+    const a = Math.max(0, x), b = Math.min(W, x + TL);
+    const segs: [number, number][] = nicheRow && a < NR && b > NL ? [[a, Math.min(b, NL)], [Math.max(a, NR), b]] : [[a, b]];
+    for (const [s0, s1] of segs) if (s1 - s0 > 0.01) out.push({ x0: s0, x1: s1, y0, y1, cut: s1 - s0 < TL - 0.01 || k === 0 || k === ROWS + 1, row: k });
   }
+  if (nicheRow) out.push({ x0: NL, x1: NR, y0: NICHE_SILL, y1: NICHE_SILL + NICHE_H, cut: false, row: k, niche: true });
   return out;
 };
-const allPieces = (nicheL: number) => {
+const allPieces = (_unused?: number) => {
   const out: Piece[] = [];
-  for (let k = 0; k <= ROWS + 1; k++) out.push(...rowPieces(k, nicheL));
+  for (let k = 0; k <= ROWS + 1; k++) out.push(...rowPieces(k));
   return out;
 };
-const isNiche = (p: Piece, nicheL: number) => p.row === NICHE_ROW + 1 && Math.abs(p.x0 - nicheL) < 0.05;
 
 // ---------- drawing helpers ----------
 type Frame = { ox: number; oy: number; s: number };
@@ -161,7 +167,7 @@ const Pieces: React.FC<{ X: (x: number) => number; Y: (y: number) => number; pie
       const order = p.row / (ROWS + 2);
       const o = interpolate(reveal, [order, order + 0.18], [0, 1], clamp);
       if (o <= 0) return null;
-      const niche = nicheL !== undefined && isNiche(p, nicheL);
+      const niche = !!p.niche;
       const hl = highlight ? highlight(p) : null;
       const x = X(p.x0) + 1.5, y = Y(p.y1) + 1.5, w = X(p.x1) - X(p.x0) - 3, h = Y(p.y0) - Y(p.y1) - 3;
       return (
@@ -290,7 +296,7 @@ const FullStart: React.FC<{ f: number; d: number }> = ({ f }) => {
         {Array.from({ length: n }).map((_, k) => {
           const o = interpolate(shown, [k, k + 0.8], [0, 1], clamp);
           const y0 = GAP + k * Q;
-          const pcs = rowPieces(k + 1, NICHE_L_CENTER);
+          const pcs = rowPieces(k + 1, false);
           return (
             <g key={k} opacity={o}>
               {pcs.map((p, i) => (
@@ -404,7 +410,7 @@ const NicheHeight: React.FC<{ f: number; d: number }> = ({ f }) => {
       </g>
       <g opacity={nicheO}>
         <rect x={X(NICHE_L_BEST)} y={Y(ny + NICHE_H)} width={NICHE_W * elev.s} height={NICHE_H * elev.s} fill={C.niche} stroke={snap > 0.98 ? C.good : C.accent} strokeWidth={5} />
-        <Label x={X(NICHE_L_BEST + NICHE_W / 2)} y={Y(ny + NICHE_H / 2)} size={26} color={C.accent} mono={false} weight={700}>24″ × 12″ NICHE</Label>
+        <Label x={X(NICHE_L_BEST + NICHE_W / 2)} y={Y(ny + NICHE_H / 2)} size={26} color={C.accent} mono={false} weight={700}>28-1/4″ × 12″ NICHE</Label>
       </g>
       <g opacity={ease(f, 345, 370)}>
         <Label x={X(0) - 14} y={Y(NICHE_SILL)} anchor="end" size={24} color={C.good} bg>shelf {fr(NICHE_SILL)}</Label>
@@ -416,47 +422,86 @@ const NicheHeight: React.FC<{ f: number; d: number }> = ({ f }) => {
   );
 };
 
-const NicheSlide: React.FC<{ f: number; d: number }> = ({ f, d }) => {
+const Studs: React.FC<{ f: number; d: number }> = ({ f }) => {
+  const fx: Frame = { ox: 70, oy: 860, s: 25 };
+  const { X, Y } = mk(fx);
+  const vx = (x: number) => X(x - 8);
+  const vy = (y: number) => Y(y - 24);
+  const studs = [13.25, 29.25, 45.25];
+  const s = (a: number) => ease(f, a, a + 25);
+  const cutOut = s(170);
+  return (
+    <g>
+      <rect x={vx(8)} y={vy(54)} width={vx(52) - vx(8)} height={vy(24) - vy(54)} fill="#EFE7DA" />
+      {studs.map((x, i) => (
+        <g key={i} opacity={s(20 + i * 25) * (i === 1 ? 1 - 0.75 * cutOut : 1)}>
+          <rect x={vx(x)} y={vy(54)} width={1.5 * fx.s} height={vy(24) - vy(54)} fill={C.wood} stroke={C.ink} strokeWidth={2} />
+          {[0.15, 0.4, 0.7, 0.9].map((t, k) => (
+            <line key={k} x1={vx(x) + 6} y1={vy(24 + 30 * t)} x2={vx(x) + 1.5 * fx.s - 6} y2={vy(24 + 30 * t) - 8} stroke="#B98A52" strokeWidth={2} />
+          ))}
+        </g>
+      ))}
+      <Label x={vx(30)} y={vy(54) - 24} size={24} color={C.muted} mono={false} weight={700} opacity={s(20)}>STUDS = THE WALL'S RIBS</Label>
+      <Dim x1={vx(14)} y1={vy(52.5)} x2={vx(30)} y2={vy(52.5)} t={s(100)} label="16″" color={C.ink} />
+      <Dim x1={vx(30)} y1={vy(52.5)} x2={vx(46)} y2={vy(52.5)} t={s(120)} label="16″" color={C.ink} />
+      <g opacity={cutOut}>
+        <line x1={vx(29.25) - 10} y1={vy(46)} x2={vx(30.75) + 10} y2={vy(32)} stroke={C.bad} strokeWidth={7} strokeLinecap="round" />
+        <line x1={vx(30.75) + 10} y1={vy(46)} x2={vx(29.25) - 10} y2={vy(32)} stroke={C.bad} strokeWidth={7} strokeLinecap="round" />
+        <Label x={vx(30)} y={vy(29)} size={24} color={C.bad} mono={false} weight={700} bg>middle stud comes out</Label>
+        <Label x={vx(30)} y={vy(27)} size={20} color={C.bad} mono={false} weight={700} bg>(only on a wall that isn't load-bearing)</Label>
+      </g>
+      <Dim x1={vx(14.75)} y1={vy(49.3)} x2={vx(45.25)} y2={vy(49.3)} t={s(260)} label="30-1/2″ between" color={C.accent} />
+      <g opacity={s(360)}>
+        <rect x={vx(NL)} y={vy(NICHE_SILL + NICHE_H)} width={NICHE_W * fx.s} height={NICHE_H * fx.s} fill={C.niche} stroke={C.accent} strokeWidth={4} opacity={0.85} />
+        <Label x={vx(30)} y={vy(NICHE_SILL + 8.5)} size={30} color={C.accent} mono={false} weight={700} bg>finished niche 28-1/4″ wide</Label>
+        <Label x={vx(30)} y={vy(NICHE_SILL + 3.5)} size={22} color={C.ink} bg>30-1/2″ − 1-1/8″ − 1-1/8″</Label>
+      </g>
+    </g>
+  );
+};
+
+const HalfOffset: React.FC<{ f: number; d: number }> = ({ f, d }) => {
   const { X, Y } = mk(elev);
-  const mv = ease(f, Math.round(d * 0.55), Math.round(d * 0.7));
-  const L = interpolate(mv, [0, 1], [NICHE_L_CENTER, NICHE_L_BEST]);
-  const pcs = allPieces(L);
-  const thin = (p: Piece) => p.x1 - p.x0 < 3 ? C.bad : null;
-  const smallest = (L0: number) => Math.min(...allPieces(L0).filter((p) => !isNiche(p, L0)).map((p) => p.x1 - p.x0));
-  const showBad = ease(f, 90, 120);
+  const reveal = ease(f, 10, 170);
+  const center = ease(f, 180, 220);
+  const dims = ease(f, Math.round(d * 0.42), Math.round(d * 0.42) + 25);
+  const tip = ease(f, Math.round(d * 0.74), Math.round(d * 0.74) + 25);
+  const r2 = rowBand(2), r3 = rowBand(NICHE_ROW + 1);
+  const ym2 = Y((r2[0] + r2[1]) / 2), ym3 = Y((r3[0] + r3[1]) / 2);
+  const corner = rowPieces(2)[0];
+  const side = rowPieces(NICHE_ROW + 1)[0];
   return (
     <g>
       <WallBase X={X} Y={Y} />
-      <Pieces X={X} Y={Y} pieces={pcs} nicheL={L} highlight={(p) => (showBad > 0.5 ? thin(p) : null)} />
+      <Pieces X={X} Y={Y} pieces={allPieces()} reveal={reveal} />
       <Tub X={X} Y={Y} x0={-6} x1={66} />
-      {/* the niche's left joint */}
-      <line x1={X(L)} y1={Y(NICHE_SILL) + 10} x2={X(L)} y2={Y(NICHE_SILL + NICHE_H) - 10} stroke={C.accent} strokeWidth={5} opacity={ease(f, 20, 40)} />
-      <g opacity={showBad * (1 - mv)}>
-        <Check x={X(W) + 60} y={Y(60)} ok={false} />
-        <Note x={X(W) + 90} y={Y(64)} w={400} color={C.bad} lines={["Niche centered", "corner slivers ≈ 1-3/4″"]} o={1} />
+      <line x1={X(30)} y1={Y(H)} x2={X(30)} y2={Y(0)} stroke={C.accent} strokeWidth={4} strokeDasharray="14 9" opacity={center} />
+      <Label x={X(30)} y={Y(H) + 26} size={22} color={C.accent} opacity={center} bg>center</Label>
+      <g opacity={dims}>
+        <Dim x1={X(0)} y1={ym2} x2={X(corner.x1)} y2={ym2} t={1} label="" color={C.bad} />
+        <Label x={X(corner.x1) + 10} y={ym2} anchor="start" size={22} color={C.bad} bg>5-13/16″</Label>
+        <Dim x1={X(0)} y1={ym3} x2={X(side.x1)} y2={ym3} t={1} label="≈15-13/16″" color={C.good} size={20} />
       </g>
-      <g opacity={mv}>
-        <Check x={X(W) + 60} y={Y(60)} ok />
-        <Note x={X(W) + 90} y={Y(64)} w={400} color={C.good} lines={["Moved 2-1/8″ left", "smallest piece: almost 4″"]} o={1} />
-      </g>
-      <Note x={X(W) + 90} y={Y(30)} w={450} lines={["Each row shifts 1/3", "check all 3 rows, both ends"]} o={ease(f, 40, 70)} />
+      <Note x={X(W) + 40} y={Y(78)} w={500} o={ease(f, 40, 70)} lines={["Like bricks on a house", "each row shifts 12″"]} />
+      <Note x={X(W) + 40} y={Y(58)} w={500} o={center} color={C.accent} lines={["Center a full tile on the niche", "both sides match, like a mirror"]} />
+      <Note x={X(W) + 40} y={Y(38)} w={500} o={dims} color={C.good} lines={["No slivers", "corners ≈ 5-13/16″", "niche sides ≈ 15-13/16″"]} />
+      <Note x={X(W) + 40} y={Y(16)} w={500} o={tip} color="#B7791F" lines={["Tip for long tile", "box says OK for 50% offset?", "use leveling clips"]} />
     </g>
   );
 };
 
 const NicheFrame: React.FC<{ f: number; d: number }> = ({ f }) => {
-  const fx: Frame = { ox: 110, oy: 900, s: 25 };
+  const fx: Frame = { ox: 70, oy: 900, s: 25 };
   const { X, Y } = mk(fx);
-  // view window: x 10..50, y 28..52 (heights above the low spot)
-  const vx = (x: number) => X(x - 10);
+  const vx = (x: number) => X(x - 8);
   const vy = (y: number) => Y(y - 26);
   const studs = [13.25, 29.25, 45.25];
-  const roughL = NICHE_L_BEST - LAYER, roughR = NICHE_L_BEST + NICHE_W + LAYER;
+  const roughL = NL - LAYER, roughR = NR + LAYER;
   const roughB = NICHE_SILL - LAYER, roughT = NICHE_SILL + NICHE_H + LAYER;
   const s = (a: number) => ease(f, a, a + 25);
   return (
     <g>
-      <rect x={vx(10)} y={vy(53)} width={vx(50) - vx(10)} height={vy(26) - vy(53)} fill="#EFE7DA" />
+      <rect x={vx(8)} y={vy(53)} width={vx(52) - vx(8)} height={vy(26) - vy(53)} fill="#EFE7DA" />
       {studs.map((x, i) => (
         <g key={i}>
           {i === 1 ? (
@@ -469,59 +514,38 @@ const NicheFrame: React.FC<{ f: number; d: number }> = ({ f }) => {
           )}
         </g>
       ))}
-      <Label x={vx(30)} y={vy(53) - 22} size={22} color={C.muted} mono={false} weight={700}>STUDS · MIDDLE STUD CUT OUT</Label>
-      {/* blocks */}
-      <g opacity={s(40)}>
-        <rect x={vx(14.75)} y={vy(roughB)} width={30.5 * fx.s} height={1.5 * fx.s} fill={C.wood} stroke={C.ink} strokeWidth={2} />
-        <rect x={vx(14.75)} y={vy(roughT + 1.5)} width={30.5 * fx.s} height={1.5 * fx.s} fill={C.wood} stroke={C.ink} strokeWidth={2} />
+      <g opacity={s(60)}>
+        <rect x={vx(14.75)} y={vy(roughB)} width={BAY * fx.s} height={1.5 * fx.s} fill={C.wood} stroke={C.ink} strokeWidth={2} />
+        <rect x={vx(14.75)} y={vy(roughT + 1.5)} width={BAY * fx.s} height={1.5 * fx.s} fill={C.wood} stroke={C.ink} strokeWidth={2} />
       </g>
-      {/* filler */}
-      <rect x={vx(roughR)} y={vy(roughT)} width={(45.25 - roughR) * fx.s} height={(roughT - roughB) * fx.s} fill={C.wood} stroke={C.ink} strokeWidth={2} opacity={s(300)} />
-      <Label x={vx((roughR + 45.25) / 2)} y={vy(NICHE_SILL + 6)} size={20} opacity={s(300)} mono={false} weight={700}>filler</Label>
-      {/* rough + finished */}
-      <rect x={vx(roughL)} y={vy(roughT)} width={(roughR - roughL) * fx.s} height={(roughT - roughB) * fx.s} fill="none" stroke={C.ink} strokeWidth={3} strokeDasharray="10 6" opacity={s(120)} />
-      <rect x={vx(NICHE_L_BEST)} y={vy(NICHE_SILL + NICHE_H)} width={NICHE_W * fx.s} height={NICHE_H * fx.s} fill={C.niche} stroke={C.accent} strokeWidth={4} opacity={s(20)} />
-      <Label x={vx(NICHE_L_BEST + 12)} y={vy(NICHE_SILL + 6)} size={28} color={C.accent} mono={false} weight={700} opacity={s(20)}>finished 24″ × 12″</Label>
-      <g opacity={s(80)}>
-        <Dim x1={vx(NICHE_L_BEST)} y1={vy(NICHE_SILL + 9.5)} x2={vx(roughL)} y2={vy(NICHE_SILL + 9.5)} t={1} label="" color={C.bad} />
-        <Label x={vx(NICHE_L_BEST) + 12} y={vy(NICHE_SILL + 9.5)} anchor="start" size={22} color={C.bad} bg>1-1/8″ = board + thinset + tile</Label>
+      <rect x={vx(roughL)} y={vy(roughT)} width={(roughR - roughL) * fx.s} height={(roughT - roughB) * fx.s} fill="none" stroke={C.ink} strokeWidth={3} strokeDasharray="10 6" opacity={s(150)} />
+      <rect x={vx(NL)} y={vy(NICHE_SILL + NICHE_H)} width={NICHE_W * fx.s} height={NICHE_H * fx.s} fill={C.niche} stroke={C.accent} strokeWidth={4} opacity={s(20)} />
+      <Label x={vx(30)} y={vy(NICHE_SILL + 6)} size={30} color={C.accent} mono={false} weight={700} opacity={s(20)}>finished 28-1/4″ × 12″</Label>
+      <g opacity={s(100)}>
+        <Dim x1={vx(NL)} y1={vy(NICHE_SILL + 9.5)} x2={vx(roughL)} y2={vy(NICHE_SILL + 9.5)} t={1} label="" color={C.bad} />
+        <Label x={vx(NL) + 12} y={vy(NICHE_SILL + 9.5)} anchor="start" size={22} color={C.bad} bg>1-1/8″ = board + thinset + tile</Label>
       </g>
-      <Dim x1={vx(roughL)} y1={vy(roughB - 3.6)} x2={vx(roughR)} y2={vy(roughB - 3.6)} t={s(140)} label={`rough ${fr(roughR - roughL)}`} color={C.ink} />
-      <Dim x1={vx(48)} y1={vy(roughB)} x2={vx(48)} y2={vy(roughT)} t={s(170)} label={fr(roughT - roughB)} color={C.ink} off={-4} />
-      <g opacity={s(220)}>
-        <Label x={vx(10) + 10} y={vy(roughB) + 4} anchor="start" size={26} color={C.good} bg>{`block top ${fr(Math.round(roughB * 8) / 8)}`}</Label>
-        <Label x={vx(10) + 10} y={vy(roughT) - 4} anchor="start" size={26} color={C.good} bg>{`block bottom ${fr(Math.round(roughT * 8) / 8)}`}</Label>
+      <Dim x1={vx(roughL)} y1={vy(roughB - 3.4)} x2={vx(roughR)} y2={vy(roughB - 3.4)} t={s(170)} label={`rough ${fr(roughR - roughL)} (stud to stud)`} color={C.ink} />
+      <Dim x1={vx(49.5)} y1={vy(roughB)} x2={vx(49.5)} y2={vy(roughT)} t={s(200)} label={fr(roughT - roughB)} color={C.ink} off={-4} />
+      <g opacity={s(300)}>
+        <Label x={vx(NL) + 8} y={vy(roughB) + 34} anchor="start" size={26} color={C.good} bg>{`bottom block, top edge at ${fr(Math.round(roughB * 8) / 8)}`}</Label>
+        <Label x={vx(NL) + 8} y={vy(roughT) - 52} anchor="start" size={26} color={C.good} bg>{`top block, bottom edge at ${fr(Math.round(roughT * 8) / 8)}`}</Label>
       </g>
     </g>
   );
 };
 
-const Plumb: React.FC<{ f: number; d: number }> = ({ f }) => {
+const CenterLine: React.FC<{ f: number; d: number }> = ({ f }) => {
   const u: Frame = { ox: 60, oy: 860, s: 9.6 };
   const { X, Y } = mk(u);
-  // unfolded: left side 0..30, back 30..90, right side 90..120 (valve on the right wall)
   const back = (x: number) => X(30 + x);
-  const pcs = allPieces(NICHE_L_BEST);
-  const plumb = ease(f, 20, 70);
-  const arrows = ease(f, 120, 160);
-  const valve = ease(f, 220, 250);
+  const plumb = ease(f, 20, 80);
+  const tags = ease(f, 140, 175);
+  const valve = ease(f, 260, 290);
   const vx = X(90 + 15), vy = Y(14);
-  const rowsY = (k: number) => rowBand(k);
-  const offsetRow = (k: number, dx: number, a: number) => {
-    const [y0, y1] = rowsY(k);
-    const ym = Y((y0 + y1) / 2);
-    return (
-      <g opacity={a}>
-        <line x1={back(NICHE_L_BEST)} y1={ym} x2={back(NICHE_L_BEST + dx)} y2={ym} stroke={C.accent} strokeWidth={4} markerEnd="url(#arr)" />
-        <Label x={back(NICHE_L_BEST + dx / 2)} y={ym - 22} size={22} color={C.accent} bg>{dx > 0 ? "+" : ""}{Math.round(dx)}″</Label>
-      </g>
-    );
-  };
+  const r3 = rowBand(NICHE_ROW + 1), r4 = rowBand(NICHE_ROW + 2);
   return (
     <g>
-      <defs>
-        <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill={C.accent} /></marker>
-      </defs>
       {[0, 30, 90].map((x0, i) => (
         <g key={i}>
           <rect x={X(x0)} y={Y(H)} width={(i === 1 ? 60 : 30) * u.s} height={H * u.s} fill={C.membrane} opacity={0.88} stroke={C.ink} strokeWidth={2} />
@@ -529,14 +553,16 @@ const Plumb: React.FC<{ f: number; d: number }> = ({ f }) => {
         </g>
       ))}
       <g transform={`translate(${back(0) - X(0)},0)`}>
-        <Pieces X={X} Y={Y} pieces={pcs} nicheL={NICHE_L_BEST} reveal={1} cutTint={false} />
+        <Pieces X={X} Y={Y} pieces={allPieces()} reveal={1} cutTint={false} />
       </g>
       <rect x={X(0)} y={Y(0)} width={120 * u.s} height={14} fill={C.tub} stroke={C.ink} strokeWidth={2} />
       <rect x={X(0)} y={Y(LEDGER)} width={120 * u.s} height={6} fill={C.tape} />
-      <line x1={back(NICHE_L_BEST)} y1={Y(LEDGER)} x2={back(NICHE_L_BEST)} y2={Y(LEDGER) - (Y(LEDGER) - Y(H)) * plumb} stroke={C.bad} strokeWidth={5} />
-      <Label x={back(NICHE_L_BEST) + 12} y={Y(H) + 26} anchor="start" size={22} color={C.bad} opacity={plumb} bg>plumb line</Label>
-      {offsetRow(NICHE_ROW + 2, P / 3, arrows)}
-      {offsetRow(NICHE_ROW + 3, (2 * P) / 3, arrows)}
+      <line x1={back(30)} y1={Y(LEDGER)} x2={back(30)} y2={Y(LEDGER) - (Y(LEDGER) - Y(H)) * plumb} stroke={C.bad} strokeWidth={5} />
+      <Label x={back(30)} y={Y(H) + 26} size={22} color={C.bad} opacity={plumb} bg>center line</Label>
+      <g opacity={tags}>
+        <Label x={back(30) + 14} y={Y(r4[1]) + 22} anchor="start" size={20} color={C.ink} bg>← grout line</Label>
+        <Label x={back(30) + 14} y={Y((rowBand(5)[0] + rowBand(5)[1]) / 2)} anchor="start" size={20} color={C.ink} bg>← middle of a tile</Label>
+      </g>
       <g opacity={valve}>
         {[1, 2].map((k) => (
           <line key={k} x1={X(90)} y1={Y(rowBand(k)[0])} x2={X(120)} y2={Y(rowBand(k)[0])} stroke="#fff" strokeWidth={3} strokeDasharray="8 6" />
@@ -553,7 +579,7 @@ const Plumb: React.FC<{ f: number; d: number }> = ({ f }) => {
 
 const Recap: React.FC<{ f: number; d: number }> = ({ f }) => {
   const { X, Y } = mk(elev);
-  const items = ["Low spot marked", "Ledger line: 9-7/8″, level", "Niche on grout lines", "No piece under ~3″", "Plumb line at the niche"];
+  const items = ["Low spot marked", "Ledger line: 9-7/8″, level", "Niche on grout lines", "Tile centered on the niche", "Center line drawn"];
   return (
     <g>
       <WallBase X={X} Y={Y} />
@@ -574,23 +600,74 @@ const Recap: React.FC<{ f: number; d: number }> = ({ f }) => {
 
 const DIAGRAMS: Record<string, React.FC<{ f: number; d: number }>> = {
   intro: Intro, measure: Measure, lowspot: LowSpot, fullstart: FullStart, balance: Balance, ledger: Ledger,
-  nicheheight: NicheHeight, nicheslide: NicheSlide, nicheframe: NicheFrame, plumb: Plumb, recap: Recap,
+  nicheheight: NicheHeight, studs: Studs, halfoffset: HalfOffset, nicheframe: NicheFrame, centerline: CenterLine, recap: Recap,
 };
 
 // ---------- layout pieces ----------
 const CHAPTERS = Array.from(new Set(PLAN.map((s) => s.chapter)));
 
-const Host: React.FC<{ pose: string; f: number }> = ({ pose, f }) => {
-  const { fps } = useVideoConfig();
-  const enter = spring({ frame: f, fps, config: { damping: 14, stiffness: 120 } });
-  const bob = Math.sin(f / 9) * 4;
+// Mouth position on each pose image (natural pixels) and the skin tone around it.
+const MOUTH: Record<string, { w: number; h: number; cx: number; cy: number; mw: number; mh: number; skin: string }> = {
+  thumbs: { w: 464, h: 1014, cx: 235, cy: 185, mw: 66, mh: 36, skin: "#FAB46E" },
+  point: { w: 585, h: 1006, cx: 381, cy: 186, mw: 62, mh: 34, skin: "#FEBB73" },
+  tape: { w: 690, h: 1009, cx: 312, cy: 194, mw: 56, mh: 32, skin: "#FEBA72" },
+  level: { w: 850, h: 1014, cx: 406, cy: 184, mw: 68, mh: 34, skin: "#FEBD7B" },
+  think: { w: 395, h: 1017, cx: 212, cy: 174, mw: 60, mh: 30, skin: "#F9B772" },
+};
+
+const Mouth: React.FC<{ m: (typeof MOUTH)[string]; o: number; id: string }> = ({ m, o, id }) => {
+  const { cx, cy, mw, mh, skin } = m;
+  const patch = <ellipse cx={cx} cy={cy + 1} rx={mw / 2 + 8} ry={mh / 2 + 7} fill={skin} />;
+  if (o < 0.1) {
+    return (
+      <g>
+        {patch}
+        <path d={`M ${cx - mw * 0.42} ${cy - 5} Q ${cx} ${cy + 9} ${cx + mw * 0.42} ${cy - 5}`} stroke="#2A1A14" strokeWidth={4} fill="none" strokeLinecap="round" />
+      </g>
+    );
+  }
+  const ow = mw * (0.78 + 0.17 * o);
+  const oh = 7 + (mh - 7) * o;
+  const top = cy - oh * 0.45;
+  const d = `M ${cx - ow / 2} ${top + oh * 0.05} Q ${cx} ${top + oh * 0.14} ${cx + ow / 2} ${top + oh * 0.05} Q ${cx} ${top + oh * 1.95} ${cx - ow / 2} ${top + oh * 0.05} Z`;
   return (
-    <div style={{ position: "absolute", left: 40, bottom: 40, width: 520, height: 560, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+    <g>
+      {patch}
+      <defs>
+        <clipPath id={id}><path d={d} /></clipPath>
+      </defs>
+      <path d={d} fill="#6B1F24" />
+      <g clipPath={`url(#${id})`}>
+        <rect x={cx - ow / 2} y={top - 2} width={ow} height={oh * 0.3 + 2} fill="#fff" />
+        <ellipse cx={cx} cy={top + oh * 0.95} rx={ow * 0.3} ry={oh * 0.32} fill="#E2646C" />
+      </g>
+      <path d={d} fill="none" stroke="#2A1A14" strokeWidth={4} strokeLinejoin="round" />
+    </g>
+  );
+};
+
+const Host: React.FC<{ pose: string; f: number; audio: string }> = ({ pose, f, audio }) => {
+  const { fps } = useVideoConfig();
+  const data = useAudioData(staticFile(audio));
+  let open = 0;
+  if (data) {
+    const v = visualizeAudio({ fps, frame: f, audioData: data, numberOfSamples: 32, smoothing: true });
+    const e = v.slice(0, 12).reduce((a, b) => a + b, 0) / 12;
+    open = Math.min(1, Math.max(0, (Math.sqrt(e) - 0.06) * 4.5));
+  }
+  const m = MOUTH[pose];
+  const sc = Math.min(600 / m.h, 540 / m.w);
+  const enter = spring({ frame: f, fps, config: { damping: 14, stiffness: 120 } });
+  const bob = Math.sin(f / 9) * 3 - open * 4;
+  return (
+    <div style={{ position: "absolute", left: 30, bottom: 30, width: 560, height: 620, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div style={{ position: "absolute", bottom: 0, width: 300, height: 30, borderRadius: "50%", background: "rgba(0,0,0,.10)" }} />
-      <Img
-        src={staticFile(`plan/c_${pose}.png`)}
-        style={{ maxHeight: 540, maxWidth: 500, transform: `translateY(${(1 - enter) * 80 + bob}px) rotate(${Math.sin(f / 23) * 1.2}deg)`, transformOrigin: "50% 100%", opacity: enter }}
-      />
+      <div style={{ position: "relative", width: m.w * sc, height: m.h * sc, transform: `translateY(${(1 - enter) * 80 + bob}px) rotate(${Math.sin(f / 23) * 1.2}deg)`, transformOrigin: "50% 100%", opacity: enter }}>
+        <Img src={staticFile(`plan/c_${pose}.png`)} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
+        <svg viewBox={`0 0 ${m.w} ${m.h}`} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+          <Mouth m={m} o={open} id={`mouth-${pose}`} />
+        </svg>
+      </div>
     </div>
   );
 };
@@ -642,7 +719,7 @@ const SceneView: React.FC<{ s: PlanScene; index: number; dur: number }> = ({ s, 
         </svg>
       </div>
       <TextPanel s={s} index={index} f={f} dur={dur} />
-      <Host pose={s.pose} f={f} />
+      <Host pose={s.pose} f={f} audio={`plan/audio/${s.id}.mp3`} />
       <Progress chapter={s.chapter} />
       <Audio src={staticFile(`plan/audio/${s.id}.mp3`)} />
     </AbsoluteFill>

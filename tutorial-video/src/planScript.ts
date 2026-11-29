@@ -1,7 +1,7 @@
-// Planning tutorial: measuring, ledger height, niche placement.
+// Planning tutorial, told by Tilly the cartoon tile installer.
 // Example wall: 60" wide, 80" from the tub rim's low spot to the ceiling,
-// 12x24 tile laid horizontally with a 1/8" joint and a 1/3 offset,
-// 24" x 12" mitered niche one row tall. Numbers come from the guide's layout math.
+// 12x24 tile laid horizontally, 1/8" joints, half offset (running bond),
+// niche one row tall spanning three studs (finished 28-1/4" wide).
 
 export type Pose = "thumbs" | "point" | "tape" | "level" | "think";
 export type PlanScene = {
@@ -16,69 +16,75 @@ export type PlanScene = {
 
 export const PLAN: PlanScene[] = [
   {
-    id: "p01", chapter: "Start", title: "Plan before you tile", pose: "thumbs", diagram: "intro",
-    bullets: ["Where row one starts", "Where the niche sits", "Where the cuts land"],
+    id: "q01", chapter: "Start", title: "Plan before you tile", pose: "thumbs", diagram: "intro",
+    bullets: ["Where row one starts", "Where the niche goes", "Where the cuts land"],
     narration:
-      "Hi! Most tile jobs are won or lost before the first tile goes on the wall. Today we're only planning. We'll decide three things: where the first full row starts, where the niche goes, and where the cut pieces end up. We'll use an example wall that's sixty inches wide and eighty inches from the tub to the ceiling. Put your own numbers in the guide's Plan tab and it does the same math for you.",
+      "Hey, I'm Tilly! Before we set a single tile, we're going to plan, just like you'd sketch where the furniture goes before moving in. We'll figure out three things: where the first row starts, where the niche goes, and where the cut pieces land. I'll use an example wall, sixty inches wide and eighty inches from the tub up to the ceiling. Your guide's Plan tab does the same math with your real numbers.",
   },
   {
-    id: "p02", chapter: "Measure", title: "Measure in three places", pose: "tape", diagram: "measure",
-    bullets: ["After the board and membrane are on", "Width: bottom, middle, top", "Height: left, middle, right"],
+    id: "q02", chapter: "Measure", title: "Measure in three places", pose: "tape", diagram: "measure",
+    bullets: ["After the board and waterproofing", "Width: bottom, middle, top", "Height: left, middle, right"],
     narration:
-      "Measure after the cement board and waterproofing are on, because that's the surface the tile sits on. Measure the width at the bottom, the middle and the top. Then measure the height from the tub rim to the ceiling at the left, the middle and the right. Walls are never perfectly square, so write all six numbers down.",
+      "Grab your tape measure. Measure after the cement board and waterproofing are on, because that's what the tile sticks to. Walls are like old picture frames: almost never perfectly square. So measure the width at the bottom, middle and top, and the height at the left, middle and right. That's six numbers. Write them all down.",
   },
   {
-    id: "p03", chapter: "Measure", title: "Find the tub's low spot", pose: "level", diagram: "lowspot",
-    bullets: ["Level on the tub rim", "Mark the lowest point", "Measure up from there"],
+    id: "q03", chapter: "Measure", title: "Find the tub's low spot", pose: "level", diagram: "lowspot",
+    bullets: ["Level on the tub's edge", "Bubble floats to the HIGH side", "Mark above the lowest point"],
     narration:
-      "Now set your level on the tub rim. Tubs are almost never perfectly level. Find the lowest point and put a pencil mark on the wall right above it. Every height in this plan is measured up from that low spot.",
+      "Now set your level on the edge of the tub. A tub is like a table with one short leg. It's almost never perfectly level. The bubble floats toward the high side, so the low side is the other end. Put a pencil mark on the wall right above the lowest spot. Every height we measure starts from that mark.",
   },
   {
-    id: "p04", chapter: "Rows", title: "Don't start with a full tile", pose: "think", diagram: "fullstart",
-    bullets: ["Rows would follow the tub's tilt", "Top cut is whatever is left", "Cut both ends evenly instead"],
+    id: "q04", chapter: "Rows", title: "Don't start on the tub", pose: "think", diagram: "fullstart",
+    bullets: ["Like books on a tilted shelf", "Every row would lean", "Top row = a skinny leftover"],
     narration:
-      "Why not just set a full tile on the tub and go up? Two reasons. Every row would follow the tub's tilt, so your lines would run downhill. And the top row would be whatever is left over, sometimes a thin sliver against the ceiling. Instead, we'll make the bottom and top cuts about the same size.",
+      "Here's the trap most people fall into. If you set a full tile right on the tub, it's like stacking books on a tilted shelf. The whole stack leans. And at the top you get whatever's left over, maybe a skinny sliver against the ceiling. So we're not going to start on the tub.",
   },
   {
-    id: "p05", chapter: "Rows", title: "Balance the top and bottom", pose: "point", diagram: "balance",
-    bullets: ["Each row = 12\" tile + 1/8\" joint", "5 full rows = 60-5/8\"", "Bottom ≈ 9-5/8\", top ≈ 9-1/2\""],
+    id: "q05", chapter: "Rows", title: "Same size cut, top and bottom", pose: "point", diagram: "balance",
+    bullets: ["Row = 12\" tile + grout (two pennies thick)", "80\" holds 5 full rows", "Bottom ≈ 9-5/8\", top ≈ 9-1/2\""],
     narration:
-      "Each row takes up twelve and one eighth inches: the tile plus one grout joint. Eighty inches fits five full rows, which use about sixty and five eighths. What's left, about nineteen inches, gets split between the bottom row and the top row. So the bottom cut is about nine and five eighths, and the top cut is about nine and a half. Two matching cuts look planned. A sliver looks like a mistake.",
+      "Think of hanging a picture with the same space above and below it. Each row is a twelve inch tile plus a grout line about as thick as two pennies, so twelve and an eighth inches. Eighty inches holds five full rows. The leftover gets split between the top and the bottom: about nine and five eighths at the bottom and nine and a half at the top. Matching cuts look like you planned it.",
   },
   {
-    id: "p06", chapter: "Rows", title: "Mark the ledger line", pose: "level", diagram: "ledger",
-    bullets: ["1/8\" gap + bottom cut + 1/8\" joint", "Ledger top: 9-7/8\" above the low spot", "Level line on all three walls"],
+    id: "q06", chapter: "Rows", title: "Mark the ledger line", pose: "level", diagram: "ledger",
+    bullets: ["1/8\" gap + 9-5/8\" piece + 1/8\" grout", "= 9-7/8\" above the low spot", "Level line on all 3 walls"],
     narration:
-      "Now add it up from the low spot: an eighth inch gap for caulk, the nine and five eighths bottom cut, and one eighth for the grout joint. That's nine and seven eighths. Make a mark at that height, then use your level to draw a line across the back wall and both side walls. Screw a straight board along that line. That's your ledger, and the first full row sits on it.",
+      "Now stack it up from your low spot mark: an eighth inch gap for caulk, the nine and five eighths bottom piece, and an eighth for the grout line. That's nine and seven eighths. Mark it, then draw a level line across all three walls, and screw a straight board along it. It's a temporary shelf that holds your first full row while the thinset sets up.",
   },
   {
-    id: "p07", chapter: "Niche", title: "Set the niche height on grout lines", pose: "point", diagram: "nicheheight",
-    bullets: ["Rows start at 9-7/8, 22, 34-1/8, 46-1/4…", "Niche = one row tall: 12\"", "Opening: 34-1/8\" to 46-1/8\""],
+    id: "q07", chapter: "Niche", title: "Niche height: one row tall", pose: "point", diagram: "nicheheight",
+    bullets: ["Like a mail slot in a brick wall", "Shelf at 34-1/8\", top at 46-1/8\"", "Top and bottom on grout lines"],
     narration:
-      "Write down where every row starts: nine and seven eighths, twenty two, thirty four and an eighth, forty six and a quarter, and so on. Your niche is exactly one row tall, twelve inches. Pick the row closest to chest height. Here the opening runs from thirty four and an eighth up to forty six and an eighth. The shelf and the top both land on grout lines, so there are no skinny strips above or below the niche.",
+      "Your niche is exactly one row tall, like a mail slot built into a brick wall. Pick the row near chest height, where you can grab the shampoo without bending over. On this wall that row runs from thirty four and an eighth up to forty six and an eighth. Since the top and bottom of the niche sit right on grout lines, there are no skinny strips above or below it.",
   },
   {
-    id: "p08", chapter: "Niche", title: "Slide the niche to avoid slivers", pose: "think", diagram: "nicheslide",
-    bullets: ["Niche sides = joints in its row", "Centered: 1-3/4\" corner slivers", "Moved 2-1/8\" left: smallest ≈ 4\""],
+    id: "q08", chapter: "Niche", title: "Three studs wide", pose: "tape", diagram: "studs",
+    bullets: ["Studs = the wall's ribs, every 16\"", "Middle stud comes out (non-load-bearing)", "30-1/2\" between → niche 28-1/4\" wide"],
     narration:
-      "The niche takes the place of one tile, so its sides are grout joints. That locks in the joints for every row. With a one-third offset, each row shifts eight inches, so check all three row positions at both corners. Centered on this wall, two rows end in one and three quarter inch slivers. Slide the niche two and an eighth inches to the left, and the smallest piece grows to almost four inches. Try a few spots on paper before you frame anything.",
+      "Studs are like the ribs inside your wall, usually every sixteen inches. Your niche spans three of them, so the middle one gets cut out, and only on a wall that isn't load bearing. Between the two outside studs there's thirty and a half inches. Take away the board, thinset and tile that line each side, and your finished niche comes out about twenty eight and a quarter inches wide.",
   },
   {
-    id: "p09", chapter: "Niche", title: "Frame the rough opening", pose: "tape", diagram: "nicheframe",
-    bullets: ["Add 1-1/8\" on every side", "Rough opening 26-1/4\" × 14-1/4\"", "Blocks at 33\" and 47-1/4\""],
+    id: "q09", chapter: "Layout", title: "Half offset: center a tile on the niche", pose: "think", diagram: "halfoffset",
+    bullets: ["Rows shift half a tile, like bricks", "Center a full tile on the niche", "Corners ≈ 5-13/16\", beside niche ≈ 15-13/16\""],
     narration:
-      "The framing has to be bigger than the finished niche, because cement board, thinset and tile line every side. That adds about one and one eighth inches all the way around. So a twenty four by twelve inch finished niche needs a rough opening twenty six and a quarter wide and fourteen and a quarter tall. The top of the bottom block sits at thirty three inches above the low spot, and the bottom of the top block at forty seven and a quarter. Fill any extra width with a stud scrap.",
+      "With a half offset, each row shifts half a tile, just like the bricks on a house. Here's the trick: center a full tile on the middle of the niche. Then every other row has a grout line right down the center, and both sides come out the same, like a mirror. The corner pieces are about five and thirteen sixteenths, and the pieces beside the niche are about fifteen and thirteen sixteenths. No slivers anywhere. One tip: long tiles can have a slight bow, so check that your tile box says a half offset is okay, and use leveling clips.",
   },
   {
-    id: "p10", chapter: "Layout", title: "Snap your reference lines", pose: "level", diagram: "plumb",
-    bullets: ["Plumb line at the niche's left joint", "Offset rows: 8\" and 16\" over", "Check against the valve"],
+    id: "q10", chapter: "Niche", title: "Frame the rough opening", pose: "tape", diagram: "nicheframe",
+    bullets: ["Hole is bigger than the niche, like a picture frame", "Add 1-1/8\" on every side", "30-1/2\" × 14-1/4\" · blocks at 33\" and 47-1/4\""],
     narration:
-      "Last, draw a plumb line straight up and down at the niche's left edge, from the ledger to the ceiling. Tiles in the niche's row start on that line. The next row starts eight inches to one side, and the row after that sixteen. Hold a tile up and check where the joints fall around the valve and shower head, so a cut isn't running right through the middle.",
+      "The hole in the framing has to be bigger than the finished niche, the same way a picture frame is bigger than the picture, because board, thinset and tile line the inside. Add one and an eighth on every side. That makes the rough opening thirty and a half wide, exactly the space between the outside studs, and fourteen and a quarter tall. The top of the bottom block sits at thirty three inches, and the bottom of the top block at forty seven and a quarter.",
   },
   {
-    id: "p11", chapter: "Done", title: "Your plan checklist", pose: "thumbs", diagram: "recap",
-    bullets: ["Low spot marked", "Ledger line level on 3 walls", "Niche on grout lines, no slivers", "Plumb reference line drawn"],
+    id: "q11", chapter: "Layout", title: "Draw the center line", pose: "level", diagram: "centerline",
+    bullets: ["Plumb line at the wall's center", "Niche rows: middle of a tile", "Other rows: a grout line"],
     narration:
-      "That's the whole plan. You've marked the low spot, leveled your ledger line on all three walls, put the niche right on the grout lines, slid it so no cut is too thin, and drawn your reference line. Now the tiling is just following lines. Open the guide, enter your real measurements, and check that your numbers match before you cut a single tile.",
+      "Last step: draw a plumb line, straight up and down, at the center of the wall, from the ledger to the ceiling. Think of it as the backbone of your layout. In the niche rows it runs through the middle of a tile, and in the other rows it's a grout line. Before you commit, hold a tile up by the valve, so a cut doesn't land right in the middle of the trim plate.",
+  },
+  {
+    id: "q12", chapter: "Done", title: "Your plan checklist", pose: "thumbs", diagram: "recap",
+    bullets: ["Low spot marked", "Ledger line level on 3 walls", "Niche on grout lines, 3 studs wide", "Tile centered on the niche", "Center line drawn"],
+    narration:
+      "And that's the plan! Low spot marked, ledger line level on all three walls, niche sitting right on the grout lines, a tile centered on the niche, and your center line drawn. Now tiling is just following the lines. Put your real measurements in the guide and make sure they match before you cut a single tile. You've got this!",
   },
 ];
