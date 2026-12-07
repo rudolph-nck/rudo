@@ -83,6 +83,7 @@ export const LESSONS: Lesson[] = [
       { task: 'Acknowledge an assignment', steps: ['Press Acknowledge on anything new, so Nick and support know you have it.'] },
       { task: 'See your work another way', steps: ['Switch between Line-up, By status, By due date and Table. The hub remembers your pick.', 'Click a tile (Needs focus, Due this week, To acknowledge) to show just those items.'] },
       { task: 'Log time', steps: ['Under Time this week, enter the hours, pick the bucket and press Log.', 'The bars compare your week with your level’s time split.'] },
+      { task: 'Keep a to-do list and notes', steps: ['Under My to-do, type a task and press Enter (the calendar adds a due date). Tick the box to cross it off; click the words to edit.', 'Scratch notes save as you type. Only you see your own to-dos and notes; ones Nick gives you are marked From Nick.'] },
     ],
     tour: [
       { view: 'mine', target: '.page-head h1', title: 'My work', body: 'Your day at a glance: support week, time off and anything over your limit show under your name.' },

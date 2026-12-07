@@ -5,6 +5,7 @@ import { CapacityStrip } from './Triage';
 import { addDays, analysts, capacityFor, currentDispatch, doingFor, isOverdue, personWipLimit, todayISO } from '../model/logic';
 import { BUCKETS, LEVEL_LABEL, TIME_BUCKETS } from '../model/types';
 import { useUi } from '../components/actions';
+import { AssignTodos } from '../components/Todos';
 
 const mondayOf = (iso: string) => {
   const d = new Date(iso + 'T12:00:00');
@@ -116,6 +117,7 @@ export function Team() {
           );
         })}
       </section>
+      <AssignTodos />
     </div>
   );
 }

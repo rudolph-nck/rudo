@@ -4,6 +4,7 @@ import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
 import { Icon, Modal, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { PointsChip, PointsGuide } from '../components/Points';
+import { MyTodos, ScratchNotes } from '../components/Todos';
 import { LogUpdateDialog } from '../components/Comm';
 import { addDays, capacityFor, findPerson, fmtShortDate, schedule, todayISO } from '../model/logic';
 import { BUCKET_LABEL, COLUMN_LABEL, LEVEL_LABEL, TIME_BUCKETS, type Bucket, type Column, type TimeBucket, type WorkItem } from '../model/types';
@@ -286,6 +287,8 @@ export function MyWork() {
         </div>
 
         <aside className="mw-rail" aria-label="My week">
+          <MyTodos />
+          <ScratchNotes />
           <section className="panel mw-card">
             <h2>Time this week</h2>
             <div className="small muted">{totalLogged}h logged of about {totalCap}h · {cap.label}</div>

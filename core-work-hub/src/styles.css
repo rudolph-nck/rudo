@@ -1146,3 +1146,37 @@ circle.viz-dot { stroke: var(--surface); stroke-width: 2; }
 .restart-card p, .restart-card ol { margin: 0; line-height: 1.5; }
 .restart-card ol { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .restart-card .btn { align-self: flex-end; }
+
+/* ---- To-dos and scratch notes */
+.td-card { gap: 10px; }
+.td-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.td-add { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.td-add .input, .td-edit .input { min-height: 38px; padding-top: 6px; padding-bottom: 6px; }
+.td-add .btn.icon { width: 38px; min-height: 38px; }
+.td-date { width: 140px; }
+.td-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.td-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 7px 0; border-top: 1px solid var(--border); }
+.td-row:first-child { border-top: 0; }
+.td-check { width: 22px; height: 22px; margin-top: 1px; border-radius: 6px; border: 2px solid var(--border-strong); background: var(--surface); color: var(--on-accent); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.td-check:hover { border-color: var(--accent); }
+.td-check[aria-checked='true'] { background: var(--success); border-color: var(--success); }
+.td-row.assigned .td-check { border-color: var(--accent); }
+.td-text { background: none; border: 0; padding: 0; font: inherit; color: var(--text); text-align: left; cursor: text; line-height: 1.4; overflow-wrap: anywhere; }
+button.td-text:hover { color: var(--accent-text); }
+.td-row.done .td-text { color: var(--text-3); text-decoration: line-through; }
+.td-meta { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; }
+.td-del { width: 28px; min-height: 28px; color: var(--text-3); opacity: 0; }
+.td-row:hover .td-del, .td-del:focus-visible { opacity: 1; }
+@media (hover: none) { .td-del { opacity: 1; } }
+.td-edit { display: flex; flex-wrap: wrap; gap: 6px; }
+.td-edit .input:first-child { flex: 1 1 100%; }
+.td-done summary { cursor: pointer; color: var(--text-2); font-weight: 600; padding: 4px 0; }
+.td-empty, .td-private { padding: 4px 0; }
+.td-private { display: flex; gap: 6px; align-items: flex-start; }
+.td-foot { font-size: 12px; }
+.sn-pad { min-height: 140px; resize: vertical; font-size: 14px; line-height: 1.5; }
+.give-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.give-form .field { min-width: 160px; }
+.give-form .field.grow { flex: 1 1 220px; }
+.give-list-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; flex-wrap: wrap; }
+tr.td-given-done td { color: var(--text-3); }

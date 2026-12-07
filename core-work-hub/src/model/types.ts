@@ -351,6 +351,11 @@ export type HubEvent = EventBase &
     | { type: 'item.reply'; item: string; data: { via: string; kind?: 'first' | 'update' | 'follow-up' | 'internal'; nextUpdate?: string; note?: string } }
     | { type: 'time.log'; item?: string; data: { bucket: TimeBucket; hours: number; date: string; note?: string } }
     | { type: 'profile.set'; data: { color?: string | null; emoji?: string | null; photo?: string | null; appearance?: import('./appearance').Appearance | null } }
+    | { type: 'todo.add'; data: { id: string; text: string; due?: string; notes?: string; for?: string } }
+    | { type: 'todo.update'; data: { id: string; text?: string; due?: string | null; notes?: string | null } }
+    | { type: 'todo.done'; data: { id: string; done: boolean } }
+    | { type: 'todo.delete'; data: { id: string } }
+    | { type: 'note.set'; data: { text: string } }
     | { type: 'config.capacity'; data: { level: Level | 'support'; hours: Record<TimeBucket, number> } }
     | { type: 'config.person'; data: { username: string; level?: Level | null; wipLimit?: number; bucketWip?: Partial<Record<Bucket, number>>; sdName?: string; aliases?: string[] } }
     | { type: 'config.bucketWip'; data: Partial<Record<Bucket, number>> }
@@ -478,4 +483,23 @@ export interface HubState {
   snapshot?: TicketsSnapshot;
   /** Training lessons each person has finished: username -> lesson id -> when. */
   training?: Record<string, Record<string, string>>;
+  /** To-dos: each person's own (private to them in the hub) and ones a manager gave them. */
+  todos?: Map<string, Todo>;
+  /** Scratch notes, one per person (private to them in the hub). */
+  notes?: Record<string, { text: string; ts: string }>;
 }
+
+export interface Todo {
+  id: string;
+  /** Whose list it's on. */
+  owner: string;
+  /** Who added it: the owner (a personal to-do) or a manager (an assigned one). */
+  by: string;
+  text: string;
+  notes?: string;
+  due?: string;
+  created: string;
+  doneAt?: string;
+  doneBy?: string;
+}
+export const isAssigned = (t: Todo) => t.by !== t.owner;

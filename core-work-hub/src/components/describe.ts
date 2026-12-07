@@ -51,6 +51,16 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return `changed priority to ${e.data.priority}: ${e.data.reason}${e.data.toldRequester ? ' (requester told)' : ''}${e.data.managerAware ? ' (discussed with Matt)' : ''}`;
     case 'training.done':
       return `finished the “${e.data.lesson}” training lesson`;
+    case 'todo.add':
+      return e.data.for ? `gave ${cfg.people.find((p) => p.username === e.data.for)?.name ?? e.data.for} a to-do: “${e.data.text}”${e.data.due ? ` (due ${e.data.due})` : ''}` : 'added a to-do';
+    case 'todo.update':
+      return `changed a to-do${e.data.text ? `: “${e.data.text}”` : ''}`;
+    case 'todo.done':
+      return e.data.done ? 'ticked off a to-do' : 'reopened a to-do';
+    case 'todo.delete':
+      return 'removed a to-do';
+    case 'note.set':
+      return 'updated their notes';
     case 'item.standup':
       return `stand-up check-in: ${STANDUP_LABEL[e.data.status]}${e.data.note ? ` (${e.data.note})` : ''}`;
     case 'item.commit':

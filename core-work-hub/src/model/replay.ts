@@ -1,7 +1,7 @@
-import { computeScore, mapSourcePriority, roleOf, canGrade, ownersFromSource, systemForCategory } from './logic';
+import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, ownersFromSource, systemForCategory } from './logic';
 import { fillLink } from './csv';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
-import type { AuditEntry, AvatarStyle, Bucket, Conflict, HubConfig, HubEvent, HubState, SourceTicket, TicketsSnapshot, TimeEntry, WorkItem } from './types';
+import type { AuditEntry, AvatarStyle, Bucket, Conflict, HubConfig, HubEvent, HubState, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
 import { BUCKETS, RANKED_COLUMNS, isRanked } from './types';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
@@ -155,6 +155,8 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   const conflicts: Conflict[] = [];
   const time: TimeEntry[] = [];
   const training: Record<string, Record<string, string>> = {};
+  const todos = new Map<string, Todo>();
+  const notes: Record<string, { text: string; ts: string }> = {};
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
   const hubSet = new Map<string, { owner?: { ts: string; user: string }; priority?: { ts: string; user: string } }>();
   const tickets = new Map<string, SourceTicket>();
@@ -194,7 +196,63 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     it.column = column;
   };
 
+  /**
+   * To-dos and scratch notes. A person's own to-dos and notes apply to them only and stay out of the audit log
+   * (private in the hub); a to-do a manager gives someone is logged, and both of them can see it.
+   */
+  const DATE = /^\d{4}-\d{2}-\d{2}$/;
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined);
+  const personal = (e: HubEvent, file: string) => {
+    const role = roleOf(config, file);
+    if (!role) return;
+    if (e.type === 'note.set') {
+      if (typeof e.data.text === 'string') notes[file] = { text: e.data.text.slice(0, 20000), ts: e.ts };
+      return;
+    }
+    const log = (t: Todo | undefined, rejected?: string) => { if (t && t.by !== t.owner) audit.push({ event: e, file, ...(rejected ? { rejected } : {}) }); };
+    if (e.type === 'todo.add') {
+      const d = e.data;
+      const id = str(d.id, 64);
+      const text = str(d.text, 500);
+      if (!id || !text || todos.has(id)) return;
+      const forOther = d.for && d.for !== file;
+      const t: Todo = { id, owner: forOther ? d.for! : file, by: file, text, created: e.ts };
+      if (forOther && role !== 'manager') return log(t, 'Only a manager can give someone a to-do');
+      if (forOther && !findPerson(config, d.for)) return log(t, `"${d.for}" is not in hub-config.json`);
+      const notesText = str(d.notes, 2000);
+      if (notesText) t.notes = notesText;
+      if (d.due && DATE.test(d.due)) t.due = d.due;
+      todos.set(id, t);
+      return log(t);
+    }
+    if (e.type !== 'todo.update' && e.type !== 'todo.done' && e.type !== 'todo.delete') return;
+    const t = todos.get(String(e.data.id));
+    if (!t) return;
+    if (e.type === 'todo.done') {
+      if (file !== t.owner && file !== t.by) return log(t, 'Only the person it’s for (or who gave it) can tick it off');
+      if (e.data.done) { t.doneAt = e.ts; t.doneBy = file; } else { t.doneAt = undefined; t.doneBy = undefined; }
+      return log(t);
+    }
+    if (file !== t.by) return log(t, 'Only the person who added a to-do can change or remove it');
+    if (e.type === 'todo.delete') {
+      todos.delete(t.id);
+      return log(t);
+    }
+    const d = e.data;
+    const text = d.text !== undefined ? str(d.text, 500) : undefined;
+    if (text) t.text = text;
+    if (d.due === null) t.due = undefined;
+    else if (d.due && DATE.test(d.due)) t.due = d.due;
+    if (d.notes === null) t.notes = undefined;
+    else if (d.notes !== undefined) t.notes = str(d.notes, 2000) || undefined;
+    return log(t);
+  };
+
   for (const { event: e, file } of sortEvents(sourced)) {
+    if (e.type === 'note.set' || e.type === 'todo.add' || e.type === 'todo.update' || e.type === 'todo.done' || e.type === 'todo.delete') {
+      personal(e, file);
+      continue;
+    }
     const itemId = 'item' in e ? e.item : undefined;
     const it = itemId ? items.get(itemId) : undefined;
     if (itemId && !it && e.type !== 'item.create' && e.type !== 'time.log') {
@@ -543,5 +601,5 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     i.score = computeScore(i.impact, i.urgency, i.effort);
   }
 
-  return { config, items, audit, conflicts, time, snapshot, training };
+  return { config, items, audit, conflicts, time, snapshot, training, todos, notes };
 }
