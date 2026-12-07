@@ -8,6 +8,7 @@ import { TourHost, startTour } from './training/Tour';
 import { LESSONS, lessonsFor } from './training/lessons';
 import { standup } from './model/priority';
 import { ProfileDialog, toAvatarPhoto } from './components/Profile';
+import { canRestart, restartHelper, RestartButton, RestartOverlay } from './components/Reconnect';
 import { AppearanceDialog, bootAppearance, ModeToggle, QuickThemes, useAppearanceSync } from './components/Appearance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HubProvider, useHub } from './store/hub';
@@ -198,6 +199,7 @@ function ProfileMenu() {
           {(realRole === 'manager' || realRole === 'viewer') && (
             <button role="menuitem" className="pm-item" onClick={() => setPage('viewas')}><Icon name="eye" size={16} />View as…<span className="grow" /><span className="muted">›</span></button>
           )}
+          {canRestart(store) && !viewAs && <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); void restartHelper(store); }}><Icon name="refresh" size={16} />Restart the connection</button>}
           <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); go('training'); }}><Icon name="help" size={16} />Help and training{lessonsLeft ? <span className="pm-count" aria-label={`${lessonsLeft} lessons to go`}>{lessonsLeft}</span> : null}</button>
           {store.kind !== 'launcher' && !viewAs && <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); signOut(); }}><Icon name="logout" size={16} />Not you?</button>}
         </div>
@@ -358,7 +360,7 @@ function Shell() {
           <Sidebar collapsed={collapsed} onToggle={toggle} sectionId={sectionId} />
           <main className="main" tabIndex={-1} style={{ outline: 'none' }}>
             <TopBar sectionId={sectionId} />
-            {error && <div className="banner error" role="alert" style={{ margin: '16px 28px 0' }}>{error}</div>}
+            {error && <div className="banner error row wrap" role="alert" style={{ margin: '16px 28px 0', gap: 12 }}><span className="grow">{error}</span><RestartButton store={store} /></div>}
             {allowed && <ErrorBoundary key={route.view}>
               {route.view === 'board' && <Board />}
               {route.view === 'mine' && <MyWork />}
@@ -385,6 +387,7 @@ function Shell() {
           </main>
         </div>
         <PreviewBar />
+        <RestartOverlay />
         <Toaster />
         <TourHost />
         <TrainingPrompt />

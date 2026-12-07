@@ -1138,3 +1138,11 @@ circle.viz-dot { stroke: var(--surface); stroke-width: 2; }
 .ask-bar .track { height: 14px; background: var(--surface-2); border-radius: 0 4px 4px 0; overflow: hidden; }
 .ask-bar .track > span { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
 .ask-bar .val { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+
+/* ---- Restart the connection */
+.restart-overlay { position: fixed; inset: 0; z-index: 995; display: grid; place-items: center; padding: 16px; background: rgba(10, 14, 24, 0.55); animation: fade-in 0.2s ease; }
+.restart-card { width: min(480px, 100%); background: var(--surface); color: var(--text); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 22px 24px; display: flex; flex-direction: column; gap: 10px; }
+.restart-card h2 { margin: 0; }
+.restart-card p, .restart-card ol { margin: 0; line-height: 1.5; }
+.restart-card ol { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.restart-card .btn { align-self: flex-end; }

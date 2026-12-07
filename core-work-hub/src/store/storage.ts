@@ -26,6 +26,8 @@ export interface HubStore {
   append(user: string, events: HubEvent[]): Promise<void>;
   /** Python launcher only: the signed-in user's Windows account picture, if Windows has one. */
   windowsPicture?(): Promise<Blob | undefined>;
+  /** Desktop icon only: start a fresh helper (it opens a new window) and stop this one. */
+  restart?(): Promise<void>;
   /** A file in the hub folder's import\ folder: size and time without reading it, then its bytes. */
   statImport?(name: string): Promise<{ lastModified: number; size: number } | undefined>;
   readImport?(name: string): Promise<ArrayBuffer>;
@@ -358,7 +360,7 @@ export function launcherKey(): string | undefined {
 }
 
 /** Reads and writes the shared folder through the local Python launcher (it writes as the Windows user). */
-export const LAUNCHER_DOWN = 'The hub helper on this PC isn’t running. Double-click the Core Work Hub icon on your desktop to start it again.';
+export const LAUNCHER_DOWN = 'The hub helper on this PC isn’t running or isn’t answering. Double-click the Core Work Hub icon on your desktop (it replaces a stuck helper), or use Restart Core Work Hub from the Start menu.';
 
 export class LauncherStore implements HubStore {
   kind = 'launcher' as const;
@@ -408,6 +410,10 @@ export class LauncherStore implements HubStore {
     const r = await this.call(`/api/import?name=${encodeURIComponent(name)}`);
     if (!r.ok) throw new Error('Could not read the export file');
     return r.arrayBuffer();
+  }
+  async restart() {
+    const r = await this.call('/api/restart', { method: 'POST' });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Could not restart the helper');
   }
   async windowsPicture() {
     const r = await this.call('/api/windows-picture');

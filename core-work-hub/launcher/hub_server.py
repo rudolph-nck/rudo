@@ -158,6 +158,9 @@ class Hub:
         self.last_seen = time.time()
         self.stop = None
         self.lock = threading.Lock()
+        # How this helper was started, so /api/restart can start a fresh copy the same way.
+        self.browser = "edge"
+        self.test_user = None
 
     def path(self, name):
         return os.path.join(self.folder, name)
@@ -333,12 +336,21 @@ def make_handler(hub, port):
             if not self.authorized():
                 return self.json(403, {"error": "forbidden"})
             if url.path == "/api/stop":
-                # A newer launch for a different hub folder replaces this one.
-                log("asked to stop by a newer launch")
+                # A newer launch (another hub folder, or Stop / Restart Core Work Hub) replaces this one.
+                log("asked to stop")
                 self.json(200, {"ok": True})
                 if hub.stop:
                     threading.Thread(target=hub.stop, daemon=True).start()
                 return None
+            if url.path == "/api/restart":
+                # "Restart the connection" in the page: start a fresh helper (it opens a new window), then stop.
+                try:
+                    spawn_restart(hub)
+                except Exception as e:  # noqa: BLE001
+                    log(f"restart failed: {e!r}")
+                    return self.json(500, {"error": f"Could not start a new helper: {e}"})
+                log("restarting at the page's request")
+                return self.json(200, {"ok": True})
             if url.path != "/api/changes/append":
                 return self.json(404, {"error": "unknown"})
             try:
@@ -399,6 +411,161 @@ def open_browser(url, which):
         webbrowser.open(url)
 
 
+# ---------------------------------------------------------------- stopping a helper that's stuck
+
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW: no console flashes from pythonw
+
+
+def _run(cmd, timeout=15):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, creationflags=NO_WINDOW)
+        return r.stdout or ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _for_user(cmd, user):
+    """A helper started for another hub user (--user, tests and shared PCs) isn't ours to stop."""
+    m = re.search(r"--user[= ]+(\S+)", cmd)
+    return not m or user is None or m.group(1).strip('"') == user
+
+
+def helper_pids(user=None):
+    """This user's Core Work Hub helpers (python running hub_server.py), not counting this process."""
+    me = os.getpid()
+    pids = set()
+    if os.name == "nt":
+        out = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                    "Get-CimInstance Win32_Process -Filter \"Name like 'python%' or Name like 'py%'\" | "
+                    "ForEach-Object { \"$($_.ProcessId)|$($_.ParentProcessId)|$($_.CommandLine)\" }"])
+        parent = {}
+        found = set()
+        for line in out.splitlines():
+            parts = line.split("|", 2)
+            if len(parts) < 3 or not parts[0].strip().isdigit():
+                continue
+            pid = int(parts[0])
+            parent[pid] = int(parts[1]) if parts[1].strip().isdigit() else 0
+            if "hub_server.py" in parts[2] and _for_user(parts[2], user):
+                found.add(pid)
+        # Never this process's own launcher chain (py.exe starts python.exe, which runs us).
+        p = me
+        while p in parent and parent[p] not in (0, p):
+            p = parent[p]
+            found.discard(p)
+        # Only this Windows user's processes (a shared PC can have other people's helpers).
+        who = f"{os.environ.get('USERDOMAIN', '')}\\{os.environ.get('USERNAME', '')}".strip("\\")
+        mine = _run(["tasklist", "/FI", f"USERNAME eq {who}", "/FO", "CSV", "/NH"])
+        own = set()
+        for line in mine.splitlines():
+            parts = [x.strip('"') for x in line.split('","')]
+            if len(parts) > 1 and parts[1].isdigit():
+                own.add(int(parts[1]))
+        pids = found & own if own else found
+    else:
+        uid = os.getuid()
+        for d in os.listdir("/proc"):
+            if not d.isdigit():
+                continue
+            try:
+                if os.stat(f"/proc/{d}").st_uid != uid:
+                    continue
+                with open(f"/proc/{d}/cmdline", "rb") as f:
+                    argv = [a.decode("utf-8", "replace") for a in f.read().split(b"\0") if a]
+                cmd = " ".join(argv)
+                # The python process itself, not a wrapper that happens to mention it (timeout, sh -c ...).
+                if argv and os.path.basename(argv[0]).startswith("python") and "hub_server.py" in cmd and _for_user(cmd, user):
+                    pids.add(int(d))
+            except OSError:
+                continue
+        p = os.getppid()
+        while p > 1:
+            pids.discard(p)
+            try:
+                with open(f"/proc/{p}/stat", encoding="utf-8") as f:
+                    p = int(f.read().split(")")[-1].split()[1])
+            except (OSError, ValueError, IndexError):
+                break
+    pids.discard(me)
+    return pids
+
+
+def alive(pid):
+    if os.name == "nt":
+        return str(pid) in _run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"])
+    try:
+        os.kill(pid, 0)
+        # A stopped-but-unreaped child still answers; treat a zombie as gone.
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+            return f.read().split(")")[-1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+def kill(pid):
+    if os.name == "nt":
+        _run(["taskkill", "/F", "/T", "/PID", str(pid)])
+    else:
+        import signal
+
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def read_state():
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def stop_helpers(user, wait=4.0):
+    """Stop this user's helper: ask it nicely, then end any that are stuck. Returns how many were running."""
+    import urllib.request
+
+    st = read_state()
+    pids = helper_pids(user)
+    if st and st.get("user") == user:
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{st['port']}/api/stop", data=b"", method="POST", headers={"X-Hub-Key": st["key"]})
+            urllib.request.urlopen(req, timeout=2).close()
+        except Exception:  # noqa: BLE001
+            pass
+        if st.get("pid") and st["pid"] != os.getpid():
+            pids.add(int(st["pid"]))
+    pids = {p for p in pids if alive(p)}
+    deadline = time.time() + wait
+    while time.time() < deadline and any(alive(p) for p in pids):
+        time.sleep(0.2)
+    stuck = [p for p in pids if alive(p)]
+    for p in stuck:
+        kill(p)
+        log(f"ended a stuck helper (pid {p})")
+    try:
+        os.remove(STATE_FILE)
+    except OSError:
+        pass
+    if pids:
+        log(f"stopped {len(pids)} helper(s)")
+    return len(pids)
+
+
+def spawn_restart(hub):
+    """Start a fresh helper that replaces this one (used by the page's Restart button)."""
+    args = [sys.executable, os.path.abspath(__file__), "--folder", hub.folder, "--restart", "--browser", hub.browser]
+    if hub.test_user:
+        args += ["--user", hub.test_user]
+    kw = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
+    if os.name == "nt":
+        kw["creationflags"] = 0x00000008 | 0x00000200 | NO_WINDOW  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    else:
+        kw["start_new_session"] = True
+    subprocess.Popen(args, **kw)  # noqa: S603 - our own script, fixed arguments
+
+
 def already_running(user, folder):
     """If this user's launcher is already up for this hub folder, reuse it (one per person per PC).
     One left running for a different folder (e.g. the hub was moved) is told to stop."""
@@ -420,11 +587,19 @@ def already_running(user, folder):
             return None
 
         req = urllib.request.Request(f"http://127.0.0.1:{st['port']}/api/ping", headers={"X-Hub-Key": st["key"]})
-        with urllib.request.urlopen(req, timeout=2) as r:
+        with urllib.request.urlopen(req, timeout=3) as r:
             if r.status == 200:
                 return st
     except Exception:  # noqa: BLE001
-        return None
+        pass
+    # It didn't answer: a helper that's hung (or left over) would otherwise sit there forever. End it first.
+    try:
+        st = read_state()
+        if st and st.get("user") == user:
+            log("the running helper didn't answer: replacing it")
+            stop_helpers(user, wait=1.0)
+    except Exception:  # noqa: BLE001
+        pass
     return None
 
 
@@ -435,20 +610,32 @@ def main():
     ap.add_argument("--browser", default=os.environ.get("CWH_BROWSER", "edge"), choices=["edge", "default", "none"])
     ap.add_argument("--port", type=int, default=int(os.environ.get("CWH_PORT", "0") or 0))
     ap.add_argument("--user", default=os.environ.get("CWH_USER"), help=argparse.SUPPRESS)  # tests only
+    ap.add_argument("--stop", action="store_true", help="stop the hub helper on this PC (ends it if it's stuck)")
+    ap.add_argument("--restart", action="store_true", help="stop the hub helper on this PC, then start it again")
     args = ap.parse_args()
 
     user = args.user or windows_username()
+    if args.stop:
+        n = stop_helpers(user)
+        msg = f"Stopped Core Work Hub ({n} helper{'s' if n != 1 else ''})." if n else "Core Work Hub wasn't running."
+        print(msg, flush=True)
+        return
+    if args.restart:
+        stop_helpers(user)
+        log("restart: starting a fresh helper")
     if not os.path.isfile(os.path.join(args.folder, "index.html")):
         log(f"index.html not found in {args.folder}")
         print(f"index.html not found in {args.folder}", file=sys.stderr)
         sys.exit(2)
 
-    st = already_running(user, args.folder) if not args.port else None
+    st = already_running(user, args.folder) if not args.port and not args.restart else None
     if st:
         open_browser(f"http://127.0.0.1:{st['port']}/#key={st['key']}", args.browser)
         return
 
     hub = Hub(args.folder, user)
+    hub.browser = args.browser
+    hub.test_user = args.user
     port = args.port or free_port()
     httpd = Server(("127.0.0.1", port), make_handler(hub, port))
     hub.stop = httpd.shutdown

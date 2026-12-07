@@ -12,6 +12,8 @@ CoreWorkHub-v1.x/
     index.html                 the app (one self-contained file, no internet needed)
     Core Work Hub.bat          starts the hub (what the desktop icon runs)
     Install desktop icon.bat   each person double-clicks this once
+    Restart Core Work Hub.bat  stops a stuck helper and starts a fresh one (also in the Start menu)
+    Stop Core Work Hub.bat     stops the helper on this PC (also in the Start menu)
     app/hub_server.py          the local helper (Python standard library only)
     app/Install-DesktopIcon.ps1, app/CoreWorkHub.ico
     hub-config.json            settings: people, roles, rotation, standards (edit this)
@@ -256,6 +258,7 @@ Replace `index.html` (and the `app\` folder, if the release notes say it changed
 | Icon does nothing | Run `Core Work Hub.bat` from the shared folder to see the message; usually Python is missing. Check `%LOCALAPPDATA%\CoreWorkHub\launcher.log`. |
 | “You're not on the hub yet” | Add their Windows username to `people` in `hub-config.json`. |
 | “Lost connection to the hub helper” / blank page | The helper stopped (idle 30 min, or PC asleep). Double-click the icon again. |
+| “Sync problem”, or the hub stops updating | In the hub: your picture → **Restart the connection** (a fresh helper opens a new window). If the page can't reach the helper: Start menu → **Restart Core Work Hub**, or double-click the desktop icon (it ends a helper that isn't answering and starts a new one). To stop it completely: Start menu → **Stop Core Work Hub**. Nothing is lost: changes are already saved in the shared folder. |
 | “Open this page in Microsoft Edge” | Edge fallback only: it was opened in another browser. Use Edge. |
 | Folder prompt every time (fallback) | Choose “Allow on every visit”; or the Edge policy resets permissions (see step 5). |
 | “Could not save your change” | The person lacks Modify on the folder (Matt is read-only by design). |
