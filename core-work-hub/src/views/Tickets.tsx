@@ -2,7 +2,8 @@
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
-import { Avatar, download, Icon, PriorityChip, SourceBadge } from '../components/ui';
+import { Avatar, download, Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
+import { departmentUpdate } from '../model/assist';
 import { findPerson, fmtShortDate } from '../model/logic';
 import { COLUMN_LABEL, type Bucket, type Priority, type WorkItem } from '../model/types';
 
@@ -37,6 +38,7 @@ export function Tickets() {
   const [status, setStatus] = useState('');
   const [since, setSince] = useState<Since>('any');
   const [q, setQ] = useState('');
+  const [dept, setDept] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'created', dir: -1 });
   const [limit, setLimit] = useState(PAGE);
   const now = new Date();
@@ -59,6 +61,7 @@ export function Tickets() {
     if (bucket && i.bucket !== bucket) return false;
     if (pri === 'none' ? !!i.priority : pri && i.priority !== pri) return false;
     if (owner && i.owner !== owner) return false;
+    if (dept && (i.department || '') !== dept) return false;
     const from = sinceDate(since, now);
     if (from) {
       const at = show === 'open' ? i.created : closedAt(i) ?? i.created;
@@ -101,8 +104,13 @@ export function Tickets() {
     const lines = rows.map((i) => [i.source === 'SD' ? 'Service Desk' : i.source, i.source_id, i.title, isClosed(i) ? 'Closed' : 'Open', COLUMN_LABEL[i.column], i.source_status, i.priority, i.bucket, ownerName(i), i.requester, i.department, i.created.slice(0, 10), closedAt(i)?.slice(0, 10), ageDays(i)].map(esc).join(','));
     download(`tickets-${show}-${new Date().toISOString().slice(0, 10)}.csv`, [cols.join(','), ...lines].join('\n'));
   };
-  const reset = () => { setSource(''); setBucket(''); setPri(''); setOwner(''); setStatus(''); setSince('any'); setQ(''); setLimit(PAGE); };
-  const filtered = !!(source || bucket || pri || owner || status || since !== 'any' || q);
+  const reset = () => { setDept(''); setSource(''); setBucket(''); setPri(''); setOwner(''); setStatus(''); setSince('any'); setQ(''); setLimit(PAGE); };
+  const filtered = !!(source || bucket || pri || owner || status || since !== 'any' || q || dept);
+  const departments = [...new Set(all.map((i) => i.department).filter(Boolean) as string[])].sort();
+  const copyDeptUpdate = () => {
+    const text = departmentUpdate(state, dept);
+    navigator.clipboard?.writeText(text).then(() => toast(`Update for ${dept} copied. Paste it into an email or Teams.`), () => toast('Couldn’t copy.'));
+  };
   const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setLimit(PAGE); };
 
   return (
@@ -152,6 +160,12 @@ export function Tickets() {
             <option value="Maintenance">Maintenance</option>
             <option value="Support">Support</option>
           </select>
+          {departments.length > 0 && (
+            <select className="input" value={dept} onChange={(e) => set(setDept)(e.target.value)} aria-label="Department">
+              <option value="">Any department</option>
+              {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          )}
           <select className="input" value={owner} onChange={(e) => set(setOwner)(e.target.value)} aria-label="Owner">
             <option value="">Anyone</option>
             {owners.map((u) => <option key={u} value={u}>{name(u)}</option>)}
@@ -164,6 +178,7 @@ export function Tickets() {
             <option value="year">{show === 'open' ? 'Opened' : 'Closed'} this year</option>
           </select>
           <span className="small muted tk-count">{rows.length.toLocaleString()} {rows.length === 1 ? 'ticket' : 'tickets'}</span>
+          {dept && <button className="btn sm" onClick={copyDeptUpdate} title="A ready-to-send status of this department’s open tickets"><Icon name="chat" size={15} /> Copy update for {dept}</button>}
           {filtered && <button className="btn sm ghost" onClick={reset}>Clear filters</button>}
         </div>
         <div className="table-wrap">

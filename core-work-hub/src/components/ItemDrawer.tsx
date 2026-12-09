@@ -8,6 +8,7 @@ import { Avatar, BucketDot, Icon, Modal, PriorityChip, SourceBadge, toast } from
 import { GradeForm, draftFrom, effectiveGrade, type Draft } from './GradeForm';
 import { describeEvent } from './describe';
 import { CommSection } from './Comm';
+import { SeenBefore } from './Assist';
 import { ExpediteBanner, ExpediteDialog } from './Expedite';
 import { CommitDialog, ReprioritizeDialog } from './PriorityActions';
 import { ageOf, dayNo } from '../model/priority';
@@ -212,6 +213,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
       {committing && <CommitDialog item={item} onClose={() => setCommitting(false)} />}
 
       <CommSection item={item} />
+      <SeenBefore item={item} />
 
       {grader && !readOnly && (
         <section className="stack">

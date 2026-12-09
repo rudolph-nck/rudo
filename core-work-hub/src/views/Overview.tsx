@@ -82,6 +82,7 @@ export function Overview() {
           <button className="btn sm" onClick={() => download(`core-hub-items-${todayISO()}.csv`, itemsCsv([...state.items.values()], cfg))}><Icon name="download" size={16} /> Items CSV</button>
           <button className="btn sm" onClick={exportWeekly}><Icon name="download" size={16} /> Weekly CSV</button>
           <button className="btn sm" onClick={exportPeople}><Icon name="download" size={16} /> Team CSV</button>
+          <button className="btn sm primary" onClick={() => go('report')}><Icon name="log" size={16} /> Monthly report</button>
         </div>
       </div>
       <WinsStrip />

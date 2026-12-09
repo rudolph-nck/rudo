@@ -10,6 +10,7 @@ import { standup } from './model/priority';
 import { ProfileDialog, toAvatarPhoto } from './components/Profile';
 import { isOn } from './model/features';
 import { FeedbackDialog } from './components/Feedback';
+import { OutagePill } from './components/Assist';
 import { markSeen, Welcome } from './components/Welcome';
 import { canRestart, restartHelper, RestartButton, RestartOverlay } from './components/Reconnect';
 import { AppearanceDialog, bootAppearance, ModeToggle, QuickThemes, useAppearanceSync } from './components/Appearance';
@@ -41,6 +42,8 @@ import { Tickets } from './views/Tickets';
 import { Trends } from './views/Trends';
 import { Explore } from './views/Explore';
 import { OffPath } from './views/OffPath';
+import { Routines, RoutineRunner } from './views/Routines';
+import { Report } from './views/Report';
 import { MyWork } from './views/MyWork';
 import { canOpen, homeFor, isAdmin, sectionOf, sectionsFor, type Section } from './sections';
 import { myWork } from './model/mywork';
@@ -283,6 +286,7 @@ function TopBar({ sectionId }: { sectionId?: string }) {
             Data {asOf.toDateString() === new Date().toDateString() ? asOf.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : asOf.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
           </span>
         )}
+        <OutagePill />
         <span className="small muted sync-text" aria-live="polite">{error ? <span className="danger-text">Sync problem</span> : syncing ? 'Syncing…' : ago !== undefined ? `Synced ${ago < 5 ? 'now' : ago + 's ago'}` : ''}</span>
         <button className="btn icon ghost" onClick={() => void refresh()} aria-label="Refresh now" title="Refresh now"><Icon name="refresh" size={18} /></button>
         <button className={`btn icon ghost bell ${view === 'notifications' ? 'on' : ''}`} onClick={() => go('notifications')} aria-label={`Notifications${notices.length ? `, ${notices.length}` : ''}`} title="Notifications">
@@ -345,7 +349,7 @@ function Shell() {
   }, []);
   useEffect(() => {
     markSeen(route.view);
-    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
+    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
     (document.querySelector('main') as HTMLElement | null)?.focus({ preventScroll: true });
   }, [route.view]);
   return (
@@ -378,6 +382,8 @@ function Shell() {
               {route.view === 'trends' && <Trends />}
               {route.view === 'explore' && <Explore />}
               {route.view === 'offpath' && <OffPath />}
+              {route.view === 'routines' && <Routines />}
+              {route.view === 'report' && <Report />}
             </ErrorBoundary>}
           </main>
         </div>
@@ -386,6 +392,7 @@ function Shell() {
         <Toaster />
         <TourHost />
         <Welcome />
+        <RoutineRunner />
       </UiProvider>
     </NavCtx.Provider>
   );

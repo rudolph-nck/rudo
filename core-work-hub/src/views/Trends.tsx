@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { ChartCard, Heatmap, LineChart, type LineSeries } from '../components/charts';
 import { forecast, outlook, risers, weekly, whenTheyArrive } from '../model/trends';
+import { worthDocumenting } from '../model/assist';
+import { findPerson } from '../model/logic';
 import { useNow } from './Notifications';
 
 const fmtWeek = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -24,6 +26,7 @@ export function Trends() {
   const heat = useMemo(() => whenTheyArrive(items, 26, now), [items, now]);
   const riseCat = useMemo(() => risers(items, (i) => i.subcategory, now), [items, now]);
   const riseDept = useMemo(() => risers(items, (i) => i.department, now), [items, now]);
+  const docs = useMemo(() => worthDocumenting(state, now), [state, now]);
 
   // Past weeks (the last entry is this week so far), then the forecast weeks after this one.
   const ahead = f ? f.weeks.slice(1) : [];
@@ -138,6 +141,23 @@ export function Trends() {
                 ))}
               </ul>
             ) : <div className="small muted">Nothing unusual: no category or department is arriving much faster than normal.</div>}
+          </div>
+        </section>
+        <section className="panel viz-card" aria-labelledby="doc-h">
+          <div className="viz-head"><div className="grow"><h2 id="doc-h">Worth documenting</h2><div className="small muted">Solved 3 or more times in the last 30 days, and its system has no runbook link yet. Writing it down once saves the next person the hunt (it counts as documentation time).</div></div></div>
+          <div className="viz-body">
+            {docs.length ? (
+              <ul className="rise-list">
+                {docs.map((d) => (
+                  <li key={d.label}>
+                    <strong className="grow">{d.label}</strong>
+                    {d.system && <span className="small muted">{d.system}</span>}
+                    <span className="small">{d.count} times</span>
+                    <span className="small muted">by {d.owners.map((u) => findPerson(state.config, u)?.name ?? u).slice(0, 3).join(', ')}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : <div className="small muted">Nothing repeating without a runbook. Nice.</div>}
           </div>
         </section>
         <section className="panel viz-card" aria-labelledby="how-h">

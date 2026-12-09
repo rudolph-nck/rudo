@@ -324,7 +324,7 @@ function SystemsSettings() {
             {cfg.systems.map((s) =>
               draft?.id === s.id ? (
                 <tr key={s.id}>
-                  <td><input className="input" aria-label="System name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></td>
+                  <td><input className="input" aria-label="System name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /><input className="input" style={{ marginTop: 6 }} aria-label="Runbook link" placeholder="Runbook link (optional)" value={draft.runbook ?? ''} onChange={(e) => setDraft({ ...draft, runbook: e.target.value.trim() || undefined })} /></td>
                   <td><input className="input" aria-label="Service Desk sub-categories, comma separated" placeholder="Symitar Quest, SymXchange" value={(draft.aliases ?? []).join(', ')} onChange={(e) => setDraft({ ...draft, aliases: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></td>
                   <td><PersonSel label="Primary" v={draft.primary} on={(x) => setDraft({ ...draft, primary: x })} /></td>
                   <td><OwnersSel label="Secondary" v={draft.secondary} on={(x) => setDraft({ ...draft, secondary: x })} /></td>
@@ -337,7 +337,7 @@ function SystemsSettings() {
                 </tr>
               ) : (
                 <tr key={s.id}>
-                  <td><strong>{s.name}</strong></td>
+                  <td><strong>{s.name}</strong>{s.runbook && <div><a className="small" href={s.runbook} target="_blank" rel="noreferrer">Runbook</a></div>}</td>
                   <td className="small muted">{s.aliases?.join(', ') || '—'}</td>
                   <td>{findPerson(cfg, s.primary)?.name ?? '—'}</td>
                   <td>{names(s.secondary)}</td>

@@ -4,6 +4,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities';
 import { useHub } from '../store/hub';
 import { useUi, rankEvents } from '../components/actions';
+import { DuplicateNote, OutageBanner, SeenBefore } from '../components/Assist';
 import { GradeForm, draftFrom, effectiveGrade, type Draft } from '../components/GradeForm';
 import { Avatar, BucketDot, Icon, PriorityChip, SourceBadge, openLink, toast } from '../components/ui';
 import { analysts, computeScore, doingFor, findPerson, fmtAge, fmtShortDate, isOverdue, personWipLimit, rankedList, suggestOwner, suggestPriority, suggestedRankIndex } from '../model/logic';
@@ -186,6 +187,7 @@ export function Triage() {
         </div>
       </div>
       {!canAct && <div className="banner info">{readOnly ? 'Read-only view.' : 'Grading and ranking happen in standup on Nick’s screen. You can review the queue here.'}</div>}
+      <OutageBanner />
       <CapacityStrip />
 
       <div className="triage">
@@ -223,6 +225,8 @@ export function Triage() {
                         {it.department && <span><span className="muted">Department</span> <strong>{it.department}</strong></span>}
                         <button className="btn sm" onClick={() => openItem(it.id)}><Icon name="more" size={16} /> Open details</button>
                       </div>
+                      <DuplicateNote item={it} />
+                      <SeenBefore item={it} compact />
                       {it.description && <p className="small" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{it.description}</p>}
                       <GradeForm item={it} draft={draft} onChange={setDraft} disabled={!canAct} />
                       <div className="row wrap">

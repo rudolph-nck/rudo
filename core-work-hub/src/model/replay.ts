@@ -302,6 +302,8 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           parent_id: d.parent_id,
           owner: d.owner,
           acked: !!d.owner && d.owner === file,
+          due_by: d.due_by,
+          system: d.system,
           created: e.ts,
           touched: e.ts,
           comments: [],
@@ -475,6 +477,12 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       case 'item.commit': {
         const w = it!;
         w.commitment = e.data.date ? { date: e.data.date, by: file, ts: e.ts, note: e.data.note } : undefined;
+        break;
+      }
+      case 'config.routine': {
+        const { deleted, ...r } = e.data;
+        const list = (config.routines ?? []).filter((x) => x.id !== r.id);
+        config.routines = deleted ? list : [...list, r];
         break;
       }
       case 'config.features':

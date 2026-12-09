@@ -16,6 +16,13 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     { id: 'off-3', username: 'wes', from: addDays(monday, 18), to: addDays(monday, 22), kind: 'holiday', cover: 'cathy' },
   ];
   config.bucketWip = { Project: 4 };
+  // Demo routine work and expiries (none come due yet, so they don't add tickets on their own).
+  config.routines = [
+    { id: 'patch', title: 'Patch Tuesday: server group A', kind: 'task', every: 'month', first: addDays(today, 12), leadDays: 5, owner: 'michael', bucket: 'Maintenance' },
+    { id: 'experian', title: 'Experian certificate', kind: 'expiry', every: 'year', first: addDays(today, 45), leadDays: 30, owner: 'wes', bucket: 'Maintenance', notes: 'Renew in the Experian portal, then send the new cert to the vendor contact.' },
+    { id: 'access', title: 'Quarterly access review', kind: 'task', every: 'quarter', first: addDays(today, 40), leadDays: 10, bucket: 'Maintenance' },
+  ];
+  if (config.systems[0]) config.systems[0].runbook = 'https://example.com/runbooks/' + config.systems[0].id;
   // Demo-only Teams addresses so the "Message in Teams" buttons show. Real ones go in hub-config.json.
   config.people.forEach((p) => (p.email = `${p.username}@example.com`));
   config.teamsChannelUrl = 'https://teams.microsoft.com/l/channel/example';

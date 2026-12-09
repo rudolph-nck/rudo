@@ -70,6 +70,7 @@ function allSections(role?: Role): Section[] {
           { view: 'teamscore', label: 'Team score' },
           { view: 'rotation', label: 'Rotation' },
           { view: 'timeoff', label: 'Time off' },
+          { view: 'routines', label: 'Routine work' },
         ],
       },
       { id: 'audit', icon: 'log', label: 'Audit log', tabs: [{ view: 'audit', label: 'Audit log' }], admin: true },
@@ -89,6 +90,7 @@ function allSections(role?: Role): Section[] {
         { view: 'teamscore', label: 'Team score' },
         { view: 'rotation', label: 'Rotation' },
         { view: 'timeoff', label: 'Time off' },
+        { view: 'routines', label: 'Routine work' },
       ],
     },
   ];
@@ -100,6 +102,7 @@ const ALWAYS: View[] = ['notifications', 'list', 'training'];
 export const homeFor = (role?: Role): View => (isAdmin(role) ? 'overview' : 'mine');
 
 export function canOpen(role: Role | undefined, view: View, cfg?: HubConfig): boolean {
+  if (view === 'report') return isAdmin(role);
   return ALWAYS.includes(view) || sectionsFor(role, cfg).some((s) => s.tabs.some((t) => t.view === view));
 }
 
@@ -107,6 +110,7 @@ export function canOpen(role: Role | undefined, view: View, cfg?: HubConfig): bo
 export function sectionOf(role: Role | undefined, view: View, prefer?: string, cfg?: HubConfig): Section | undefined {
   const all = sectionsFor(role, cfg);
   if (view === 'list') return all.find((s) => s.id === 'board');
+  if (view === 'report') return all.find((s) => s.id === 'overview');
   const kept = prefer ? all.find((s) => s.id === prefer && s.tabs.some((t) => t.view === view)) : undefined;
   return kept ?? all.find((s) => s.tabs.some((t) => t.view === view));
 }

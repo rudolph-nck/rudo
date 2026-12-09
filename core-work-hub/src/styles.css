@@ -1237,3 +1237,51 @@ tr.td-given-done td { color: var(--text-3); }
 .fb-list li.done { opacity: 0.7; }
 .fb-text { margin-top: 2px; line-height: 1.45; white-space: pre-wrap; }
 .fb-reply { margin-top: 4px; color: var(--success); display: flex; gap: 4px; align-items: center; }
+
+/* ---- Assist: seen before, duplicates, outages */
+.seen-before { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-2); display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.seen-before ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.sb-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sb-runbook { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.dup-note { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--text); font-size: 13px; }
+.outage-banner { border-radius: var(--radius); padding: 12px 16px; background: var(--danger-soft); color: var(--text); border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border)); display: flex; flex-direction: column; gap: 6px; }
+.outage-banner svg { color: var(--danger); vertical-align: -3px; }
+.outage-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border-radius: 15px; border: 0; background: var(--danger); color: #fff; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+
+/* ---- Routine work */
+.routine-form { padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.routine-form .field { min-width: 150px; }
+.routine-form .field.grow { flex: 1 1 240px; }
+.routine-list { list-style: none; margin: 0; padding: 0; }
+.routine-list li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--border); }
+.routine-list li:first-child { border-top: 0; }
+.warn-banner { background: var(--warn-soft); color: var(--text); display: flex; gap: 8px; align-items: center; }
+
+/* ---- Monthly report */
+.rp-sheet { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px 32px; display: flex; flex-direction: column; gap: 20px; max-width: 980px; }
+.rp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 2px solid var(--text); padding-bottom: 12px; }
+.rp-head h2 { margin: 2px 0 0; font-size: 30px; letter-spacing: -0.02em; }
+.rp-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; }
+.rp-kpis > div { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--border); }
+.rp-kpis .n { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.rp-kpis .l { font-size: 13px; color: var(--text-2); }
+.rp-delta { font-size: 12px; font-weight: 700; color: var(--text-3); }
+.rp-delta.up { color: var(--success); }
+.rp-summary { margin: 0; font-size: 15px; line-height: 1.55; }
+.rp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 32px; }
+.rp-grid h3, .rp-decisions h3 { margin: 0 0 8px; font-size: 14px; }
+.rp-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.rp-list.plain { list-style: none; padding: 0; }
+.rp-list li { display: flex; gap: 8px; align-items: baseline; }
+.rp-list li span:first-child { flex: 1; min-width: 0; }
+.rp-list strong { font-variant-numeric: tabular-nums; }
+.rp-decisions ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+@media (max-width: 760px) { .rp-kpis, .rp-grid { grid-template-columns: minmax(0, 1fr); } .rp-sheet { padding: 18px; } }
+@media print {
+  .sidebar, .topbar, .no-print, .preview-bar, .toast, .welcome { display: none !important; }
+  .app, .app.collapsed { display: block; }
+  .main { overflow: visible; }
+  .page { padding: 0; }
+  .rp-sheet { border: 0; max-width: none; padding: 0; }
+  body { background: #fff; color: #000; }
+}

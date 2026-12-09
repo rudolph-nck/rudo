@@ -123,6 +123,8 @@ export interface SystemOwnership {
   /** Third backup: one person or several in order (e.g. "Michael / Trey / Cathy"). */
   third?: string | string[];
   criticality?: 'Critical' | 'High' | 'Medium' | 'Low';
+  /** Link to the runbook or how-to for this system (shown when a ticket for it arrives). */
+  runbook?: string;
 }
 
 export interface DispatchShift {
@@ -283,6 +285,8 @@ export interface HubConfig {
   fun?: Partial<import('./fun').FunConfig>;
   /** Rollout: parts of the hub the manager has switched off (missing = on). */
   features?: Partial<Record<import('./features').FeatureKey, boolean>>;
+  /** Routine work and expiry dates that turn into tickets by themselves. */
+  routines?: import('./routines').Routine[];
   /** Priority standard (P1-P4 response, update and resolution targets; aging and bump rules). */
   priorityStandard?: Partial<PriorityStandard>;
   /** Team-wide Doing limit per bucket (sum over everyone). */
@@ -342,7 +346,7 @@ export interface Grade {
 
 export type HubEvent = EventBase &
   (
-    | { type: 'item.create'; item: string; data: { source: Source; source_id?: string; source_url?: string; title: string; description?: string; requester?: string; bucket?: Bucket; parent_id?: string; owner?: string; column?: Column } }
+    | { type: 'item.create'; item: string; data: { source: Source; source_id?: string; source_url?: string; title: string; description?: string; requester?: string; bucket?: Bucket; parent_id?: string; owner?: string; column?: Column; due_by?: string; system?: string } }
     | { type: 'item.grade'; item: string; data: Grade }
     | { type: 'item.move'; item: string; data: { column: Column; rankKey?: number; override?: string; reason?: string; release?: boolean } }
     | { type: 'item.rank'; item: string; data: { rankKey: number } }
@@ -373,6 +377,7 @@ export type HubEvent = EventBase &
     | { type: 'training.done'; data: { lesson: string } }
     | { type: 'config.fun'; data: Partial<import('./fun').FunConfig> }
     | { type: 'config.features'; data: Partial<Record<import('./features').FeatureKey, boolean>> }
+    | { type: 'config.routine'; data: import('./routines').Routine & { deleted?: boolean } }
     | { type: 'item.standup'; item: string; data: { status: StandupStatus; note?: string } }
     | { type: 'item.commit'; item: string; data: { date: string | null; note?: string } }
     | { type: 'config.priorityStandard'; data: Partial<PriorityStandard> }

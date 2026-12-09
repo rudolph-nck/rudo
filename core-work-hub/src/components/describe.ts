@@ -71,6 +71,8 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return e.data.date ? `committed to ${e.data.date}${e.data.note ? `: ${e.data.note}` : ''}` : 'cleared the commitment date';
     case 'config.fun':
       return 'changed the Panda HQ goals and prizes';
+    case 'config.routine':
+      return e.data.deleted ? `removed the routine “${e.data.title}”` : `saved the routine “${e.data.title}”`;
     case 'config.features':
       return `changed what's switched on: ${Object.entries(e.data).map(([k, v]) => `${k} ${v ? 'on' : 'off'}`).join(', ')}`;
     case 'config.capacity':

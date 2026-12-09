@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { Avatar, Icon, toast } from '../components/ui';
-import { addDays, assignable, coverageGaps, currentDispatch, findPerson, fmtShortDate, offDuring, rotationShifts, schedule, todayISO } from '../model/logic';
+import { addDays, assignable, coverageGaps, currentDispatch, findPerson, fmtShortDate, nextDispatch, offDuring, rotationShifts, schedule, todayISO } from '../model/logic';
+import { handoffNote } from '../model/assist';
 import { shiftStats } from '../model/analytics';
 import { Modal } from '../components/ui';
 import type { DispatchShift, Rotation as Rot, ShiftLength } from '../model/types';
@@ -27,6 +28,11 @@ export function Rotation() {
         <div>
           <h1>Support rotation</h1>
           <div className="sub">Level 1 support, in running order. {r?.escalation ? `${name(r.escalation)} is the escalation point.` : ''}</div>
+        </div>
+        <div className="topbar-actions">
+          <button className="btn" onClick={() => { const t = handoffNote(state, currentDispatch(state.config)?.analyst, nextDispatch(state.config)?.analyst); navigator.clipboard?.writeText(t).then(() => toast('Handoff note copied. Add anything else, then post it for the next dispatcher.'), () => toast('Couldn’t copy.')); }}>
+            <Icon name="chat" size={16} /> Copy handoff note
+          </button>
         </div>
       </div>
 
