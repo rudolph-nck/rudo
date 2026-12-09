@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultConfig } from '../src/model/config';
 import { replay } from '../src/model/replay';
-import { approvalsFor, isPendingApproval } from '../src/model/approvals';
+import { approvalsFor, isPendingApproval, otherTeamApprovals } from '../src/model/approvals';
 import type { SourceChange, TicketsSnapshot } from '../src/model/types';
 
 const now = new Date();
@@ -39,5 +39,31 @@ describe('change approvals', () => {
     expect(approvalsFor(state([]), 'nick')).toEqual([]);
     const s = replay(defaultConfig(), undefined, []);
     expect(approvalsFor(s, 'nick')).toEqual([]);
+  });
+  it('only changes raised by the team; other teams\' changes are counted but left off', () => {
+    const cfg = defaultConfig();
+    const nick = cfg.people.find((p) => p.username === 'nick')!;
+    const pend = [{ name: nick.name, status: 'Pending Approval' }];
+    const s = state([
+      change('CH-1', pend, { requester: 'Wes' }),
+      change('CH-2', pend, { requester: 'Jordan Outsider' }),
+      change('CH-3', pend),
+    ]);
+    expect(approvalsFor(s, 'nick').map((x) => x.change.id)).toEqual(['CH-1', 'CH-3']);
+    expect(otherTeamApprovals(s, 'nick')).toBe(1);
+  });
+  it('the manager can add people outside the team whose changes should show (e.g. Matt)', () => {
+    const cfg = defaultConfig();
+    const nick = cfg.people.find((p) => p.username === 'nick')!;
+    const pend = [{ name: nick.name, status: 'Pending Approval' }];
+    const changes = [change('CH-1', pend, { requester: 'Matt Jones' }), change('CH-2', pend, { requester: 'Mattie Lee' }), change('CH-3', pend, { requester: 'Dana' })];
+    const snap: TicketsSnapshot = { generatedAt: now.toISOString(), generatedBy: 't', mode: 'api', items: [], changes };
+    const ev = (file: string, alsoFrom: string[]) => ({ file, event: { id: 'c' + file, ts: now.toISOString(), user: file, type: 'config.cab', data: { alsoFrom } } as never });
+    expect(approvalsFor(replay(cfg, snap, []), 'nick')).toEqual([]);
+    const s = replay(cfg, snap, [ev('nick', ['Matt'])]);
+    expect(approvalsFor(s, 'nick').map((x) => x.change.id)).toEqual(['CH-1']);
+    expect(otherTeamApprovals(s, 'nick')).toBe(2);
+    const s2 = replay(cfg, snap, [ev('wes', ['Dana'])]);
+    expect(s2.config.cab).toBeUndefined(); // only the manager changes it
   });
 });

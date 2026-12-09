@@ -13,6 +13,23 @@ import { FeedbackInbox } from '../components/Feedback';
 import { TeamsSettings } from '../components/TeamsPost';
 import { FEATURES, PHASES, isOn, phaseOf, type FeatureKey } from '../model/features';
 
+/** CAB approvals list only changes raised by the team; this adds the odd person from outside it (e.g. Matt). */
+function CabAlsoFrom() {
+  const { state, commit } = useHub();
+  const saved = (state.config.cab?.alsoFrom ?? []).join(', ');
+  const [text, setText] = useState(saved);
+  const list = text.split(',').map((x) => x.trim()).filter(Boolean);
+  return (
+    <div className="row" style={{ alignItems: 'flex-end', gap: 8, marginBottom: 12 }}>
+      <label className="field grow" style={{ margin: 0 }}>
+        <span>CAB approvals: also show changes raised by <span className="muted">(changes from the team always show; separate names with commas)</span></span>
+        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Matt" />
+      </label>
+      <button className="btn" disabled={list.join(', ') === saved} onClick={async () => { if (await commit([{ type: 'config.cab', data: { alsoFrom: list } }])) toast('Saved.'); }}>Save</button>
+    </div>
+  );
+}
+
 function DataImport() {
   const { state, me, role, readOnly, writeSnapshot, store, commit, importStatus: ai } = useHub();
   const [source, setSource] = useState<Source>('SD');
@@ -33,7 +50,7 @@ function DataImport() {
               <dt>Change approvals</dt>
               <dd data-testid="changes-status">
                 {snap.changesError ? <span className="danger-text">{snap.changesError} (usually the connection needs the SDPOnDemand.changes.READ scope: run Connect-ZohoServiceDesk.ps1 again).</span>
-                  : snap.changes ? `${snap.changes.length} open change${snap.changes.length === 1 ? '' : 's'} read${snap.changesAt ? ` ${new Date(snap.changesAt).toLocaleString()}` : ''}. Approvers see theirs on My work.`
+                  : snap.changes ? `${snap.changes.length} open change${snap.changes.length === 1 ? '' : 's'} read${snap.changesAt ? ` ${new Date(snap.changesAt).toLocaleString()}` : ''}. Approvers see the ones raised by the team on My work.`
                   : 'Not read yet. The sync script reads them once the connection has the changes.READ scope.'}
               </dd>
             </>
@@ -54,6 +71,7 @@ function DataImport() {
             )}
           </dd>
         </dl>
+        {manager && <CabAlsoFrom />}
         {manager ? (
           <>
             <p className="muted" style={{ margin: 0 }}>

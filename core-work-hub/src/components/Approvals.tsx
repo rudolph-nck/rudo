@@ -2,7 +2,7 @@
 // Read-only. The button opens the change in Service Desk, where the approval is done.
 import { useHub } from '../store/hub';
 import { Icon } from './ui';
-import { approvalsFor, isPendingApproval } from '../model/approvals';
+import { approvalsFor, isPendingApproval, otherTeamApprovals, raisedByTeam } from '../model/approvals';
 import { isAdmin } from '../sections';
 
 const ago = (iso?: string) => {
@@ -19,20 +19,22 @@ const at = (iso?: string) =>
 export function ApprovalsPanel() {
   const { state, me, role } = useHub();
   const list = approvalsFor(state, me);
+  const otherTeams = otherTeamApprovals(state, me);
+  const otherNote = otherTeams ? ` ${otherTeams} more raised outside the team ${otherTeams === 1 ? 'is' : 'are'} left off.` : '';
   const err = state.snapshot?.changesError;
   if (!list.length) {
     // Managers always see where things stand, so an empty list is never a mystery.
     if (!isAdmin(role)) return null;
     const snap = state.snapshot;
     const changes = snap?.changes;
-    const pendingNames = [...new Set((changes ?? []).flatMap((c) => c.approvers.filter((a) => isPendingApproval(a.status)).map((a) => a.name)))];
+    const pendingNames = [...new Set((changes ?? []).filter((c) => raisedByTeam(state.config, c)).flatMap((c) => c.approvers.filter((a) => isPendingApproval(a.status)).map((a) => a.name)))];
     const msg = !snap || snap.mode !== 'api'
       ? 'Change approvals come from the Service Desk sync. They aren’t in the ticket data yet.'
       : err
         ? `The last sync couldn’t read changes: ${err} Usually the connection needs the SDPOnDemand.changes.READ scope (run Connect-ZohoServiceDesk.ps1 again).`
         : !changes
           ? 'The sync hasn’t read any changes yet. Update Sync-ServiceDesk.ps1 (the paste-in updater) and add the SDPOnDemand.changes.READ scope; the next sync then fills this in.'
-          : `Nothing waiting on you. ${changes.length} open change${changes.length === 1 ? '' : 's'} read${snap.changesAt ? ` ${at(snap.changesAt)}` : ''}${pendingNames.length ? `; waiting on: ${pendingNames.slice(0, 6).join(', ')}${pendingNames.length > 6 ? '…' : ''}. If one of those is you, the hub doesn’t match how Service Desk spells your name: add that spelling as your sdName (or your email) in hub-config.json.` : '.'}`;
+          : `Nothing from the team waiting on you.${otherNote} ${changes.length} open change${changes.length === 1 ? '' : 's'} read${snap.changesAt ? ` ${at(snap.changesAt)}` : ''}${pendingNames.length ? `; waiting on: ${pendingNames.slice(0, 6).join(', ')}${pendingNames.length > 6 ? '…' : ''}. If one of those is you, the hub doesn’t match how Service Desk spells your name: add that spelling as your sdName (or your email) in hub-config.json.` : '.'}`;
     return (
       <div className={(err || !changes ? 'appr-warn' : 'appr-empty') + ' small'} role="status" data-testid="approvals-status">
         <Icon name={err || !changes ? 'flag' : 'check'} size={16} /> <span><strong>CAB approvals:</strong> {msg}</span>
@@ -78,7 +80,7 @@ export function ApprovalsPanel() {
         })}
       </ul>
       <p className="muted small appr-foot">
-        Updated with the Service Desk sync{state.snapshot?.changesAt ? ` (last read ${at(state.snapshot.changesAt)})` : ''}. Once you approve, it drops off here after the next sync.
+        Updated with the Service Desk sync{state.snapshot?.changesAt ? ` (last read ${at(state.snapshot.changesAt)})` : ''}. Once you approve, it drops off here after the next sync. Only changes raised by the team are listed.{otherNote}
       </p>
     </section>
   );

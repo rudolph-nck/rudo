@@ -14,13 +14,21 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const text = await panel.innerText();
   check(/Waiting on your approval/.test(text), 'Nick sees "Waiting on your approval"');
   check((await panel.locator('.appr-list li').count()) === 2, 'two changes are waiting (the approved one is not listed)');
-  check(/CH-214/.test(text) && /CH-219/.test(text) && !/CH-201/.test(text), 'right changes listed');
+  check(/CH-214/.test(text) && /CH-219/.test(text) && !/CH-201/.test(text), 'right changes listed (approved and other-team ones are not)');
   check(text.indexOf('CH-214') < text.indexOf('CH-219'), 'oldest first');
+  check(!/CH-220/.test(text) && /1 more raised outside the team is left off/.test(text), 'a change raised outside the team is left off (and counted)');
   const link = panel.locator('.appr-list li', { hasText: 'CH-214' }).getByRole('link', { name: /Open change CH-214 in Service Desk/ });
   check((await link.getAttribute('href')) === 'https://servicedesk.example.com/app/itdesk/ui/changes/9001/details', 'Open in Service Desk links to the change');
   check((await link.getAttribute('target')) === '_blank', 'opens in a new tab');
   check(/change.* to approve/.test((await p.locator('.nav button', { hasText: 'My work' }).getAttribute('title')) ?? '') || /\d/.test(await p.locator('.nav button', { hasText: 'My work' }).innerText()), 'My work in the menu counts them');
   check(!/approve<\/button>|Reject/.test(await panel.innerHTML()), 'read-only: no approve/reject buttons in the hub');
+
+  // Settings: also show changes raised by someone outside the team.
+  await p.goto(file + '?demo&as=nick#/settings'); await p.waitForSelector('text=CAB approvals: also show changes raised by');
+  await p.getByLabel(/CAB approvals: also show changes raised by/).fill('Dana');
+  await p.locator('.row', { has: p.getByLabel(/CAB approvals: also show/) }).getByRole('button', { name: 'Save' }).click(); await p.waitForTimeout(300);
+  await p.goto(file + '?demo&as=nick#/mine'); await p.waitForSelector('.mw-approvals');
+  check(/CH-220/.test(await p.locator('.mw-approvals').innerText()), 'after adding Dana in Settings, her change shows too');
 
   const w = await ctx.newPage(); w.on('pageerror', (e) => errs.push(e.message));
   await w.goto(file + '?demo&as=wes#/mine'); await w.waitForSelector('.mw-col-main');

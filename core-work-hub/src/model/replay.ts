@@ -538,6 +538,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         else delete config.appearanceDefault;
         break;
       }
+      case 'config.cab':
+        config.cab = { ...(config.cab ?? {}), alsoFrom: (e.data.alsoFrom ?? []).map((x) => String(x).trim()).filter(Boolean) };
+        break;
       case 'config.features':
         config.features = { ...(config.features ?? {}), ...e.data };
         break;

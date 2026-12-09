@@ -346,6 +346,8 @@ export interface HubConfig {
    * scheduled export). Any open hub imports it when it changes. On by default; set enabled: false once the API sync runs.
    */
   autoImport?: { enabled?: boolean; file?: string; settleSeconds?: number };
+  /** CAB approvals on My work: besides the team, also list changes raised by these people (Service Desk names, e.g. "Matt"). */
+  cab?: { alsoFrom?: string[] };
   /**
    * Service Desk statuses that put a card in a column automatically (case-insensitive; a trailing * matches
    * any ending, e.g. "Waiting*"). Closed statuses always mean Done.
@@ -420,6 +422,7 @@ export type HubEvent = EventBase &
     | { type: 'item.reprioritize'; item: string; data: { priority: Priority; reason: string; toldRequester?: boolean; managerAware?: boolean } }
     | { type: 'training.done'; data: { lesson: string } }
     | { type: 'config.fun'; data: Partial<import('./fun').FunConfig> }
+    | { type: 'config.cab'; data: { alsoFrom: string[] } }
     | { type: 'config.features'; data: Partial<Record<import('./features').FeatureKey, boolean>> }
     | { type: 'config.appearanceDefault'; data: { appearance: import('./appearance').Appearance | null } }
     | { type: 'config.routine'; data: import('./routines').Routine & { deleted?: boolean } }

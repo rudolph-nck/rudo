@@ -215,6 +215,11 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
       approvers: [{ name: 'Nick', email: 'nick@example.com', status: 'Pending Approval', level: 'CAB', sent: hrs(-4) }],
     },
     {
+      id: 'CH-220', url: cab + '9008/details', title: 'Lending: new loan origination printer drivers', status: 'Requested', stage: 'CAB Evaluation',
+      requester: 'Dana Lopez', created: hrs(-30), type: 'Standard', risk: 'Low',
+      approvers: [{ name: 'Nick', email: 'nick@example.com', status: 'Pending Approval', level: 'CAB', sent: hrs(-29) }],
+    },
+    {
       id: 'CH-201', url: cab + '8990/details', title: 'Firewall rule change for card processor', status: 'Approved', stage: 'Implementation',
       requester: 'Cathy', created: hrs(-200), approvers: [{ name: 'Nick', email: 'nick@example.com', status: 'Approved', level: 'CAB', acted: hrs(-150) }],
     },
