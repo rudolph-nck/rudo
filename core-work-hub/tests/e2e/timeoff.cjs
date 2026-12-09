@@ -49,6 +49,14 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check((await p.locator('.timeline-shifts .chip.warn', { hasText: 'Covering for' }).count()) >= 3, 'swap creates two covers');
   const hist = p.locator('section[aria-labelledby=hist-h] tbody tr').first();
   check(/Trey/.test(await hist.innerText()) && (await hist.locator('td').nth(3).innerText()).startsWith('2'), 'shift tracking: Trey triaged 2 this shift');
+  // Who's out is a line on My work, not a badge on Team that can't be cleared.
+  const w = await ctx.newPage(); w.on('pageerror', (e) => errs.push(e.message));
+  await w.goto(file + '?demo&as=wes#/mine'); await w.waitForSelector('[data-testid=out-today]');
+  const out = await w.locator('[data-testid=out-today]').innerText();
+  check(/Out today:/.test(out) && /Noelle until/.test(out) && /Michael covering/.test(out), 'My work says who is out today, until when, and who covers');
+  check(!/\d/.test(await w.locator('.nav button', { hasText: 'Team' }).innerText()), 'no badge on Team for people out');
+  await w.goto(file + '?demo&as=noelle#/mine'); await w.waitForSelector('.mw-tiles');
+  check(!/Noelle until/.test(await w.locator('.page-head').innerText()), 'Noelle doesn’t see herself listed');
   console.log('errors', errs);
   if (errs.length) process.exitCode = 1;
   await b.close();

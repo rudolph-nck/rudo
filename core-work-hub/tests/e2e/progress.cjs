@@ -22,10 +22,10 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const before = await w.locator('.gs-list li.ok').count();
   await w.getByLabel('New to-do').fill('Try the hub'); await w.getByLabel('New to-do').press('Enter'); await w.waitForTimeout(300);
   check((await w.locator('.gs-list li.ok').count()) === before + 1, 'it ticks itself off (added a to-do)');
-  check(/is on support/.test(await w.locator('.focus-fence').innerText()), 'the focus fence says who has support this week');
+  check(/is on support/.test(await w.locator('.focus-fence').first().innerText()), 'the focus fence says who has support this week');
   const t = await ctx.newPage(); t.on('pageerror', (e) => errs.push(e.message));
   await t.goto(file + '?demo&as=trey#/mine'); await t.waitForSelector('.my-work');
-  check(/You’re on support/.test(await t.locator('.focus-fence').innerText()), 'the person on support is told new requests come to them');
+  check(/You’re on support/.test(await t.locator('.focus-fence').first().innerText()), 'the person on support is told new requests come to them');
 
   // Feedback
   await w.locator('.profile-wrap .me-btn').click();

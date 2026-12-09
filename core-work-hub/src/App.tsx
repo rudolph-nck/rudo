@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HubProvider, useHub } from './store/hub';
 import { DemoStore, FolderStore, fsAccessSupported, LauncherStore, launcherKey, launcherMode, loadHandle, loadIdentity, saveHandle, saveIdentity, type HubStore } from './store/storage';
 import { defaultConfig } from './model/config';
-import { currentDispatch, findPerson, nextDispatch, fmtShortDate, offOn, todayISO, initials } from './model/logic';
+import { currentDispatch, findPerson, nextDispatch, fmtShortDate, offOn, initials } from './model/logic';
 import type { HubConfig } from './model/types';
 import { demoSeed } from './demo';
 import { NavCtx, parseHash, useNav, type View } from './nav';
@@ -74,7 +74,6 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
   const cfg = state.config;
   const now = useNow();
   const intake = [...state.items.values()].filter((i) => i.column === 'Intake' && !i.stale).length;
-  const outToday = (cfg.timeOff ?? []).filter((t) => t.from <= todayISO() && todayISO() <= t.to).length;
   const disp = currentDispatch(cfg);
   const next = nextDispatch(cfg);
   const mustDiscuss = useMemo(() => (isAdmin(role) && isOn(cfg, 'standup') ? standup(state, now).mustDiscuss : 0), [state, now, role, cfg]);
@@ -89,7 +88,6 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
     overview: mustDiscuss ? [mustDiscuss, `${mustDiscuss} to discuss at stand-up`] : undefined,
     mine: myFocus + askedOfMe + toApprove ? [myFocus + askedOfMe + toApprove, [myFocus && `${myFocus} need focus`, askedOfMe && `${askedOfMe} teammate${askedOfMe === 1 ? '' : 's'} asking for help`, toApprove && `${toApprove} change${toApprove === 1 ? '' : 's'} to approve`].filter(Boolean).join(' · ')] : undefined,
     board: intake && showIntake ? [intake, `${intake} in intake`] : undefined,
-    team: outToday ? [outToday, `${outToday} out today`] : undefined,
   };
   const button = (sec: Section) => {
     const c = counts[sec.id];

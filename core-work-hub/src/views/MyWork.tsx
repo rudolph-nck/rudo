@@ -100,6 +100,8 @@ export function MyWork() {
   const onNow = shifts.find((s) => s.analyst === me && s.from <= today && today <= s.to);
   const nextShift = shifts.find((s) => s.analyst === me && s.from > today);
   const supportNow = shifts.find((s) => s.from <= today && today <= s.to);
+  // Teammates out today (not me), so nobody waits on someone who isn't there. Shown here instead of a badge on Team.
+  const outNow = (cfg.timeOff ?? []).filter((t) => t.username !== me && t.from <= today && today <= t.to).sort((a, b) => a.to.localeCompare(b.to));
   const myOff = (cfg.timeOff ?? []).filter((t) => t.username === me && t.to >= today).sort((a, b) => a.from.localeCompare(b.from));
   const monday = addDays(today, -((now.getDay() + 6) % 7));
   const cap = capacityFor(cfg, me, monday);
@@ -180,6 +182,21 @@ export function MyWork() {
           ) : supportNow ? (
             <div className="focus-fence"><Icon name="clock" size={16} /> <span><strong>{findPerson(cfg, supportNow.analyst)?.name ?? supportNow.analyst}</strong> is on support{supportNow.to ? ` until ${fmtShortDate(supportNow.to)}` : ''}. Point Teams pings and walk-ups to them; your time is for your own work.</span></div>
           ) : null)}
+          {outNow.length > 0 && (
+            <div className="focus-fence out-today" data-testid="out-today">
+              <Icon name="calendar" size={16} />
+              <span>
+                <strong>Out today:</strong>{' '}
+                {outNow.map((t, k) => (
+                  <span key={t.id}>
+                    {k > 0 && ' · '}
+                    <strong>{findPerson(cfg, t.username)?.name ?? t.username}</strong> until {t.to === today ? 'end of today' : fmtShortDate(t.to)}
+                    {t.cover && <> ({t.cover === me ? <strong>you’re covering</strong> : `${findPerson(cfg, t.cover)?.name ?? t.cover} covering`})</>}
+                  </span>
+                ))}
+              </span>
+            </div>
+          )}
         </div>
         <UpdatesRing />
         {!readOnly && (
