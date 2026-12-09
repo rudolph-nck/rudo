@@ -1398,3 +1398,5 @@ tr.bulk-off td { opacity: 0.45; }
 .mention-list li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; cursor: pointer; min-height: 40px; }
 .mention-list li.active { background: var(--accent-soft, var(--surface-2)); }
 .mention-list.up { top: auto; bottom: calc(100% + 4px); }
+.appr-empty { display: flex; gap: 8px; align-items: flex-start; background: var(--surface-2, var(--bg)); color: var(--text-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; }
+.appr-warn { align-items: flex-start; }
