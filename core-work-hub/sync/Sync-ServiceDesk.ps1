@@ -66,6 +66,7 @@ function Write-Log([string] $Message) {
 }
 
 # --- Windows Credential Manager (generic credential), via advapi32. No extra modules needed.
+# -MemberDefinition already imports System.Runtime.InteropServices; adding it again fails on PowerShell 7.6+.
 Add-Type -Namespace CoreWorkHub -Name Cred -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct CREDENTIAL {
@@ -85,7 +86,7 @@ public static string Read(string target) {
     return Marshal.PtrToStringUni(c.CredentialBlob, c.CredentialBlobSize / 2);
   } finally { CredFree(p); }
 }
-'@ -UsingNamespace System.Runtime.InteropServices
+'@
 
 $token = [CoreWorkHub.Cred]::Read($CredentialName)
 if (-not $token) {

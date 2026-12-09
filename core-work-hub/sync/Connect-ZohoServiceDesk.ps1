@@ -28,6 +28,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# -MemberDefinition already imports System.Runtime.InteropServices; adding it again fails on PowerShell 7.6+.
 Add-Type -Namespace CoreWorkHub -Name CredWriter -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct CREDENTIAL {
@@ -52,7 +53,7 @@ public static void Write(string target, string user, string secret) {
     if (!CredWrite(ref c, 0)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
   } finally { Marshal.FreeHGlobal(c.CredentialBlob); }
 }
-'@ -UsingNamespace System.Runtime.InteropServices
+'@
 
 Write-Host ''
 Write-Host 'Core Work Hub - connect to Service Desk Plus Cloud (read-only)' -ForegroundColor Cyan

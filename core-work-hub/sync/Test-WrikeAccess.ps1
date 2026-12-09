@@ -7,6 +7,7 @@
 #>
 param([string] $CredentialName = 'CoreWorkHub-Wrike', [string] $Host_ = 'https://www.wrike.com')
 
+# -MemberDefinition already imports System.Runtime.InteropServices; adding it again fails on PowerShell 7.6+.
 Add-Type -Namespace CoreWorkHub -Name WCred -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct CREDENTIAL { public int Flags; public int Type; public string TargetName; public string Comment;
@@ -16,7 +17,7 @@ public struct CREDENTIAL { public int Flags; public int Type; public string Targ
 [DllImport("advapi32.dll")] public static extern void CredFree(IntPtr b);
 public static string Read(string t) { IntPtr p; if (!CredRead(t, 1, 0, out p)) return null;
   try { var c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL)); return Marshal.PtrToStringUni(c.CredentialBlob, c.CredentialBlobSize / 2); } finally { CredFree(p); } }
-'@ -UsingNamespace System.Runtime.InteropServices
+'@
 
 $token = [CoreWorkHub.WCred]::Read($CredentialName)
 if (-not $token) { throw "No credential '$CredentialName'. Run: cmdkey /generic:$CredentialName /user:token /pass:<token>" }
