@@ -61,7 +61,7 @@ if (-not $TicketUrl) {
 }
 
 function Write-Log([string] $Message) {
-  $line = '{0:u}  {1}' -f (Get-Date), $Message
+  $line = '{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Message  # local time
   Write-Host $line
   $dir = Split-Path $LogFile
   if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
