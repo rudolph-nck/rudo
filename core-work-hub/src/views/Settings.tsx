@@ -9,6 +9,7 @@ import { importTicketRows, importTicketsCsv, mergeSnapshot, type CsvImportResult
 import { readXlsx } from '../model/xlsx';
 import { BUCKETS, BUCKET_LABEL, LEVEL_LABEL, TIME_BUCKETS, PRIORITIES, type Level, type TimeBucket, type Bucket, type NewEvent, type Priority, type PriorityStandard, type PriorityTarget, type Source, type SystemOwnership } from '../model/types';
 import { DemoStore } from '../store/storage';
+import { FEATURES, PHASES, isOn, phaseOf, type FeatureKey } from '../model/features';
 
 function DataImport() {
   const { state, me, role, readOnly, writeSnapshot, store, commit, importStatus: ai } = useHub();
@@ -462,6 +463,47 @@ function PriorityStandardSettings() {
   );
 }
 
+/** Rollout: switch parts of the hub on in stages so a new team isn't handed everything at once. */
+function RolloutSettings() {
+  const { state, role, readOnly, commit } = useHub();
+  const cfg = state.config;
+  const edit = role === 'manager' && !readOnly;
+  const current = phaseOf(cfg);
+  const apply = async (on: FeatureKey[], label: string) => {
+    const features = Object.fromEntries(FEATURES.map((f) => [f.key, on.includes(f.key)])) as Record<FeatureKey, boolean>;
+    if (await commit([{ type: 'config.features', data: features }])) toast(`${label}: switched on for everyone.`);
+  };
+  return (
+    <section className="panel" aria-labelledby="ro-h">
+      <div className="panel-head">
+        <h2 id="ro-h" className="grow">Rollout: what's switched on</h2>
+        <span className="small muted">{current ? `Now: ${current.label}` : 'Custom mix'}</span>
+      </div>
+      <div style={{ padding: 16 }} className="stack">
+        <p className="small muted" style={{ margin: 0 }}>Turn the hub on in stages so the team learns one thing at a time. Anything switched off disappears from everyone's screens; nothing is lost and it comes back when you switch it on.</p>
+        <div className="ro-phases">
+          {PHASES.map((p) => (
+            <button key={p.id} className={`ro-phase ${current?.id === p.id ? 'on' : ''}`} aria-pressed={current?.id === p.id} disabled={!edit} onClick={() => void apply(p.on, p.label)}>
+              <strong>{p.label}</strong>
+              <span className="small muted">{p.when}</span>
+              <span className="small">{FEATURES.filter((f) => p.on.includes(f.key)).map((f) => f.label).join(', ') || 'Tickets, My work, Board'}</span>
+            </button>
+          ))}
+        </div>
+        <div className="ro-list">
+          {FEATURES.map((f) => (
+            <label key={f.key} className="ro-item">
+              <input type="checkbox" checked={isOn(cfg, f.key)} disabled={!edit} onChange={(e) => void commit([{ type: 'config.features', data: { [f.key]: e.target.checked } }])} />
+              <span><strong>{f.label}</strong><br /><span className="small muted">{f.what}</span></span>
+            </label>
+          ))}
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>Always on: tickets, the dispatcher, My work, the Board, Intake and Team.</p>
+      </div>
+    </section>
+  );
+}
+
 export function Settings() {
   const { role } = useHub();
   return (
@@ -472,6 +514,7 @@ export function Settings() {
           <div className="sub">{role === 'manager' ? 'Changes here are logged in the audit trail like any other change.' : 'Only Nick can change settings.'}</div>
         </div>
       </div>
+      <RolloutSettings />
       <DataImport />
       <PriorityStandardSettings />
       <WipSettings />

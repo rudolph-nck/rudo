@@ -465,6 +465,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         w.commitment = e.data.date ? { date: e.data.date, by: file, ts: e.ts, note: e.data.note } : undefined;
         break;
       }
+      case 'config.features':
+        config.features = { ...(config.features ?? {}), ...e.data };
+        break;
       case 'config.fun': {
         const cur = config.fun ?? {};
         config.fun = { ...cur, ...e.data, goals: { ...(cur.goals ?? {}), ...(e.data.goals ?? {}) } as never, prizes: { ...(cur.prizes ?? {}), ...(e.data.prizes ?? {}) } as never };

@@ -17,6 +17,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useHub } from '../store/hub';
+import { setCardMode, useCardMode } from '../components/cardMode';
 import { useUi } from '../components/actions';
 import { CardBody, SortableCard } from '../components/Card';
 import { Icon, toast } from '../components/ui';
@@ -89,6 +90,7 @@ function Cell({ lane, col, items, highlight, readOnly }: { lane: Lane; col: Colu
 }
 
 export function Board() {
+  const cardMode = useCardMode();
   const { state, me, role, readOnly, grader } = useHub();
   const { requestMove, openNew } = useUi();
   const { go } = useNav();
@@ -245,6 +247,10 @@ export function Board() {
             Swimlanes
           </label>
         )}
+        <div className="seg card-mode" role="radiogroup" aria-label="Card detail">
+          <button role="radio" aria-checked={cardMode === 'simple'} onClick={() => setCardMode('simple')} title="Title, priority, owner and the one thing that matters most">Simple</button>
+          <button role="radio" aria-checked={cardMode === 'detailed'} onClick={() => setCardMode('detailed')} title="Every detail on the card">Detailed</button>
+        </div>
         <div className="filters" role="group" aria-label="Filters">
           <select aria-label="Filter by analyst" value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })}>
             <option value="">All analysts</option>

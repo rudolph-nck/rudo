@@ -8,10 +8,81 @@ import { useUi } from './actions';
 import { addDays, fmtAge, fmtShortDate, isOverdue, offOn, systemName } from '../model/logic';
 import { COLUMNS, COLUMN_LABEL, type WorkItem } from '../model/types';
 import { CommChip } from './Comm';
+import { commStatus } from '../model/comms';
+import { useCardMode } from './cardMode';
 import { BUCKET_LABEL } from '../model/types';
 import { Avatar, BucketDot, Icon, PriorityChip, SourceBadge } from './ui';
 
 export function CardBody({ item, menu }: { item: WorkItem; menu?: React.ReactNode }) {
+  const mode = useCardMode();
+  return mode === 'simple' ? <SimpleCard item={item} menu={menu} /> : <DetailedCard item={item} menu={menu} />;
+}
+
+/** Simple card: bucket, priority, title, owner, and only the most urgent signal (the rest are one click away). */
+function SimpleCard({ item, menu }: { item: WorkItem; menu?: React.ReactNode }) {
+  const { state, me, readOnly } = useHub();
+  const { openItem, pickUp } = useUi();
+  const canPick = item.column === 'Ready' && !readOnly && (item.owner === me || (!item.owner && !item.ownerFromSource));
+  const cfg = state.config;
+  const comm = commStatus(state, item);
+  const age = cfg.features?.priorities === false ? undefined : ageOf(state, item);
+  const off = item.owner && item.column !== 'Done' ? offOn(cfg, item.owner) : undefined;
+  const live = item.column !== 'Done';
+  // Most urgent first; only the first is shown.
+  const signals: [string, React.ReactNode][] = [];
+  if (comm && (comm.level === 'overdue' || comm.level === 'support' || comm.level === 'manager')) signals.push(['comm', <CommChip key="c" item={item} />]);
+  if (off) signals.push(['off', <span key="o" className="chip bad" title="Owner is off today">Off · back {fmtShortDate(addDays(off.to, 1))}</span>]);
+  if (item.owner && !item.acked && live && item.column !== 'Intake') signals.push(['ack', <span key="a" className="chip warn">Not acked</span>]);
+  if (age && (age.stage === 'past' || age.stage === 'double')) signals.push(['age', <AgeChip key="g" item={item} />]);
+  if (item.hold && (item.column === 'On Hold' || item.column === 'Ready' || item.column === 'To Do'))
+    signals.push(['hold', <span key="h" className="hold" title={item.hold.reason}>{item.column === 'On Hold' ? 'On hold' : 'Taken off Doing'}{item.hold.reason ? `: ${item.hold.reason}` : ''}</span>]);
+  if (comm && comm.level === 'soon') signals.push(['soon', <CommChip key="s" item={item} />]);
+  if (age && age.stage === 'risk') signals.push(['risk', <AgeChip key="r" item={item} />]);
+  if (item.source === 'SD' && !item.sourceClosed && item.source_status && !/^(open|in progress|assigned)$/i.test(item.source_status))
+    signals.push(['sd', <span key="d" className="chip sd-status">SD: {item.source_status}</span>]);
+  // On Hold, why it's paused is the point of the card.
+  if (item.column === 'On Hold') signals.sort((x, y) => Number(y[0] === 'hold') - Number(x[0] === 'hold'));
+  const [first, ...rest] = signals;
+  const restNames: Record<string, string> = { comm: 'Update late', off: 'Owner off', ack: 'Not acknowledged', age: 'Past target', hold: 'On hold', soon: 'Update due soon', risk: 'At risk', sd: `SD: ${item.source_status}` };
+  return (
+    <>
+      <div className="top">
+        {item.rank !== undefined && <span className="rank" aria-label={`Rank ${item.rank}`}>#{item.rank}</span>}
+        {item.bucket ? (
+          <span className={`chip bucket-badge ${item.bucket}`} title={`${BUCKET_LABEL[item.bucket]} work`}>
+            <span className={`dot ${item.bucket}`} aria-hidden />
+            {item.bucket}
+          </span>
+        ) : (
+          <BucketDot b={item.bucket} />
+        )}
+        {item.expedite && <span className="chip forced" title={`Forced priority: ${item.expedite.reason} (requested by ${item.expedite.requestedBy})`}>FORCED</span>}
+        <PriorityChip p={item.priority} />
+        {menu}
+      </div>
+      <button className="title" onClick={() => openItem(item.id)} onPointerDown={(e) => e.stopPropagation()}>
+        {item.title}
+      </button>
+      <div className="foot">
+        <Avatar user={item.owner} config={cfg} external={item.owner ? undefined : item.source_owner} />
+        {first ? first[1] : <span className="muted small" title={`Opened ${new Date(item.created).toLocaleDateString()}`}>{fmtAge(item.created)}</span>}
+        {rest.length > 0 && (
+          <button className="more-sig" onClick={() => openItem(item.id)} onPointerDown={(e) => e.stopPropagation()} title={`Also: ${rest.map(([k]) => restNames[k]).join(', ')}`} aria-label={`${rest.length} more: ${rest.map(([k]) => restNames[k]).join(', ')}`}>
+            +{rest.length}
+          </button>
+        )}
+        <span className="grow" />
+        {canPick && (
+          <button className="btn sm primary pickup" onClick={() => void pickUp(item)} onPointerDown={(e) => e.stopPropagation()} aria-label={`Pick up ${item.title}`}>
+            Pick up
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function DetailedCard({ item, menu }: { item: WorkItem; menu?: React.ReactNode }) {
   const { state, me, readOnly } = useHub();
   const { openItem, pickUp } = useUi();
   const canPick = item.column === 'Ready' && !readOnly && (item.owner === me || (!item.owner && !item.ownerFromSource));
@@ -83,7 +154,7 @@ export function CardBody({ item, menu }: { item: WorkItem; menu?: React.ReactNod
 /** Resolution clock: shown once an item is halfway to its target ("Day 4 of 3"), with any aging raise. */
 function AgeChip({ item }: { item: WorkItem }) {
   const { state } = useHub();
-  const a = ageOf(state, item);
+  const a = state.config.features?.priorities === false ? undefined : ageOf(state, item);
   if (!a || a.stage === 'ok' || a.stage === 'waiting') return null;
   const late = a.stage === 'past' || a.stage === 'double';
   const label = `Day ${late ? Math.max(dayNo(a), a.target + 1) : dayNo(a)} of ${a.target}`;

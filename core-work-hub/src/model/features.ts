@@ -1,0 +1,25 @@
+// Rollout: which parts of the hub are switched on, so a new team learns it in stages instead of all at once.
+import type { HubConfig } from './types';
+
+export type FeatureKey = 'priorities' | 'standup' | 'wip' | 'teamscore' | 'pandahq' | 'insights' | 'todos';
+export const FEATURES: { key: FeatureKey; label: string; what: string }[] = [
+  { key: 'todos', label: 'To-dos and notes', what: 'Personal to-do list and scratch notes on My work' },
+  { key: 'priorities', label: 'Priority targets', what: 'P1–P4 targets on cards (“Day 4 of 3”), aging, and the Priorities tab' },
+  { key: 'standup', label: 'Daily stand-up', what: 'The Stand-up page and its count' },
+  { key: 'wip', label: 'WIP limits', what: 'Warnings when someone starts more than their limit' },
+  { key: 'teamscore', label: 'Team score (P-Score)', what: 'Rating projects and ranking them by score' },
+  { key: 'pandahq', label: 'Panda HQ and points', what: 'The dumpster, goals, points and badges' },
+  { key: 'insights', label: 'Insights', what: 'Trends, Ask and Off-path on the Overview (managers)' },
+];
+
+/** Suggested stages. The last one is everything. */
+export const PHASES: { id: string; label: string; when: string; on: FeatureKey[] }[] = [
+  { id: 'p1', label: 'Stage 1: the basics', when: 'Weeks 1–2', on: ['todos', 'insights'] },
+  { id: 'p2', label: 'Stage 2: priorities', when: 'Weeks 3–4', on: ['todos', 'insights', 'priorities', 'standup'] },
+  { id: 'p3', label: 'Stage 3: focus', when: 'Month 2', on: ['todos', 'insights', 'priorities', 'standup', 'wip', 'teamscore'] },
+  { id: 'all', label: 'Everything', when: 'Once it feels stable', on: ['todos', 'insights', 'priorities', 'standup', 'wip', 'teamscore', 'pandahq'] },
+];
+
+/** Everything is on unless the manager switched it off (existing hubs keep working as they did). */
+export const isOn = (cfg: HubConfig | undefined, key: FeatureKey) => cfg?.features?.[key] !== false;
+export const phaseOf = (cfg: HubConfig | undefined) => PHASES.find((p) => FEATURES.every((f) => isOn(cfg, f.key) === p.on.includes(f.key)));

@@ -29,7 +29,8 @@ const W: Record<Reason['key'], number> = { expedite: 9000, p1: 6000, missed: 400
 const dateOnly = (iso: string) => new Date(iso.length <= 10 ? iso + 'T17:00:00' : iso);
 
 export function describeItem(state: HubState, i: WorkItem, now = new Date()): MyItem {
-  const age = ageOf(state, i, now);
+  // With priority targets switched off (rollout), no aging reasons or targets.
+  const age = state.config.features?.priorities === false ? undefined : ageOf(state, i, now);
   const comm = commStatus(state, i, now);
   const ps = priorityStandardOf(state.config);
   const today = todayISO(now);

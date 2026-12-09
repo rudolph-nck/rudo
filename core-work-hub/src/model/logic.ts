@@ -412,6 +412,8 @@ export function checkWip(state: HubState, item: WorkItem, owner: string | undefi
   if (toColumn !== 'Doing' || (item.column === 'Doing' && item.owner === owner)) return { ok: true, messages: [] };
   // Forced priorities skip WIP limits; the move is logged with the expedite reason.
   if (item.expedite) return { ok: true, messages: [] };
+  // WIP limits switched off during rollout (Settings → Rollout).
+  if (state.config.features?.wip === false) return { ok: true, messages: [] };
   const cfg = state.config;
   const others = [...state.items.values()].filter((i) => i.column === 'Doing' && i.id !== item.id && !i.stale);
   if (owner) {

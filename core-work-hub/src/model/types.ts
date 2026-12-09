@@ -281,6 +281,8 @@ export interface HubConfig {
   commStandard?: Partial<CommStandard>;
   /** Panda HQ: team goals, prizes, whether individual rankings show. */
   fun?: Partial<import('./fun').FunConfig>;
+  /** Rollout: parts of the hub the manager has switched off (missing = on). */
+  features?: Partial<Record<import('./features').FeatureKey, boolean>>;
   /** Priority standard (P1-P4 response, update and resolution targets; aging and bump rules). */
   priorityStandard?: Partial<PriorityStandard>;
   /** Team-wide Doing limit per bucket (sum over everyone). */
@@ -368,6 +370,7 @@ export type HubEvent = EventBase &
     | { type: 'item.reprioritize'; item: string; data: { priority: Priority; reason: string; toldRequester?: boolean; managerAware?: boolean } }
     | { type: 'training.done'; data: { lesson: string } }
     | { type: 'config.fun'; data: Partial<import('./fun').FunConfig> }
+    | { type: 'config.features'; data: Partial<Record<import('./features').FeatureKey, boolean>> }
     | { type: 'item.standup'; item: string; data: { status: StandupStatus; note?: string } }
     | { type: 'item.commit'; item: string; data: { date: string | null; note?: string } }
     | { type: 'config.priorityStandard'; data: Partial<PriorityStandard> }

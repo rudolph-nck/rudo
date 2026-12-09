@@ -1,6 +1,7 @@
 // Role-aware navigation: managers get the Overview hub and admin tools; the team gets a lighter menu that starts on My work.
 // Each section is one sidebar entry; sections with several pages show them as tabs in the top bar (old #/links still work).
-import type { Role } from './model/types';
+import type { HubConfig, Role } from './model/types';
+import { isOn, type FeatureKey } from './model/features';
 import type { View } from './nav';
 
 export interface SectionTab {
@@ -32,7 +33,16 @@ const BOARD: Section = {
 };
 const MINE: Section = { id: 'mine', icon: 'me', label: 'My work', tabs: [{ view: 'mine', label: 'My work' }] };
 
-export function sectionsFor(role?: Role): Section[] {
+/** Which switch (Settings → Rollout) a page belongs to. */
+const FEATURE_OF: Partial<Record<View, FeatureKey>> = { standup: 'standup', pandahq: 'pandahq', priorities: 'priorities', teamscore: 'teamscore', trends: 'insights', explore: 'insights', offpath: 'insights' };
+
+export function sectionsFor(role?: Role, cfg?: HubConfig): Section[] {
+  return allSections(role)
+    .map((s) => ({ ...s, tabs: s.tabs.filter((t) => { const f = FEATURE_OF[t.view]; return !f || isOn(cfg, f); }) }))
+    .filter((s) => s.tabs.length > 0);
+}
+
+function allSections(role?: Role): Section[] {
   if (isAdmin(role))
     return [
       {
@@ -89,13 +99,13 @@ const ALWAYS: View[] = ['notifications', 'list', 'training'];
 
 export const homeFor = (role?: Role): View => (isAdmin(role) ? 'overview' : 'mine');
 
-export function canOpen(role: Role | undefined, view: View): boolean {
-  return ALWAYS.includes(view) || sectionsFor(role).some((s) => s.tabs.some((t) => t.view === view));
+export function canOpen(role: Role | undefined, view: View, cfg?: HubConfig): boolean {
+  return ALWAYS.includes(view) || sectionsFor(role, cfg).some((s) => s.tabs.some((t) => t.view === view));
 }
 
 /** The section a page belongs to. A page in two sections (All tickets) stays in the one you came from (`prefer`). */
-export function sectionOf(role: Role | undefined, view: View, prefer?: string): Section | undefined {
-  const all = sectionsFor(role);
+export function sectionOf(role: Role | undefined, view: View, prefer?: string, cfg?: HubConfig): Section | undefined {
+  const all = sectionsFor(role, cfg);
   if (view === 'list') return all.find((s) => s.id === 'board');
   const kept = prefer ? all.find((s) => s.id === prefer && s.tabs.some((t) => t.view === view)) : undefined;
   return kept ?? all.find((s) => s.tabs.some((t) => t.view === view));

@@ -196,7 +196,7 @@ export function AssignTodos() {
   const [notes, setNotes] = useState('');
   const [filter, setFilter] = useState('');
   const [showDone, setShowDone] = useState(false);
-  if (role !== 'manager') return null;
+  if (role !== 'manager' || cfg.features?.todos === false) return null;
   const given = [...(state.todos?.values() ?? [])].filter((t) => t.by === me && t.owner !== me && (!filter || t.owner === filter));
   const open = given.filter((t) => !t.doneAt).sort(openFirst);
   const done = given.filter((t) => t.doneAt).sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''));

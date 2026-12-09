@@ -8,6 +8,7 @@ import { TourHost, startTour } from './training/Tour';
 import { LESSONS, lessonsFor } from './training/lessons';
 import { standup } from './model/priority';
 import { ProfileDialog, toAvatarPhoto } from './components/Profile';
+import { isOn } from './model/features';
 import { canRestart, restartHelper, RestartButton, RestartOverlay } from './components/Reconnect';
 import { AppearanceDialog, bootAppearance, ModeToggle, QuickThemes, useAppearanceSync } from './components/Appearance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -64,14 +65,16 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
   const outToday = (cfg.timeOff ?? []).filter((t) => t.from <= todayISO() && todayISO() <= t.to).length;
   const disp = currentDispatch(cfg);
   const next = nextDispatch(cfg);
-  const mustDiscuss = useMemo(() => (isAdmin(role) ? standup(state, now).mustDiscuss : 0), [state, now, role]);
+  const mustDiscuss = useMemo(() => (isAdmin(role) && isOn(cfg, 'standup') ? standup(state, now).mustDiscuss : 0), [state, now, role, cfg]);
+  // The intake count is the dispatcher's job; everyone else doesn't need the number staring at them.
+  const showIntake = disp?.analyst === me;
   const myFocus = useMemo(() => myWork(state, me, now).focus.length, [state, me, now]);
-  const sections = sectionsFor(role);
-  const current = sectionOf(role, view, sectionId);
+  const sections = sectionsFor(role, cfg);
+  const current = sectionOf(role, view, sectionId, cfg);
   const counts: Record<string, [number, string] | undefined> = {
     overview: mustDiscuss ? [mustDiscuss, `${mustDiscuss} to discuss at stand-up`] : undefined,
     mine: myFocus ? [myFocus, `${myFocus} need focus`] : undefined,
-    board: intake ? [intake, `${intake} in intake`] : undefined,
+    board: intake && showIntake ? [intake, `${intake} in intake`] : undefined,
     team: outToday ? [outToday, `${outToday} out today`] : undefined,
   };
   const button = (sec: Section) => {
@@ -244,9 +247,13 @@ function TopBar({ sectionId }: { sectionId?: string }) {
   const { state, me, role, lastSync, syncing, refresh, error } = useHub();
   const { view, go } = useNav();
   const now = useNow();
-  const notices = noticesFor(state, me, now);
+  // Count only what this person can act on: their own tickets, support's queue, and (for the manager) what has
+  // actually escalated to them. The Notifications page still lists everything.
+  const notices = noticesFor(state, me, now).filter((n) => n.role !== 'manager' || n.status.level === 'manager');
   const escalated = notices.some((n) => n.status.lateMinutes > 0);
-  const section = sectionOf(role, view, sectionId);
+  const asOf = state.snapshot?.generatedAt ? new Date(state.snapshot.generatedAt) : undefined;
+  const staleHours = asOf ? (Date.now() - asOf.getTime()) / 36e5 : 0;
+  const section = sectionOf(role, view, sectionId, state.config);
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((x) => x + 1), 5000);
@@ -267,11 +274,16 @@ function TopBar({ sectionId }: { sectionId?: string }) {
         <div className="topbar-title">{view === 'notifications' ? 'Notifications' : view === 'training' ? 'Help and training' : section?.label}</div>
       )}
       <div className="topbar-right">
+        {asOf && (
+          <span className={`chip data-asof ${staleHours > 3 ? 'warn' : 'src'}`} title={`Service Desk and Wrike data as of ${asOf.toLocaleString()}${staleHours > 3 ? '. Over 3 hours old: check the sync PC.' : ''}`}>
+            Data {asOf.toDateString() === new Date().toDateString() ? asOf.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : asOf.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+          </span>
+        )}
         <span className="small muted sync-text" aria-live="polite">{error ? <span className="danger-text">Sync problem</span> : syncing ? 'Syncing…' : ago !== undefined ? `Synced ${ago < 5 ? 'now' : ago + 's ago'}` : ''}</span>
         <button className="btn icon ghost" onClick={() => void refresh()} aria-label="Refresh now" title="Refresh now"><Icon name="refresh" size={18} /></button>
         <button className={`btn icon ghost bell ${view === 'notifications' ? 'on' : ''}`} onClick={() => go('notifications')} aria-label={`Notifications${notices.length ? `, ${notices.length}` : ''}`} title="Notifications">
           <Icon name="bell" size={20} />
-          {notices.length > 0 && <span className={`count ${escalated ? 'alert' : ''}`} aria-hidden="true">{notices.length > 99 ? '99+' : notices.length}</span>}
+          {notices.length > 0 && <span className={`count ${escalated ? 'alert' : ''}`} aria-hidden="true">{notices.length > 9 ? '9+' : notices.length}</span>}
         </button>
         <ProfileMenu />
       </div>
@@ -332,12 +344,12 @@ function Shell() {
   const [route, setRoute] = useState(() => (location.hash.length > 2 ? parseHash(location.hash) : { view: homeFor(role), param: undefined }));
   const [collapsed, setCollapsed] = useState(getCollapsed);
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem('cwh.navCollapsed', c ? '0' : '1'); } catch { /* ignore */ } return !c; });
-  const allowed = canOpen(role, route.view);
+  const allowed = canOpen(role, route.view, state.config);
   // Remember which section you're in, so a page shared by two sections (All tickets) doesn't jump the menu.
-  const [sectionId, setSectionId] = useState<string | undefined>(() => sectionOf(role, route.view)?.id);
+  const [sectionId, setSectionId] = useState<string | undefined>(() => sectionOf(role, route.view, undefined, state.config)?.id);
   useEffect(() => {
-    setSectionId((prev) => sectionOf(role, route.view, prev)?.id);
-  }, [role, route.view]);
+    setSectionId((prev) => sectionOf(role, route.view, prev, state.config)?.id);
+  }, [role, route.view, state.config]);
   useEffect(() => {
     if (!allowed) location.replace('#/' + homeFor(role));
   }, [allowed, role]);

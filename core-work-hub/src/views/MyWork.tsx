@@ -5,12 +5,15 @@ import { useUi } from '../components/actions';
 import { Icon, Modal, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { PointsChip, PointsGuide } from '../components/Points';
 import { MyTodos, ScratchNotes } from '../components/Todos';
+import { isOn } from '../model/features';
 import { LogUpdateDialog } from '../components/Comm';
 import { addDays, capacityFor, findPerson, fmtShortDate, schedule, todayISO } from '../model/logic';
 import { BUCKET_LABEL, COLUMN_LABEL, LEVEL_LABEL, TIME_BUCKETS, type Bucket, type Column, type TimeBucket, type WorkItem } from '../model/types';
 import { DUE_GROUPS, dueGroup, myWork, type MyItem } from '../model/mywork';
 import { BADGES, leaderboard } from '../model/fun';
 import { useNow } from './Notifications';
+import { noticesFor } from '../model/comms';
+import { useNav } from '../nav';
 
 type Mode = 'lineup' | 'board' | 'due' | 'table';
 type Filter = 'all' | 'focus' | 'week' | 'ack';
@@ -70,6 +73,10 @@ export function MyWork() {
   const [q, setQ] = useState('');
   const [logging, setLogging] = useState<WorkItem | null>(null);
   const [howOpen, setHowOpen] = useState(false);
+  const { go } = useNav();
+  // Folded in from Notifications: what requesters are waiting on from this person (the bell counts the same).
+  const waiting = useMemo(() => noticesFor(state, me, now).filter((n) => n.role !== 'manager' || n.status.level === 'manager'), [state, me, now]);
+  const pointsOn = isOn(cfg, 'pandahq');
   const today = todayISO(now);
 
   const shown = w.open.filter((x) => {
@@ -125,7 +132,7 @@ export function MyWork() {
       <div className="mw-side">
         <span className={`small ${x.due && x.due < now ? 'danger-text' : 'muted'}`}>{dueText(x, now)}</span>
         <AgeBar x={x} />
-        <PointsChip item={x.item} />
+        {pointsOn && <PointsChip item={x.item} />}
       </div>
       <div className="mw-act">{actions(x)}</div>
     </li>
@@ -179,13 +186,32 @@ export function MyWork() {
         <div className="mw-tile static good">
           <span className="t">Closed this week</span>
           <span className="n">{standing?.closes ?? 0}</span>
-          <span className="d">{standing ? `${standing.points} pts · ${Math.round(standing.onTimePct * 100)}% on time` : 'Every close goes in the dumpster'}</span>
-          <button className="linkish small mw-how" onClick={() => setHowOpen(true)}>How points work</button>
+          <span className="d">{standing ? `${pointsOn ? `${standing.points} pts · ` : ''}${Math.round(standing.onTimePct * 100)}% on time` : pointsOn ? 'Every close goes in the dumpster' : 'Nice work so far'}</span>
+          {pointsOn && <button className="linkish small mw-how" onClick={() => setHowOpen(true)}>How points work</button>}
         </div>
       </div>
 
       <div className="mw-grid">
         <div className="mw-col-main">
+          {waiting.length > 0 && (
+            <section className="panel mw-panel mw-waiting" aria-labelledby="mw-wait-h">
+              <div className="mw-panel-head">
+                <h2 id="mw-wait-h"><Icon name="bell" size={18} /> Requesters waiting on you</h2>
+                <span className="muted small">{waiting.length} owed a response or update</span>
+                {waiting.length > 4 && <button className="btn sm ghost" style={{ marginLeft: 'auto' }} onClick={() => go('notifications')}>All {waiting.length} →</button>}
+              </div>
+              <ul className="mw-wait-list">
+                {waiting.slice(0, 4).map((n) => (
+                  <li key={n.item.id} className={n.status.lateMinutes > 0 ? 'late' : ''}>
+                    <span className={`chip ${n.status.lateMinutes > 0 ? 'bad' : 'warn'}`}>{n.status.lateMinutes > 0 ? `${n.status.label} late` : `${n.status.label} due ${n.status.due.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`}</span>
+                    <button className="mw-title" onClick={() => openItem(n.item.id)}>{n.item.title}</button>
+                    {n.role !== 'owner' && <span className="small muted">{n.role === 'support' ? 'You’re on support' : 'Escalated to you'}</span>}
+                    {!readOnly && <button className="btn sm" onClick={() => setLogging(n.item)}>Log update</button>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {w.focus.length > 0 && w.open.length > 4 && filter === 'all' && (
             <section className="panel mw-panel" aria-labelledby="mw-focus-h">
               <div className="mw-panel-head">
@@ -287,8 +313,8 @@ export function MyWork() {
         </div>
 
         <aside className="mw-rail" aria-label="My week">
-          <MyTodos />
-          <ScratchNotes />
+          {isOn(cfg, 'todos') && <MyTodos />}
+          {isOn(cfg, 'todos') && <ScratchNotes />}
           <section className="panel mw-card">
             <h2>Time this week</h2>
             <div className="small muted">{totalLogged}h logged of about {totalCap}h · {cap.label}</div>
