@@ -34,7 +34,8 @@
 param(
   [Parameter(Mandatory)] [string] $HubFolder,
   [Parameter(Mandatory)] [string] $BaseUrl,
-  [Parameter(Mandatory)] [string[]] $Groups,
+  # Not needed with -ListGroups.
+  [string[]] $Groups = @(),
   # OnPrem: header "authtechnician: <key>". Cloud (Zoho SDP On-Demand): "Authorization: Zoho-oauthtoken <token>".
   [ValidateSet('OnPrem', 'Cloud')] [string] $Edition = 'OnPrem',
   [string] $CredentialName = 'CoreWorkHub-SDP',
@@ -48,7 +49,9 @@ param(
   # Read each open ticket's latest requester-visible note so the hub can enforce the communication standard.
   # One extra API call per open ticket; turn off with -SkipNotes if the API is rate-limited.
   [switch] $SkipNotes,
-  [switch] $Test
+  [switch] $Test,
+  # Lists the group names on the 200 most recent requests (with counts), to find the exact name for -Groups. Writes nothing.
+  [switch] $ListGroups
 )
 
 Set-StrictMode -Version Latest
@@ -116,7 +119,7 @@ if ($Edition -eq 'OnPrem') {
 }
 $api = "$($BaseUrl.TrimEnd('/'))/api/v3/requests"
 
-function Get-Requests([hashtable] $SearchCriteria) {
+function Get-Requests([hashtable] $SearchCriteria, [int] $MaxRows = 20000) {
   $start = 1
   $all = [System.Collections.Generic.List[object]]::new()
   do {
@@ -126,9 +129,9 @@ function Get-Requests([hashtable] $SearchCriteria) {
       sort_field      = 'created_time'
       sort_order      = 'desc'
       get_total_count = $true
-      search_criteria = $SearchCriteria
       fields_required = @('id', 'display_id', 'subject', 'requester', 'status', 'priority', 'technician', 'group', 'category', 'created_time', 'completed_time', 'resolved_time', 'responded_time', 'last_updated_time', 'due_by_time')
     }
+    if ($SearchCriteria) { $listInfo['search_criteria'] = $SearchCriteria }
     $inputData = @{ list_info = $listInfo } | ConvertTo-Json -Depth 10 -Compress
     $uri = "$api`?input_data=$([uri]::EscapeDataString($inputData))"
     $resp = Invoke-RestMethod -Method Get -Uri $uri -Headers $headers -TimeoutSec 60
@@ -143,7 +146,7 @@ function Get-Requests([hashtable] $SearchCriteria) {
     foreach ($r in @(Get-Val $resp 'requests')) { if ($r) { $all.Add($r) } }
     $start += 100
     $more = Get-Val (Get-Val $resp 'list_info') 'has_more_rows'
-  } while ($more -and $start -lt 20000)
+  } while ($more -and $start -lt $MaxRows)
   return $all
 }
 
@@ -186,13 +189,30 @@ function Get-LastRequesterNote([string] $RequestId) {
 $groupCrit = @{ field = 'group.name'; condition = 'is'; values = $Groups }
 $sinceMs = [DateTimeOffset]::UtcNow.AddDays(-$ClosedDays).ToUnixTimeMilliseconds()
 
+if ($ListGroups) {
+  Write-Log 'Reading the 200 most recent requests (any group, any status) to list group names...'
+  $recent = @(Get-Requests $null 200)
+  Write-Log "Found $($recent.Count) requests. Groups (copy the exact name into -Groups):"
+  $recent | ForEach-Object { $g = Get-Name (Get-Val $_ 'group'); if ($g) { $g } else { '(no group)' } } |
+    Group-Object | Sort-Object Count -Descending | ForEach-Object { Write-Log ("  {0,4}  '{1}'" -f $_.Count, $_.Name) }
+  Write-Log 'Nothing was written.'
+  return
+}
+if (-not $Groups -or -not @($Groups | Where-Object { $_ }).Count) { throw 'Give -Groups with your team''s Service Desk group name(s). Not sure of the name? Run with -ListGroups first.' }
+
 if ($Test) {
   Write-Log "TEST: reading one page of open requests in: $($Groups -join ', ')"
   $open = @(Get-Requests @{ field = 'status.in_progress'; condition = 'is'; value = $true; children = @(@{ logical_operator = 'AND' } + $groupCrit) })
   Write-Log "TEST: OK — $($open.Count) open requests visible. Sample subjects (masked):"
   $open | Select-Object -First 5 | ForEach-Object { Write-Log ("  #{0}  {1}  [{2}]" -f ((Get-Val $_ 'display_id') ?? (Get-Val $_ 'id')), (Hide-Numbers ([string](Get-Val $_ 'subject'))), (Get-Name (Get-Val $_ 'status'))) }
   if ($open.Count -eq 0) {
-    Write-Log "TEST: Service Desk answered, but no open requests are in the group(s): $($Groups -join ', '). Check the exact group name on a Core ticket (capitals and spaces matter)."
+    $any = @(Get-Requests $groupCrit 100)
+    if ($any.Count -eq 0) {
+      Write-Log "TEST: Service Desk answered, but no requests at all are in the group(s): $($Groups -join ', '). The name probably doesn't match: run with -ListGroups to see the exact names."
+    } else {
+      $sts = ($any | ForEach-Object { Get-Name (Get-Val $_ 'status') } | Group-Object | ForEach-Object { "$($_.Name) ($($_.Count))" }) -join ', '
+      Write-Log "TEST: the group matches ($($any.Count) recent requests; statuses: $sts) but none counted as open. Send this line to whoever set up the hub."
+    }
   }
   Write-Log 'TEST: nothing was written.'
   return
