@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultConfig } from '../src/model/config';
 import { replay, type SourcedEvent } from '../src/model/replay';
-import { asksForMe, mentionsIn, mentionsOf, myAsks, suggestHelpers } from '../src/model/asks';
+import { asksForMe, mentionAt, mentionMatches, mentionToken, mentionsIn, mentionsOf, myAsks, suggestHelpers } from '../src/model/asks';
 import type { HubEvent, TicketsSnapshot } from '../src/model/types';
 
 let n = 0;
@@ -50,5 +50,20 @@ describe('mentions', () => {
   it('lists comments that mention me, not my own', () => {
     const s = replay(cfg(), snap, [ev('wes', { type: 'item.comment', item: 'SD:900', data: { text: '@Cathy any idea?' } }), ev('cathy', { type: 'item.comment', item: 'SD:900', data: { text: 'note to self @cathy' } })]);
     expect(mentionsOf(s, 'cathy').map((m) => m.by)).toEqual(['wes']);
+  });
+  it('@ picker: finds the word being typed, matches names, and inserts a token that points at that person', () => {
+    expect(mentionAt('hey @ca', 7)).toEqual({ start: 4, query: 'ca' });
+    expect(mentionAt('@', 1)).toEqual({ start: 0, query: '' });
+    expect(mentionAt('mail me@corp', 12)).toBeUndefined();
+    expect(mentionAt('@Cathy done', 11)).toBeUndefined();
+    const c = cfg();
+    expect(mentionMatches(c, 'ca').map((p) => p.username)).toContain('cathy');
+    expect(mentionMatches(c, '', 'wes', 50).at(-1)?.username).toBe('wes');
+    for (const p of c.people.filter((x) => x.role !== 'viewer')) expect(mentionsIn(c, '@' + mentionToken(c, p))).toEqual([p.username]);
+    // Two people with the same first name: the token is the full name run together.
+    c.people.push({ username: 'cathyb', name: 'Cathy Brown', role: 'analyst' });
+    const brown = c.people.find((p) => p.username === 'cathyb')!;
+    expect(mentionToken(c, brown)).toBe('CathyBrown');
+    expect(mentionsIn(c, '@CathyBrown and @Cathy')).toEqual(['cathyb', 'cathy']);
   });
 });

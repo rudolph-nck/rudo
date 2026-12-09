@@ -6,6 +6,7 @@ import { Icon, Modal, PriorityChip, SourceBadge, toast } from '../components/ui'
 import { PointsChip, PointsGuide } from '../components/Points';
 import { MyTodos, ScratchNotes } from '../components/Todos';
 import { AsksPanel } from '../components/Asks';
+import { ApprovalsPanel } from '../components/Approvals';
 import { GettingStarted } from '../components/Welcome';
 import { FocusButton, InterruptTally } from '../components/Wellbeing';
 import { isOn } from '../model/features';
@@ -205,6 +206,7 @@ export function MyWork() {
 
       <div className="mw-grid">
         <div className="mw-col-main">
+          <ApprovalsPanel />
           <AsksPanel />
           {waiting.length > 0 && (
             <section className="panel mw-panel mw-waiting" aria-labelledby="mw-wait-h">

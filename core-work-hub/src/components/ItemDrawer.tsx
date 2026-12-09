@@ -14,6 +14,7 @@ import { CommitDialog, ReprioritizeDialog } from './PriorityActions';
 import { ageOf, dayNo } from '../model/priority';
 import { TeamsButton } from './Teams';
 import { AskSection, MentionText } from './Asks';
+import { MentionTextarea } from './MentionInput';
 
 export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
   const { state, me, grader, readOnly, commit, role } = useHub();
@@ -329,8 +330,8 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         {!readOnly && (
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <label className="field grow">
-              <span>Add a comment <span className="muted">· type @name to mention someone (it shows on their My work)</span></span>
-              <textarea className="input" value={comment} onChange={(e) => setComment(e.target.value)} style={{ minHeight: 60 }} />
+              <span>Add a comment <span className="muted">· type @ to mention someone (it shows on their My work)</span></span>
+              <MentionTextarea value={comment} onChange={setComment} style={{ minHeight: 60 }} />
             </label>
             <button
               className="btn"

@@ -1,6 +1,6 @@
 import { defaultConfig } from './model/config';
 import { addDays, todayISO } from './model/logic';
-import type { Bucket, Column, HubConfig, HubEvent, Priority, SourceTicket, TicketsSnapshot } from './model/types';
+import type { Bucket, Column, HubConfig, HubEvent, Priority, SourceChange, SourceTicket, TicketsSnapshot } from './model/types';
 
 /** Sample board so the hub can be tried without the shared folder. Clearly labelled as demo data in the UI. */
 export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; events: HubEvent[] } {
@@ -197,9 +197,32 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
   ];
   logs.forEach(([user, bucket, hours, d]) => events.push(ev(user, d, { type: 'time.log', data: { bucket, hours, date: addDays(today, -d) } } as never)));
 
+  // Change approvals (CAB) waiting on the manager, as the Service Desk sync writes them.
+  const hrs = (h: number) => new Date(Date.now() + h * 36e5).toISOString();
+  const cab = 'https://servicedesk.example.com/app/itdesk/ui/changes/';
+  const changes: SourceChange[] = [
+    {
+      id: 'CH-214', url: cab + '9001/details', title: 'Core banking quarterly patch (DNA 4.6.2)', status: 'Requested', stage: 'CAB Evaluation',
+      requester: 'Wes', created: hrs(-60), start: hrs(30), end: hrs(33), type: 'Normal', risk: 'Medium',
+      approvers: [
+        { name: 'Nick', email: 'nick@example.com', status: 'Pending Approval', level: 'CAB', sent: hrs(-58) },
+        { name: 'IT Security', status: 'Approved', level: 'CAB', sent: hrs(-58), acted: hrs(-20) },
+      ],
+    },
+    {
+      id: 'CH-219', url: cab + '9006/details', title: 'Replace expiring SSL certificate on the online banking gateway', status: 'Requested', stage: 'CAB Evaluation',
+      requester: 'Trey', created: hrs(-5), start: hrs(120), type: 'Standard', risk: 'Low',
+      approvers: [{ name: 'Nick', email: 'nick@example.com', status: 'Pending Approval', level: 'CAB', sent: hrs(-4) }],
+    },
+    {
+      id: 'CH-201', url: cab + '8990/details', title: 'Firewall rule change for card processor', status: 'Approved', stage: 'Implementation',
+      requester: 'Cathy', created: hrs(-200), approvers: [{ name: 'Nick', email: 'nick@example.com', status: 'Approved', level: 'CAB', acted: hrs(-150) }],
+    },
+  ];
+
   return {
     config,
-    snapshot: { generatedAt: new Date().toISOString(), generatedBy: 'demo', mode: 'demo', items: tickets },
+    snapshot: { generatedAt: new Date().toISOString(), generatedBy: 'demo', mode: 'demo', items: tickets, changes, changesAt: new Date().toISOString() },
     events,
   };
 }

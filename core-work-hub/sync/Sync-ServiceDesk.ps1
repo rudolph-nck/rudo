@@ -51,7 +51,15 @@ param(
   [switch] $SkipNotes,
   [switch] $Test,
   # Lists the group names on the 200 most recent requests (with counts), to find the exact name for -Groups. Writes nothing.
-  [switch] $ListGroups
+  [switch] $ListGroups,
+  # Change approvals (CAB): read open changes and who still has to approve them, so the hub can show
+  # "Waiting on your approval". Read-only; approving stays in Service Desk. Needs the SDPOnDemand.changes.READ
+  # scope on Cloud. If that's missing, the ticket sync still runs and the log says so.
+  [switch] $SkipChanges,
+  # Prints open changes with their stage, status and approvers, to check what the hub will show. Writes nothing.
+  [switch] $ListChanges,
+  # Most open changes to read approvals for (2 API calls each).
+  [int] $MaxChanges = 60
 )
 
 Set-StrictMode -Version Latest
@@ -186,6 +194,107 @@ function Get-LastRequesterNote([string] $RequestId) {
   return $null
 }
 
+# --- Change approvals (CAB). Field names follow the SDP v3 changes API; anything missing is skipped, not fatal.
+$changesApi = "$($BaseUrl.TrimEnd('/'))/api/v3/changes"
+$ChangeUrl = "$($BaseUrl.TrimEnd('/'))/ui/changes/{rid}/details"
+$DoneChange = '^(completed|closed|cancell?ed|rejected|denied|resolved)$'
+
+function Invoke-SdpGet([string] $Uri, [hashtable] $ListInfo) {
+  if ($ListInfo) { $Uri += "?input_data=$([uri]::EscapeDataString((@{ list_info = $ListInfo } | ConvertTo-Json -Depth 8 -Compress)))" }
+  $resp = Invoke-RestMethod -Method Get -Uri $Uri -Headers $headers -TimeoutSec 60
+  if ($resp -is [string]) { throw 'Service Desk sent back a web page instead of API data (check -BaseUrl).' }
+  return $resp
+}
+
+function Get-ApprovalStatus($a) {
+  $s = Get-Val $a 'status'
+  $n = (Get-Name $s) ?? ([string]$s)
+  if (-not $n) { $n = Get-Name (Get-Val $a 'approval_status') }
+  return $n
+}
+
+function Get-OpenChanges([int] $Max = 200) {
+  $resp = Invoke-SdpGet $changesApi @{ row_count = [Math]::Min($Max, 100); start_index = 1; sort_field = 'created_time'; sort_order = 'desc' }
+  $all = @(Get-Val $resp 'changes' | Where-Object { $_ })
+  if ($Max -gt 100 -and (Get-Val (Get-Val $resp 'list_info') 'has_more_rows')) {
+    $resp = Invoke-SdpGet $changesApi @{ row_count = 100; start_index = 101; sort_field = 'created_time'; sort_order = 'desc' }
+    $all += @(Get-Val $resp 'changes' | Where-Object { $_ })
+  }
+  return @($all | Where-Object {
+      $st = Get-Name (Get-Val $_ 'status'); $sg = Get-Name (Get-Val $_ 'stage')
+      -not ($st -match $DoneChange) -and -not ($sg -match '^close')
+    })
+}
+
+# One change as the hub sees it, with every approver at every approval level.
+function Read-Change($c) {
+  $rid = [string](Get-Val $c 'id')
+  $approvers = [System.Collections.Generic.List[object]]::new()
+  $levels = @(Get-Val (Invoke-SdpGet "$changesApi/$rid/approval_levels" $null) 'approval_levels' | Where-Object { $_ })
+  foreach ($lvl in $levels) {
+    $lid = [string](Get-Val $lvl 'id')
+    if (-not $lid) { continue }
+    $lvlName = (Get-Val $lvl 'name') ?? ("Level " + ((Get-Val $lvl 'level') ?? ''))
+    $lvlStage = Get-Name (Get-Val $lvl 'stage')
+    foreach ($a in @(Get-Val (Invoke-SdpGet "$changesApi/$rid/approval_levels/$lid/approvals" $null) 'approvals' | Where-Object { $_ })) {
+      $who = Get-Val $a 'approver'
+      $email = (Get-Val $who 'email_id') ?? (Get-Val $a 'email_id') ?? (Get-Val $who 'email')
+      $o = [ordered]@{
+        name   = (Get-Name $who) ?? ([string]$email)
+        status = (Get-ApprovalStatus $a) ?? 'Pending'
+        level  = [string]$lvlName
+      }
+      if ($email) { $o['email'] = [string]$email }
+      if ($lvlStage) { $o['stage'] = $lvlStage }
+      $sent = (Get-Time (Get-Val $a 'sent_on')) ?? (Get-Time (Get-Val $a 'sent_time'))
+      if ($sent) { $o['sent'] = $sent }
+      $acted = (Get-Time (Get-Val $a 'action_taken_on')) ?? (Get-Time (Get-Val $a 'action_taken_time'))
+      if ($acted) { $o['acted'] = $acted }
+      $approvers.Add([pscustomobject]$o)
+    }
+  }
+  # display_id is {display_value, value} on changes ("CH-12"); a plain value on older builds.
+  $dv = Get-Val $c 'display_id'
+  $id = if ($dv -and $dv.PSObject.Properties['display_value']) { [string]$dv.display_value } elseif ($dv) { [string]$dv } else { $rid }
+  $o = [ordered]@{
+    id        = $id
+    url       = $ChangeUrl.Replace('{rid}', [uri]::EscapeDataString($rid))
+    title     = Hide-Numbers ([string](Get-Val $c 'title'))
+    status    = Get-Name (Get-Val $c 'status')
+    stage     = Get-Name (Get-Val $c 'stage')
+    requester = (Get-Name (Get-Val $c 'change_requester')) ?? (Get-Name (Get-Val $c 'requester'))
+    owner     = Get-Name (Get-Val $c 'change_owner')
+    created   = Get-Time (Get-Val $c 'created_time')
+    approvers = @($approvers)
+  }
+  $ss = Get-Time (Get-Val $c 'scheduled_start_time'); if ($ss) { $o['start'] = $ss }
+  $se = Get-Time (Get-Val $c 'scheduled_end_time'); if ($se) { $o['end'] = $se }
+  $ty = Get-Name (Get-Val $c 'change_type'); if ($ty) { $o['type'] = $ty }
+  $ri = Get-Name (Get-Val $c 'risk'); if ($ri) { $o['risk'] = $ri }
+  $ap = Get-Name (Get-Val $c 'approval_status'); if ($ap) { $o['approval_status'] = $ap }
+  return [pscustomobject]$o
+}
+
+function Get-ScopeHint($err) {
+  $m = $err.Exception.Message
+  if ($m -match '401|403|scope|OAUTH_SCOPE|unauthori[sz]ed|forbidden') { return " Most likely the connection can't read changes yet: run Connect-ZohoServiceDesk.ps1 again with the scope SDPOnDemand.requests.READ,SDPOnDemand.changes.READ." }
+  return ''
+}
+
+if ($ListChanges) {
+  Write-Log 'Reading open changes and their approvals (nothing is written)...'
+  try { $open = @(Get-OpenChanges 200) } catch { Write-Log "FAILED to read changes: $($_.Exception.Message)$(Get-ScopeHint $_)"; exit 1 }
+  Write-Log "Open changes: $($open.Count). Showing up to 15:"
+  foreach ($c in ($open | Select-Object -First 15)) {
+    try { $x = Read-Change $c } catch { Write-Log "  could not read approvals for change $(Get-Val $c 'id'): $($_.Exception.Message)$(Get-ScopeHint $_)"; continue }
+    Write-Log ("  #{0}  {1}  [stage: {2} | status: {3}{4}]" -f $x.id, $x.title, $x.stage, $x.status, $(if ($x.approval_status) { " | approval: $($x.approval_status)" } else { '' }))
+    if (-not $x.approvers.Count) { Write-Log '      (no approvers yet)' }
+    foreach ($a in $x.approvers) { Write-Log ("      {0} <{1}>  {2}  ({3})" -f $a.name, $a.email, $a.status, $a.level) }
+  }
+  Write-Log 'Nothing was written. If your name shows with a pending status above, the hub will list it on your My work page.'
+  return
+}
+
 $groupCrit = @{ field = 'group.name'; condition = 'is'; values = $Groups }
 $sinceMs = [DateTimeOffset]::UtcNow.AddDays(-$ClosedDays).ToUnixTimeMilliseconds()
 
@@ -279,8 +388,29 @@ $items = foreach ($r in $rows) {
 # --- keep rows from other sources (Wrike CSV import etc.)
 $ticketsPath = Join-Path $HubFolder 'tickets.json'
 $keep = @()
+$prevChanges = $null
 if (Test-Path $ticketsPath) {
-  try { $keep = @((Get-Content $ticketsPath -Raw | ConvertFrom-Json -AsHashtable)['items'] | Where-Object { $_['source'] -ne 'SD' }) } catch { Write-Log "WARN: could not read existing tickets.json: $($_.Exception.Message)" }
+  try {
+    $prevFile = Get-Content $ticketsPath -Raw | ConvertFrom-Json -AsHashtable
+    $keep = @($prevFile['items'] | Where-Object { $_['source'] -ne 'SD' })
+    if ($prevFile.ContainsKey('changes')) { $prevChanges = $prevFile['changes'] }
+  } catch { Write-Log "WARN: could not read existing tickets.json: $($_.Exception.Message)" }
+}
+
+# --- change approvals (CAB). A failure here never stops the ticket sync: the last good list is kept.
+$changes = $null
+$changesError = $null
+if (-not $SkipChanges) {
+  try {
+    $openChanges = @(Get-OpenChanges 200)
+    if ($openChanges.Count -gt $MaxChanges) { Write-Log "WARN: $($openChanges.Count) open changes; reading approvals for the newest $MaxChanges (-MaxChanges)." }
+    $changes = @(foreach ($c in ($openChanges | Select-Object -First $MaxChanges)) {
+        try { Read-Change $c } catch { Write-Log "WARN: could not read approvals for change $(Get-Val $c 'id'): $($_.Exception.Message)" }
+      })
+  } catch {
+    $changesError = "Could not read changes: $($_.Exception.Message)"
+    Write-Log "WARN: $changesError$(Get-ScopeHint $_) Tickets still synced; keeping the last change list."
+  }
 }
 
 $snapshot = [ordered]@{
@@ -289,6 +419,14 @@ $snapshot = [ordered]@{
   mode        = 'api'
   items       = @($keep) + @($items)
 }
+if ($null -ne $changes) {
+  $snapshot['changes'] = @($changes)
+  $snapshot['changesAt'] = $now
+} elseif ($null -ne $prevChanges) {
+  $snapshot['changes'] = @($prevChanges)
+  if ($prevFile.ContainsKey('changesAt')) { $snapshot['changesAt'] = $prevFile['changesAt'] }
+}
+if ($changesError) { $snapshot['changesError'] = $changesError }
 
 # Write to a temp file beside the target, then swap it in, so the page never reads half a file.
 $tmp = Join-Path $HubFolder ('tickets.json.tmp-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -298,4 +436,4 @@ Move-Item -Path $tmp -Destination $ticketsPath -Force
 $stateDir = Split-Path $StateFile
 if (-not (Test-Path $stateDir)) { New-Item -ItemType Directory -Path $stateDir -Force | Out-Null }
 $state | ConvertTo-Json -Depth 6 | Set-Content -Path $StateFile -Encoding utf8NoBOM
-Write-Log "OK: wrote $(@($items).Count) Service Desk items (+$(@($keep).Count) other) to $ticketsPath"
+Write-Log "OK: wrote $(@($items).Count) Service Desk items (+$(@($keep).Count) other)$(if ($null -ne $changes) { ", $(@($changes).Count) open changes" }) to $ticketsPath"

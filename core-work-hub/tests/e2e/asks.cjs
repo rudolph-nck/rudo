@@ -22,7 +22,15 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await w.getByRole('button', { name: /^Ask Cathy/ }).click();
   await w.waitForTimeout(300);
   check(/asked Cathy for a second look/.test(await w.locator('dialog[open] .ask-section').innerText()), 'the request shows on the ticket as Waiting');
-  await w.locator('dialog[open] textarea').last().fill('@Cathy the logs are attached in SD.');
+  // The @ picker: type @ca, see Cathy in the list, pick her with Enter.
+  const box = w.locator('dialog[open] textarea').last();
+  await box.click(); await box.pressSequentially('@ca');
+  await w.waitForSelector('dialog[open] .mention-list [role=option]');
+  check(/Cathy/.test(await w.locator('dialog[open] .mention-list').innerText()), 'typing @ca lists Cathy to pick from');
+  await w.keyboard.press('Enter');
+  check((await box.inputValue()) === '@Cathy ', 'Enter puts @Cathy in the comment');
+  check((await w.locator('dialog[open] .mention-list').count()) === 0, 'and the list closes');
+  await box.pressSequentially('the logs are attached in SD.');
   await w.getByRole('button', { name: 'Post' }).click(); await w.waitForTimeout(300);
   check(await w.locator('dialog[open] .mention', { hasText: '@Cathy' }).count() === 1, 'the @mention is highlighted in the comment');
   await w.keyboard.press('Escape');

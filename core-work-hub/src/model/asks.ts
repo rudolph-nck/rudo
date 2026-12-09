@@ -85,3 +85,30 @@ export function suggestHelpers(state: HubState, item: WorkItem, me: string): { u
   for (const p of assignable(cfg)) add(p.username);
   return ranked;
 }
+
+/** What to type after @ so it points at exactly this person: their first name if no one shares it, else the full name run together. */
+export function mentionToken(cfg: HubConfig, p: Person): string {
+  const first = p.name.split(/\s+/)[0];
+  if (/^[A-Za-z][\w.-]*$/.test(first) && personForMention(cfg, first)?.username === p.username) return first;
+  const full = p.name.replace(/[^\w.-]+/g, '');
+  if (/^[A-Za-z]/.test(full) && personForMention(cfg, full)?.username === p.username) return full;
+  return p.username;
+}
+
+/** Teammates for the @ picker: names or usernames starting with what's typed (any word of the name), me last. */
+export function mentionMatches(cfg: HubConfig, query: string, me?: string, max = 6): Person[] {
+  const q = query.toLowerCase();
+  const people = assignable(cfg).filter((p) => p.role !== 'viewer');
+  const hit = (p: Person) => !q || p.username.toLowerCase().startsWith(q) || p.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || p.name.replace(/\s+/g, '').toLowerCase().startsWith(q);
+  return people
+    .filter(hit)
+    .sort((a, b) => Number(a.username === me) - Number(b.username === me) || Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name))
+    .slice(0, max);
+}
+
+/** The @word being typed just before the caret, if any. */
+export function mentionAt(text: string, caret: number): { start: number; query: string } | undefined {
+  const m = /(^|[^\w@])@([A-Za-z][\w.-]*)?$/.exec(text.slice(0, caret));
+  if (!m) return undefined;
+  return { start: caret - (m[2]?.length ?? 0) - 1, query: m[2] ?? '' };
+}

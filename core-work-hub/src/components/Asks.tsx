@@ -3,6 +3,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from './actions';
 import { Avatar, Icon, toast } from './ui';
+import { MentionTextarea } from './MentionInput';
 import { asksForMe, asksOn, isOpenAsk, mentionsIn, mentionsOf, myAsks, suggestHelpers } from '../model/asks';
 import { findPerson } from '../model/logic';
 import { ASK_LABEL, ASK_STATUS_LABEL, type Ask, type AskKind, type AskStatus, type WorkItem } from '../model/types';
@@ -116,7 +117,7 @@ export function AskSection({ item }: { item: WorkItem }) {
           </label>
           <label className="field">
             <span>What do you need? (optional)</span>
-            <textarea className="input" style={{ minHeight: 54 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={kind === 'review' ? 'e.g. Can you check my fix before I close it?' : kind === 'pair' ? 'e.g. 20 minutes this afternoon?' : 'e.g. Never seen this error in Symitar, any ideas?'} />
+            <MentionTextarea style={{ minHeight: 54 }} value={note} onChange={setNote} placeholder={kind === 'review' ? 'e.g. Can you check my fix before I close it?' : kind === 'pair' ? 'e.g. 20 minutes this afternoon?' : 'e.g. Never seen this error in Symitar, any ideas?'} />
           </label>
           <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
             <button className="btn ghost" onClick={() => setOpen(false)}>Cancel</button>

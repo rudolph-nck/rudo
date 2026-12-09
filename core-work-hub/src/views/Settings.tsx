@@ -27,7 +27,17 @@ function DataImport() {
         <dl className="kv">
           <dt>Folder</dt><dd>{store.label}</dd>
           <dt>tickets.json</dt>
-          <dd>{snap ? `${snap.items.length} items · ${snap.mode} · written ${new Date(snap.generatedAt).toLocaleString()} by ${snap.generatedBy}` : 'Not found yet. Import a CSV or run the sync script.'}</dd>
+          <dd>{snap ? `${snap.items.length} items · ${snap.mode === 'api' ? 'live from the Service Desk API' : snap.mode} · written ${new Date(snap.generatedAt).toLocaleString()} by ${snap.generatedBy}` : 'Not found yet. Import a CSV or run the sync script.'}</dd>
+          {snap?.mode === 'api' && (
+            <>
+              <dt>Change approvals</dt>
+              <dd data-testid="changes-status">
+                {snap.changesError ? <span className="danger-text">{snap.changesError} (usually the connection needs the SDPOnDemand.changes.READ scope: run Connect-ZohoServiceDesk.ps1 again).</span>
+                  : snap.changes ? `${snap.changes.length} open change${snap.changes.length === 1 ? '' : 's'} read${snap.changesAt ? ` ${new Date(snap.changesAt).toLocaleString()}` : ''}. Approvers see theirs on My work.`
+                  : 'Not read yet. The sync script reads them once the connection has the changes.READ scope.'}
+              </dd>
+            </>
+          )}
           <dt>Auto-import</dt>
           <dd data-testid="autoimport-status">
             {state.config.autoImport?.enabled === false ? (
@@ -47,7 +57,9 @@ function DataImport() {
         {manager ? (
           <>
             <p className="muted" style={{ margin: 0 }}>
-              Phase 0: export open Core requests (plus requests closed in the last 90 days) from Service Desk as CSV and import them here.
+              {snap?.mode === 'api'
+                ? 'Tickets come from the Service Desk sync on your PC, so you don’t need to import anything. Keep this as a backup: if the sync stops, export from Service Desk as CSV and import it here. Wrike exports are imported here too.'
+                : 'Phase 0: export open Core requests (plus requests closed in the last 90 days) from Service Desk as CSV and import them here.'}
               Only metadata is kept: ID, subject, requester, status, priority, technician, group, dates. Descriptions are dropped and card or account numbers in subjects are masked.
             </p>
             <div className="grid2">

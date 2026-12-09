@@ -74,6 +74,43 @@ export interface TicketsSnapshot {
   items: SourceTicket[];
   /** Set by auto-import: which export file this snapshot came from, so it's only imported once. */
   importedFrom?: { file: string; lastModified: number; size: number };
+  /** Open Service Desk changes and their approvers (CAB), from the sync script. Read-only: approving happens in Service Desk. */
+  changes?: SourceChange[];
+  /** When the change list was last read. */
+  changesAt?: string;
+  /** Why the last change read failed (the list above is then the previous one). */
+  changesError?: string;
+}
+
+/** One approver on a change, at one approval level. */
+export interface ChangeApprover {
+  name: string;
+  email?: string;
+  /** As Service Desk words it: "Pending Approval", "Approved", "Rejected", "Yet to Send"... */
+  status: string;
+  level?: string;
+  stage?: string;
+  /** When the approval request was sent to them. */
+  sent?: string;
+  acted?: string;
+}
+
+/** An open Service Desk change, as the sync script writes it. */
+export interface SourceChange {
+  id: string;
+  url: string;
+  title: string;
+  status?: string;
+  stage?: string;
+  requester?: string;
+  owner?: string;
+  created?: string;
+  start?: string;
+  end?: string;
+  type?: string;
+  risk?: string;
+  approval_status?: string;
+  approvers: ChangeApprover[];
 }
 
 export interface AvatarStyle {
