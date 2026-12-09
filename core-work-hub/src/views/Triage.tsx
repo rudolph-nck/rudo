@@ -4,6 +4,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities';
 import { useHub } from '../store/hub';
 import { useUi, rankEvents } from '../components/actions';
+import { useNav } from '../nav';
 import { DuplicateNote, OutageBanner, SeenBefore } from '../components/Assist';
 import { FocusChip } from '../components/Wellbeing';
 import { GradeForm, draftFrom, effectiveGrade, type Draft } from '../components/GradeForm';
@@ -68,6 +69,7 @@ function RankRow({ item, disabled }: { item: WorkItem; disabled: boolean }) {
 export function Triage() {
   const { state, grader, readOnly, commit } = useHub();
   const { openItem } = useUi();
+  const { go } = useNav();
   const queue = useMemo(
     () => [...state.items.values()].filter((i) => i.column === 'Intake' && !i.stale).sort((a, b) => a.created.localeCompare(b.created)),
     [state.items],
@@ -181,6 +183,7 @@ export function Triage() {
           <h1>Triage and rank</h1>
           <div className="sub">Grade intake, then force-rank To Do. No ties.</div>
         </div>
+        {queue.length > 3 && <button className="btn primary" onClick={() => go('bulkgrade')}><Icon name="check" size={16} /> Grade in bulk ({queue.length})</button>}
         <div className="topbar-actions small muted" aria-label="Keyboard shortcuts">
           <span><span className="kbd">J</span>/<span className="kbd">K</span> move</span>
           <span><span className="kbd">1</span>–<span className="kbd">4</span> priority</span>

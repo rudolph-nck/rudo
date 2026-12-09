@@ -232,6 +232,10 @@ If any check fails, the license limits the API: Wrike items are entered by hand 
 
 Everyone sees a three-screen welcome the first time ("what changes for you", "your day", "what you no longer have to do") and a getting-started checklist on My work that ticks itself off. The team can send feedback from their profile menu; it lands in **Settings → Team feedback**.
 
+**Branded theme:** your picture → Appearance → *Addition Financial* (brand colours, Open Sans, the blue signature line), then **Make this the team default** so everyone who hasn't picked their own theme sees it.
+
+**Clearing a backlog of ungraded tickets:** Intake → **Grade in bulk** suggests a grade for every waiting ticket (from the Service Desk priority, the system's criticality, the owner, age and wording). Review the rows, untick any you want to grade one by one, change what's wrong, and grade the rest into To Do in one go.
+
 **Routine work and expiries** (Team → Routine work): add patching, reviews, and certificate/password expiry dates. Each becomes a ticket in Intake a set number of days before it's due (created by Nick's or the dispatcher's hub). Add a **runbook link** per system in Settings → Ownership map; it shows when a ticket for that system arrives.
 
 1. Nick installs the icon, opens the hub, and imports the first **Core - All** CSV in **Settings → Ticket data** (skip if the sync already ran). He confirms the technician name matches.

@@ -51,6 +51,9 @@ export function Overview() {
   const { role } = useHub();
   const [rankPeriod, setRankPeriod] = useState<Period>('month');
   const assign = useMemo(() => assignStats(state), [state]);
+  // Unassigned: open work with no hub owner and no Service Desk technician.
+  const unassigned = useMemo(() => [...state.items.values()].filter((i) => !i.stale && i.column !== 'Done' && !i.sourceClosed && !i.owner && !(i.source_owner && !/^(not assigned|unassigned|-)$/i.test(i.source_owner.trim()))), [state]);
+  const oldestUnassigned = unassigned.length ? Math.max(...unassigned.map((i) => (Date.now() - new Date(i.created).getTime()) / 864e5)) : 0;
   const ranking = useMemo(() => leaderboard(state, rankPeriod), [state, rankPeriod]);
   const history = useMemo(() => closedHistory(state, 6), [state]);
   const showRanks = funOf(cfg).leaderboard || role === 'manager' || role === 'viewer';
@@ -138,6 +141,14 @@ export function Overview() {
           })()}
         </section>
         <div className="stat-grid">
+          <button className="stat2 stat-link" onClick={() => go('tickets', 'unassigned')} title="Open tickets nobody is assigned to: click for the list">
+            <div className="l">Unassigned</div>
+            <div className="v">{unassigned.length}</div>
+            <div className={`n ${unassigned.length ? (oldestUnassigned >= 1 ? 'bad' : 'warn') : 'ok'}`}>
+              <Icon name={unassigned.length ? 'bell' : 'check'} size={13} />
+              {unassigned.length ? `open with no owner · oldest ${oldestUnassigned >= 1 ? `${Math.floor(oldestUnassigned)} day${Math.floor(oldestUnassigned) === 1 ? '' : 's'}` : 'today'}` : 'Everything has an owner'}
+            </div>
+          </button>
           <Stat label="Doing vs WIP slots" value={`${k.doing}`} unit={` / ${k.slots}`} note={k.doing > k.slots ? 'Over the team’s WIP' : `${k.slots - k.doing} slots free`} tone={k.doing > k.slots ? 'bad' : 'ok'} icon={k.doing > k.slots ? 'bell' : 'check'} />
           <Stat label="Closed this week" value={k.doneThisWeek} note={`${delta >= 0 ? '+' : ''}${delta} vs last week · ${k.openedThisWeek} opened`} />
           <Stat label="Held up" value={k.held} note={`Waiting, on hold, or Doing with no update in ${STALE_DAYS}+ days`} tone={k.held ? 'warn' : 'ok'} />

@@ -97,7 +97,7 @@ function allSections(role?: Role): Section[] {
 }
 
 /** Pages reached from the top bar, the profile menu (Help and training) or links, not from the side menu. */
-const ALWAYS: View[] = ['notifications', 'list', 'training'];
+const ALWAYS: View[] = ['notifications', 'list', 'training', 'bulkgrade'];
 
 export const homeFor = (role?: Role): View => (isAdmin(role) ? 'overview' : 'mine');
 
@@ -109,7 +109,7 @@ export function canOpen(role: Role | undefined, view: View, cfg?: HubConfig): bo
 /** The section a page belongs to. A page in two sections (All tickets) stays in the one you came from (`prefer`). */
 export function sectionOf(role: Role | undefined, view: View, prefer?: string, cfg?: HubConfig): Section | undefined {
   const all = sectionsFor(role, cfg);
-  if (view === 'list') return all.find((s) => s.id === 'board');
+  if (view === 'list' || view === 'bulkgrade') return all.find((s) => s.id === 'board');
   if (view === 'report') return all.find((s) => s.id === 'overview');
   const kept = prefer ? all.find((s) => s.id === prefer && s.tabs.some((t) => t.view === view)) : undefined;
   return kept ?? all.find((s) => s.tabs.some((t) => t.view === view));

@@ -501,6 +501,12 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         config.routines = deleted ? list : [...list, r];
         break;
       }
+      case 'config.appearanceDefault': {
+        const ap = e.data.appearance ? cleanAppearance({ ...e.data.appearance, mode: undefined }) : undefined;
+        if (ap) config.appearanceDefault = ap;
+        else delete config.appearanceDefault;
+        break;
+      }
       case 'config.features':
         config.features = { ...(config.features ?? {}), ...e.data };
         break;

@@ -46,6 +46,7 @@ import { Explore } from './views/Explore';
 import { OffPath } from './views/OffPath';
 import { Routines, RoutineRunner } from './views/Routines';
 import { Report } from './views/Report';
+import { BulkGrade } from './views/BulkGrade';
 import { MyWork } from './views/MyWork';
 import { canOpen, homeFor, isAdmin, sectionOf, sectionsFor, type Section } from './sections';
 import { myWork } from './model/mywork';
@@ -274,7 +275,7 @@ function TopBar({ sectionId }: { sectionId?: string }) {
       {section && section.tabs.length > 1 ? (
         <nav className="section-tabs" aria-label={`${section.label} pages`}>
           {section.tabs.map((t) => (
-            <button key={t.view} aria-current={view === t.view || (view === 'list' && t.view === 'board') ? 'page' : undefined} onClick={() => go(t.view)}>
+            <button key={t.view} aria-current={view === t.view || (view === 'list' && t.view === 'board') || (view === 'bulkgrade' && t.view === 'triage') ? 'page' : undefined} onClick={() => go(t.view)}>
               {t.label}
             </button>
           ))}
@@ -352,7 +353,7 @@ function Shell() {
   }, []);
   useEffect(() => {
     markSeen(route.view);
-    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
+    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
     (document.querySelector('main') as HTMLElement | null)?.focus({ preventScroll: true });
   }, [route.view]);
   return (
@@ -387,6 +388,7 @@ function Shell() {
               {route.view === 'offpath' && <OffPath />}
               {route.view === 'routines' && <Routines />}
               {route.view === 'report' && <Report />}
+              {route.view === 'bulkgrade' && <BulkGrade />}
             </ErrorBoundary>}
           </main>
         </div>

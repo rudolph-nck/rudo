@@ -2,10 +2,18 @@
 import { useEffect, useState } from 'react';
 import { useHub } from '../store/hub';
 import { findPerson } from '../model/logic';
+import type { HubConfig } from '../model/types';
 import { PALETTES, resolveTheme, swatch, themeCss, type Appearance, type Mode, type Tint } from '../model/appearance';
 import { Icon, Modal, toast } from './ui';
 
 // ---- applying to the page
+/** What someone sees: their own pick, or else the team's default (the manager can set the brand for everyone). */
+export const myAppearance = (cfg: HubConfig, me: string): Appearance | undefined => {
+  const own = findPerson(cfg, me)?.appearance;
+  if (own?.palette) return own;
+  return cfg.appearanceDefault ? { ...cfg.appearanceDefault, ...(own?.mode ? { mode: own.mode } : {}) } : own;
+};
+
 export const getMode = (): Mode => {
   try { return (localStorage.getItem('cwh.theme') as Mode) || 'auto'; } catch { return 'auto'; }
 };
@@ -36,7 +44,7 @@ export function bootAppearance() {
 /** Keeps the page in the signed-in person's colours (or, while previewing, the person being viewed). */
 export function useAppearanceSync() {
   const { state, me, viewAs } = useHub();
-  const ap = findPerson(state.config, me)?.appearance;
+  const ap = myAppearance(state.config, me);
   const key = JSON.stringify(ap ?? {});
   useEffect(() => {
     applyPalette(ap);
@@ -50,11 +58,12 @@ export function useAppearanceSync() {
 /** Save a change to my appearance (only locally while previewing someone else). */
 export function useSaveAppearance() {
   const { state, me, viewAs, commit, readOnly } = useHub();
+  // Merge into the person's OWN settings (not the team default), so changing only the mode doesn't pin the theme.
   const current = findPerson(state.config, me)?.appearance ?? {};
   return async (patch: Appearance) => {
     const next = { ...current, ...patch };
     if (patch.mode) applyMode(patch.mode);
-    if (viewAs || readOnly) { applyPalette(next); return true; }
+    if (viewAs || readOnly) { applyPalette(myAppearance({ ...state.config, people: state.config.people.map((p) => (p.username === me ? { ...p, appearance: next } : p)) }, me)); return true; }
     return commit([{ type: 'profile.set', data: { appearance: next } }]);
   };
 }
@@ -97,7 +106,7 @@ function Preview({ a, dark }: { a: Appearance; dark?: boolean }) {
 export function QuickThemes() {
   const { state, me } = useHub();
   const save = useSaveAppearance();
-  const cur = findPerson(state.config, me)?.appearance?.palette ?? 'indigo';
+  const cur = myAppearance(state.config, me)?.palette ?? 'indigo';
   return (
     <div className="ap-quick" role="radiogroup" aria-label="Colour theme">
       {PALETTES.map((p) => (
@@ -110,13 +119,18 @@ export function QuickThemes() {
 }
 
 export function AppearanceDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { state, me, viewAs } = useHub();
-  const saved = findPerson(state.config, me)?.appearance ?? {};
+  const { state, me, viewAs, role, readOnly, commit } = useHub();
+  const teamDefault = state.config.appearanceDefault;
+  const teamName = teamDefault?.palette === 'custom' ? 'a custom theme' : PALETTES.find((p) => p.id === (teamDefault?.palette ?? 'indigo'))?.name ?? 'Indigo';
+  const setTeamDefault = async (a: Appearance | null) => {
+    if (await commit([{ type: 'config.appearanceDefault', data: { appearance: a } }])) toast(a ? 'Team default theme set. Anyone who hasn’t picked their own now sees it.' : 'Team default cleared.');
+  };
+  const saved = myAppearance(state.config, me) ?? {};
   const save = useSaveAppearance();
   const [draft, setDraft] = useState<Appearance>(saved);
   const [mode, setMode] = useState<Mode>(getMode);
   useEffect(() => {
-    if (open) { setDraft(findPerson(state.config, me)?.appearance ?? {}); setMode(getMode()); }
+    if (open) { setDraft(myAppearance(state.config, me) ?? {}); setMode(getMode()); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   // Live preview while the dialog is open.
@@ -124,7 +138,7 @@ export function AppearanceDialog({ open, onClose }: { open: boolean; onClose: ()
   const cancel = () => { applyPalette(saved); applyMode(saved.mode ?? mode); onClose(); };
   const custom = draft.palette === 'custom';
   const t = resolveTheme(draft);
-  const group = (g: 'Colourful' | 'Neutral') => (
+  const group = (g: 'Brand' | 'Colourful' | 'Neutral') => (
     <div className="ap-group">
       <div className="section-title">{g}</div>
       <div className="ap-grid" role="radiogroup" aria-label={`${g} themes`}>
@@ -144,7 +158,7 @@ export function AppearanceDialog({ open, onClose }: { open: boolean; onClose: ()
       title="Appearance"
       footer={
         <>
-          <button className="btn ghost" onClick={() => setDraft({})} style={{ marginRight: 'auto' }}>Reset to default</button>
+          <button className="btn ghost" onClick={() => setDraft({})} style={{ marginRight: 'auto' }}>Use the team default</button>
           <button className="btn" onClick={cancel}>Cancel</button>
           <button className="btn primary" onClick={async () => { if (await save({ ...draft, mode })) { toast(viewAs ? 'Theme applied for this preview only.' : 'Theme saved. It follows you to any PC.'); onClose(); } }}>Save</button>
         </>
@@ -159,6 +173,7 @@ export function AppearanceDialog({ open, onClose }: { open: boolean; onClose: ()
             ))}
           </div>
         </div>
+        {group('Brand')}
         {group('Colourful')}
         {group('Neutral')}
         <div className="ap-group">
@@ -191,6 +206,13 @@ export function AppearanceDialog({ open, onClose }: { open: boolean; onClose: ()
             </div>
           </div>
         </div>
+        {role === 'manager' && !readOnly && !viewAs && (
+          <div className="ap-team">
+            <span className="small"><strong>Team default:</strong> {teamDefault ? teamName : 'Indigo (none set)'}. Anyone who hasn’t chosen their own theme sees it.</span>
+            <button className="btn sm" disabled={!draft.palette} onClick={() => void setTeamDefault({ palette: draft.palette, accent: draft.accent, tint: draft.tint, muted: draft.muted })}>Make this the team default</button>
+            {teamDefault && <button className="btn sm ghost" onClick={() => void setTeamDefault(null)}>Clear</button>}
+          </div>
+        )}
         <p className="small muted" style={{ margin: 0 }}>Priority and warning colours stay the same in every theme, so a P1 or a late update always stands out. {viewAs ? 'You are previewing someone else: this changes your screen only.' : 'Saved to your profile, so it follows you to any PC.'}</p>
       </div>
     </Modal>

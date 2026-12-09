@@ -19,10 +19,12 @@ export interface Palette {
   accent: string;
   tint: Tint;
   muted?: boolean;
-  group: 'Colourful' | 'Neutral';
+  group: 'Brand' | 'Colourful' | 'Neutral';
 }
 
 export const PALETTES: Palette[] = [
+  // Addition Financial brand guidelines: Anchor Gray, Yosemite (Vivid) Blue, white; Button Blue for buttons; Open Sans.
+  { id: 'addition', name: 'Addition Financial', accent: '#00538b', tint: 'cool', group: 'Brand' },
   { id: 'indigo', name: 'Indigo', accent: '#3346d3', tint: 'cool', group: 'Colourful' },
   { id: 'ocean', name: 'Ocean', accent: '#0b7285', tint: 'cool', group: 'Colourful' },
   { id: 'forest', name: 'Forest', accent: '#2f7d4f', tint: 'neutral', group: 'Colourful' },
@@ -114,8 +116,48 @@ function vars(accent: string, tint: Tint, muted: boolean, dark: boolean): string
   return Object.entries(v).map(([k, x]) => `${k}: ${x};`).join(' ');
 }
 
+// ---- The branded theme, written out by hand from the brand guide (not computed from one accent).
+const BRAND = { anchor: '#53575a', vivid: '#00b2e3', white: '#ffffff', green: '#6abf4b', lunar: '#cfd2d3', button: '#00538b' };
+const BRAND_LIGHT = {
+  '--font': "'Open Sans', Calibri, 'Segoe UI', system-ui, sans-serif",
+  '--bg': '#f3f5f6', '--surface': '#ffffff', '--surface-2': '#eef0f1', '--surface-3': '#e3e6e7',
+  '--border': '#dde0e1', '--border-strong': '#c3c7c9',
+  '--text': '#3b3e41', '--text-2': BRAND.anchor, '--text-3': '#6a6e71',
+  '--accent': BRAND.button, '--accent-hover': '#00426f', '--accent-text': BRAND.button, '--accent-soft': '#e1f5fb', '--on-accent': '#ffffff',
+  '--focus': '0 0 0 3px rgba(0, 178, 227, 0.45)',
+  '--success': '#2f7a39', '--success-soft': '#e3f1e3', '--warn': '#7a5d12', '--warn-soft': '#fdf3d6', '--danger': '#c0301f', '--danger-soft': '#fbe3df',
+  '--p3-bg': '#e1f5fb', '--p3-fg': '#00538b',
+  '--brand-line': BRAND.vivid,
+};
+const BRAND_DARK = {
+  '--font': BRAND_LIGHT['--font'],
+  '--bg': '#1d1f21', '--surface': '#27292b', '--surface-2': '#2f3234', '--surface-3': '#393c3f',
+  '--border': '#3a3d40', '--border-strong': '#50545a',
+  '--text': '#f1f3f4', '--text-2': BRAND.lunar, '--text-3': '#a8adb0',
+  '--accent': BRAND.vivid, '--accent-hover': '#33c4ea', '--accent-text': '#5fd2f0', '--accent-soft': '#0f3a48', '--on-accent': '#0b1c24',
+  '--focus': '0 0 0 3px rgba(0, 178, 227, 0.5)',
+  '--success': '#7fcf72', '--success-soft': '#1d3321', '--warn': '#f3c74f', '--warn-soft': '#3a3115', '--danger': '#ff8a7a', '--danger-soft': '#3d1f1b',
+  '--p3-bg': '#0f3a48', '--p3-fg': '#7fdcf5',
+  '--brand-line': BRAND.vivid,
+};
+const decl = (v: Record<string, string>) => Object.entries(v).map(([k, x]) => `${k}: ${x};`).join(' ');
+/** The brand's signature: the vertical Yosemite Blue line beside headings, extra-bold Anchor Gray titles. */
+const BRAND_RULES = `
+body { font-family: var(--font); }
+.page > .page-head { position: relative; padding-left: 18px; }
+.page > .page-head::before { content: ''; position: absolute; left: 0; top: 2px; bottom: 2px; width: 6px; background: var(--brand-line); }
+.page-head h1, .welcome-card h2, .rp-head h2 { font-weight: 800; color: var(--text-2); letter-spacing: -0.01em; }
+:root[data-theme='dark'] .page-head h1, :root[data-theme='dark'] .welcome-card h2 { color: var(--text); }
+.nav button[aria-current='page'] { box-shadow: inset 4px 0 0 var(--brand-line); }
+.section-tabs button[aria-current='page'] { box-shadow: inset 0 -3px 0 var(--brand-line); }
+.brand { font-weight: 800; }
+.mw-tile[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--brand-line); border-color: var(--brand-line); }
+.rp-head { border-bottom-color: var(--brand-line); }`;
+const darkSel = (body: string) => `@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { ${body} } }\n:root[data-theme='dark'] { ${body} }`;
+
 /** CSS that overrides the base tokens for this theme ('' for the default look). */
 export function themeCss(a?: Appearance): string {
+  if ((a?.palette ?? DEFAULT_PALETTE) === 'addition') return `:root { ${decl(BRAND_LIGHT)} }\n${darkSel(decl(BRAND_DARK))}\n${BRAND_RULES}`;
   const t = resolveTheme(a);
   if (t.isDefault) return '';
   const light = vars(t.accent, t.tint, t.muted, false);
@@ -125,6 +167,10 @@ export function themeCss(a?: Appearance): string {
 
 /** Swatch colours for a preview: accent, background, surface. */
 export function swatch(a?: Appearance, dark = false) {
+  if (a?.palette === 'addition') {
+    const v = dark ? BRAND_DARK : BRAND_LIGHT;
+    return { accent: v['--accent'], bg: v['--bg'], surface: v['--surface'], s2: v['--surface-2'], border: v['--border'], soft: BRAND.vivid };
+  }
   const t = resolveTheme(a);
   const s = SURFACES[t.tint][dark ? 'dark' : 'light'];
   const acc = dark ? until(t.accent, '#ffffff', s[1], 3.2) : until(t.accent, '#000000', '#ffffff', 3.2);

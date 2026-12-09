@@ -1,6 +1,7 @@
 // All tickets: every ticket and work item, open and closed, with filters, sortable columns, paging and CSV export.
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
+import { useNav } from '../nav';
 import { useUi } from '../components/actions';
 import { Avatar, download, Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { departmentUpdate } from '../model/assist';
@@ -13,6 +14,8 @@ type Since = 'any' | 'week' | 'month' | 'quarter' | 'year';
 const PAGE = 100;
 const PRI_RANK: Record<string, number> = { P1: 1, P2: 2, P3: 3, P4: 4 };
 const isClosed = (i: WorkItem) => i.column === 'Done' || !!i.sourceClosed;
+/** Has a Service Desk technician (even one not on the hub). */
+const hasTech = (i: WorkItem) => !!i.source_owner && !/^(not assigned|unassigned|-)$/i.test(i.source_owner.trim());
 const day = 864e5;
 
 function sinceDate(s: Since, now = new Date()) {
@@ -34,7 +37,9 @@ export function Tickets() {
   const [source, setSource] = useState('');
   const [bucket, setBucket] = useState<Bucket | ''>('');
   const [pri, setPri] = useState<Priority | 'none' | ''>('');
-  const [owner, setOwner] = useState('');
+  const { param } = useNav();
+  // Linked from the Overview's Unassigned tile: open tickets with no owner.
+  const [owner, setOwner] = useState(param === 'unassigned' ? '__none' : '');
   const [status, setStatus] = useState('');
   const [since, setSince] = useState<Since>('any');
   const [q, setQ] = useState('');
@@ -60,7 +65,7 @@ export function Tickets() {
     if (source && i.source !== source) return false;
     if (bucket && i.bucket !== bucket) return false;
     if (pri === 'none' ? !!i.priority : pri && i.priority !== pri) return false;
-    if (owner && i.owner !== owner) return false;
+    if (owner === '__none' ? !!i.owner || hasTech(i) : owner && i.owner !== owner) return false;
     if (dept && (i.department || '') !== dept) return false;
     const from = sinceDate(since, now);
     if (from) {
@@ -168,6 +173,7 @@ export function Tickets() {
           )}
           <select className="input" value={owner} onChange={(e) => set(setOwner)(e.target.value)} aria-label="Owner">
             <option value="">Anyone</option>
+            <option value="__none">No owner (unassigned)</option>
             {owners.map((u) => <option key={u} value={u}>{name(u)}</option>)}
           </select>
           <select className="input" value={since} onChange={(e) => set(setSince)(e.target.value as Since)} aria-label="Date range">

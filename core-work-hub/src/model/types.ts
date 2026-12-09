@@ -287,6 +287,8 @@ export interface HubConfig {
   features?: Partial<Record<import('./features').FeatureKey, boolean>>;
   /** Routine work and expiry dates that turn into tickets by themselves. */
   routines?: import('./routines').Routine[];
+  /** The team's default colour theme (e.g. the brand), for anyone who hasn't picked their own. */
+  appearanceDefault?: import('./appearance').Appearance;
   /** Priority standard (P1-P4 response, update and resolution targets; aging and bump rules). */
   priorityStandard?: Partial<PriorityStandard>;
   /** Team-wide Doing limit per bucket (sum over everyone). */
@@ -380,6 +382,7 @@ export type HubEvent = EventBase &
     | { type: 'training.done'; data: { lesson: string } }
     | { type: 'config.fun'; data: Partial<import('./fun').FunConfig> }
     | { type: 'config.features'; data: Partial<Record<import('./features').FeatureKey, boolean>> }
+    | { type: 'config.appearanceDefault'; data: { appearance: import('./appearance').Appearance | null } }
     | { type: 'config.routine'; data: import('./routines').Routine & { deleted?: boolean } }
     | { type: 'item.standup'; item: string; data: { status: StandupStatus; note?: string } }
     | { type: 'item.commit'; item: string; data: { date: string | null; note?: string } }
