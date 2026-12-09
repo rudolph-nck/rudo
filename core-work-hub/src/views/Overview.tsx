@@ -11,6 +11,7 @@ import { addDays, analysts, currentDispatch, findPerson, fmtShortDate, nextDispa
 import { itemsCsv, toCsv } from '../model/csv';
 import { BUCKETS, BUCKET_LABEL, COLUMN_LABEL, type Bucket } from '../model/types';
 import { useNav } from '../nav';
+import { isUnassigned } from '../model/rules';
 
 const FLOW: Series[] = [
   { key: 'opened', label: 'Opened', color: 'var(--chart-gray)' },
@@ -52,7 +53,11 @@ export function Overview() {
   const [rankPeriod, setRankPeriod] = useState<Period>('month');
   const assign = useMemo(() => assignStats(state), [state]);
   // Unassigned: open work with no hub owner and no Service Desk technician.
-  const unassigned = useMemo(() => [...state.items.values()].filter((i) => !i.stale && i.column !== 'Done' && !i.sourceClosed && !i.owner && !(i.source_owner && !/^(not assigned|unassigned|-)$/i.test(i.source_owner.trim()))), [state]);
+  // Counted the way Service Desk counts it: no technician in Service Desk, even if the hub has an owner.
+  const allUnassigned = useMemo(() => [...state.items.values()].filter((i) => isUnassigned(state.config, i)), [state]);
+  const unassigned = allUnassigned.filter((i) => i.source === 'SD');
+  const otherUnowned = allUnassigned.length - unassigned.length;
+  const hubOnly = unassigned.filter((i) => !!i.owner).length;
   const oldestUnassigned = unassigned.length ? Math.max(...unassigned.map((i) => (Date.now() - new Date(i.created).getTime()) / 864e5)) : 0;
   const ranking = useMemo(() => leaderboard(state, rankPeriod), [state, rankPeriod]);
   const history = useMemo(() => closedHistory(state, 6), [state]);
@@ -141,12 +146,12 @@ export function Overview() {
           })()}
         </section>
         <div className="stat-grid">
-          <button className="stat2 stat-link" onClick={() => go('tickets', 'unassigned')} title="Open tickets nobody is assigned to: click for the list">
+          <button className="stat2 stat-link" onClick={() => go('tickets', 'unassigned')} title="Open Service Desk tickets with no technician, counted the way Service Desk counts them: click for the list">
             <div className="l">Unassigned</div>
             <div className="v">{unassigned.length}</div>
             <div className={`n ${unassigned.length ? (oldestUnassigned >= 1 ? 'bad' : 'warn') : 'ok'}`}>
               <Icon name={unassigned.length ? 'bell' : 'check'} size={13} />
-              {unassigned.length ? `open with no owner · oldest ${oldestUnassigned >= 1 ? `${Math.floor(oldestUnassigned)} day${Math.floor(oldestUnassigned) === 1 ? '' : 's'}` : 'today'}` : 'Everything has an owner'}
+              {unassigned.length ? `no technician in Service Desk · oldest ${oldestUnassigned >= 1 ? `${Math.floor(oldestUnassigned)} day${Math.floor(oldestUnassigned) === 1 ? '' : 's'}` : 'today'}${hubOnly ? ` · ${hubOnly} owned in the hub only: set the technician in Service Desk` : ''}` : 'Every Service Desk ticket has a technician'}{otherUnowned ? ` · plus ${otherUnowned} Wrike/hub item${otherUnowned === 1 ? '' : 's'} with no owner` : ''}
             </div>
           </button>
           <Stat label="Doing vs WIP slots" value={`${k.doing}`} unit={` / ${k.slots}`} note={k.doing > k.slots ? 'Over the team’s WIP' : `${k.slots - k.doing} slots free`} tone={k.doing > k.slots ? 'bad' : 'ok'} icon={k.doing > k.slots ? 'bell' : 'check'} />
@@ -344,7 +349,7 @@ export function Overview() {
           <div className="viz-head">
             <div className="grow">
               <h2 id="unassigned-h">Waiting for an owner</h2>
-              <div className="small muted">Open Service Desk tickets nobody is assigned to, longest first. {assign.waiting.length} now{assign.waiting.length > 6 ? ' (top 6 shown)' : ''}.</div>
+              <div className="small muted">Open Service Desk tickets with no technician, longest first. {assign.waiting.length} now{assign.waiting.length > 6 ? ' (top 6 shown)' : ''}.</div>
             </div>
           </div>
           <ul className="held">

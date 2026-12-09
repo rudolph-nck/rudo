@@ -37,7 +37,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const ua = Number((await n.locator('.stat-link .v').innerText()).trim());
   await n.locator('.stat-link').click();
   await n.waitForSelector('h1:text("All tickets")');
-  check(Number((await n.locator('.tk-count').innerText()).replace(/\D/g, '')) === ua && (await n.getByLabel('Owner').inputValue()) === '__none', `the Unassigned tile (${ua}) opens exactly those tickets`);
+  check(Number((await n.locator('.tk-count').innerText()).replace(/\D/g, '')) === ua && (await n.getByLabel('Owner').inputValue()) === '__none' && (await n.getByLabel('Source').inputValue()) === 'SD', `the Unassigned tile (${ua}) opens exactly those tickets`);
 
   // Brand theme as the team default
   await n.locator('.profile-wrap .me-btn').click();

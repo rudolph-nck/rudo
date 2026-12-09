@@ -37,10 +37,11 @@ describe('appearance', () => {
     }
   });
 
-  it('neutral themes quiet the bucket colours', () => {
+  it('every theme has matched bucket colours; neutral ones are quieter', () => {
     expect(resolveTheme({ palette: 'graphite' }).muted).toBe(true);
     expect(themeCss({ palette: 'graphite' })).toContain('--b-project');
-    expect(themeCss({ palette: 'ocean' })).not.toContain('--b-project');
+    expect(themeCss({ palette: 'graphite' })).toContain('--b-project: #3d5ba6');
+    expect(themeCss({ palette: 'ocean' })).toContain('--b-project: #3156c4');
   });
 
   it('is saved per person: only the file owner can set their own theme', () => {

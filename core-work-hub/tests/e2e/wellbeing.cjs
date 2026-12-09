@@ -47,11 +47,14 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await n.goto(file + '?demo&as=nick#/board'); await n.waitForSelector('.card');
   await n.keyboard.press('Control+k');
   await n.waitForSelector('.palette');
+  await n.waitForFunction(() => !!document.activeElement?.closest('.palette'));
   await n.keyboard.type('rotation');
   await n.keyboard.press('Enter'); await n.waitForTimeout(300);
   check(/#\/rotation$/.test(n.url()), 'Ctrl+K jumps to a page by name');
   await n.locator('button[aria-label="Search (Ctrl+K)"]').click();
+  await n.waitForFunction(() => !!document.activeElement?.closest('.palette'));
   await n.keyboard.type('48149');
+  await n.waitForFunction(() => /48149/.test(document.querySelector('.palette-list')?.textContent ?? ''), null, { timeout: 3000 }).catch(() => {});
   check((await n.locator('.palette-list li').first().innerText()).includes('48149') || /Mailbox/.test(await n.locator('.palette-list').innerText()), 'and finds a ticket by its number');
   await n.keyboard.press('Enter');
   await n.waitForSelector('dialog[open]');

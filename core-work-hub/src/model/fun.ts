@@ -1,5 +1,6 @@
 // Panda HQ: team goals (the dumpster), a points leaderboard that rewards hard, on-time and backlog work over raw
 // volume, badges and monthly awards; plus the time-to-assign and closed-ticket ranking analytics for Overview.
+import { isUnassigned } from './rules';
 import { addBusinessDays, businessMinutesBetween, endOfBusinessDay, standardOf, workdayMinutes } from './comms';
 import { analysts, findPerson } from './logic';
 import { priorityStandardOf } from './priority';
@@ -282,7 +283,7 @@ export function assignStats(state: HubState, weeks = 12, now = new Date()): Assi
   const since90 = new Date(now.getTime() - 90 * 864e5);
   const recent = timed.filter((t) => t.created >= since90);
   const waiting = sd
-    .filter((i) => i.column !== 'Done' && !i.sourceClosed && !i.owner && !i.source_owner && !i.stale)
+    .filter((i) => isUnassigned(state.config, i))
     .map((i) => ({ item: i, hours: Math.round(businessMinutesBetween(std, new Date(i.created), now) / 6) / 10 }))
     .sort((a, b) => b.hours - a.hours);
   return {

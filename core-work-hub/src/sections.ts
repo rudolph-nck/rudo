@@ -73,7 +73,7 @@ function allSections(role?: Role): Section[] {
           { view: 'routines', label: 'Routine work' },
         ],
       },
-      { id: 'audit', icon: 'log', label: 'Audit log', tabs: [{ view: 'audit', label: 'Audit log' }], admin: true },
+      { id: 'audit', icon: 'log', label: 'Audit log', tabs: [{ view: 'audit', label: 'Audit log' }, { view: 'rules', label: 'Behind the curtain' }], admin: true },
       { id: 'settings', icon: 'gear', label: 'Settings', tabs: [{ view: 'settings', label: 'Settings' }], admin: true },
     ];
   return [

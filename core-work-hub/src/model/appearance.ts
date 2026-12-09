@@ -82,7 +82,39 @@ const SURFACES: Record<Tint, { light: string[]; dark: string[] }> = {
   warm: { light: ['#f7f5f2', '#fffefc', '#f0ece6', '#e6e1d9', '#e5dfd6', '#cfc7bb'], dark: ['#13110f', '#1c1916', '#24201c', '#2e2924', '#332d27', '#483f37'] },
 };
 
-function vars(accent: string, tint: Tint, muted: boolean, dark: boolean): string {
+/**
+ * Chart colours for the three work buckets (Project, Maintenance, Support), matched to each theme.
+ * Every set keeps the same order (blue-ish, green-teal, orange) so people learn one mapping, and every
+ * set was checked for colour-blind separation and contrast in light and dark mode.
+ */
+type Trio = [string, string, string];
+const BUCKETS: Record<string, { light: Trio; dark: Trio }> = {
+  indigo: { light: ['#3346d3', '#008c7d', '#c05a00'], dark: ['#6c7af0', '#16a090', '#dc7426'] },
+  addition: { light: ['#1d6aa5', '#2e9a6e', '#c8642a'], dark: ['#4b94d6', '#25a37a', '#d6732e'] },
+  ocean: { light: ['#3156c4', '#00897c', '#c8642a'], dark: ['#6f8ef0', '#14a39a', '#d6732e'] },
+  forest: { light: ['#2f62b8', '#00876a', '#c4602a'], dark: ['#6889e0', '#21a273', '#d6732e'] },
+  plum: { light: ['#7b3fa0', '#00897b', '#c8642a'], dark: ['#b07ad6', '#1fa898', '#d6732e'] },
+  ember: { light: ['#3a54c6', '#008c7d', '#c2410c'], dark: ['#7383ee', '#16a090', '#dc6a2c'] },
+  quiet: { light: ['#3d5ba6', '#1f8a6e', '#b4632a'], dark: ['#7690d6', '#3ea58a', '#c97a3e'] },
+};
+/** "Not graded" gray, tinted to sit on the theme's surfaces. */
+const GRAYS: Record<Tint | 'brand', { light: string; dark: string }> = {
+  cool: { light: '#8a93a3', dark: '#6b7486' },
+  neutral: { light: '#909090', dark: '#6e6e6e' },
+  warm: { light: '#9a9286', dark: '#766e64' },
+  brand: { light: '#a3a8ab', dark: '#6e7377' },
+};
+/** The bucket set a palette uses: its own, the quiet set for neutral themes, else the default. */
+export function bucketColours(paletteId: string, muted: boolean, dark: boolean): Trio {
+  const set = BUCKETS[paletteId] ?? (muted ? BUCKETS.quiet : BUCKETS.indigo);
+  return set[dark ? 'dark' : 'light'];
+}
+function bucketVars(paletteId: string, muted: boolean, tint: Tint | 'brand', dark: boolean): Record<string, string> {
+  const [p, m, s] = bucketColours(paletteId, muted, dark);
+  return { '--b-project': p, '--b-maintenance': m, '--b-support': s, '--chart-gray': GRAYS[tint][dark ? 'dark' : 'light'] };
+}
+
+function vars(accent: string, tint: Tint, muted: boolean, dark: boolean, paletteId = ''): string {
   const s = SURFACES[tint][dark ? 'dark' : 'light'];
   const [bg, surface, s2, s3, border, strong] = s;
   const v: Record<string, string> = { '--bg': bg, '--surface': surface, '--surface-2': s2, '--surface-3': s3, '--border': border, '--border-strong': strong };
@@ -98,7 +130,6 @@ function vars(accent: string, tint: Tint, muted: boolean, dark: boolean): string
       '--p3-bg': mix(acc, '#ffffff', 0.88),
       '--p3-fg': until(acc, '#000000', mix(acc, '#ffffff', 0.88), 5),
     });
-    if (muted) Object.assign(v, { '--b-project': '#5b6b8c', '--b-maintenance': '#4c7d76', '--b-support': '#9a6a3a' });
   } else {
     const acc = until(accent, '#ffffff', surface, 3.2);
     Object.assign(v, {
@@ -111,8 +142,8 @@ function vars(accent: string, tint: Tint, muted: boolean, dark: boolean): string
       '--p3-bg': mix(acc, surface, 0.75),
       '--p3-fg': until(acc, '#ffffff', mix(acc, surface, 0.75), 6),
     });
-    if (muted) Object.assign(v, { '--b-project': '#8693b3', '--b-maintenance': '#6fa39b', '--b-support': '#c08d5c' });
   }
+  Object.assign(v, bucketVars(paletteId, muted, tint, dark));
   return Object.entries(v).map(([k, x]) => `${k}: ${x};`).join(' ');
 }
 
@@ -157,11 +188,16 @@ const darkSel = (body: string) => `@media (prefers-color-scheme: dark) { :root:n
 
 /** CSS that overrides the base tokens for this theme ('' for the default look). */
 export function themeCss(a?: Appearance): string {
-  if ((a?.palette ?? DEFAULT_PALETTE) === 'addition') return `:root { ${decl(BRAND_LIGHT)} }\n${darkSel(decl(BRAND_DARK))}\n${BRAND_RULES}`;
+  if ((a?.palette ?? DEFAULT_PALETTE) === 'addition') {
+    const l = { ...BRAND_LIGHT, ...bucketVars('addition', false, 'brand', false) };
+    const d = { ...BRAND_DARK, ...bucketVars('addition', false, 'brand', true) };
+    return `:root { ${decl(l)} }\n${darkSel(decl(d))}\n${BRAND_RULES}`;
+  }
   const t = resolveTheme(a);
   if (t.isDefault) return '';
-  const light = vars(t.accent, t.tint, t.muted, false);
-  const dark = vars(t.accent, t.tint, t.muted, true);
+  const pid = a?.palette && a.palette !== 'custom' ? a.palette : '';
+  const light = vars(t.accent, t.tint, t.muted, false, pid);
+  const dark = vars(t.accent, t.tint, t.muted, true, pid);
   return `:root { ${light} }\n@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { ${dark} } }\n:root[data-theme='dark'] { ${dark} }`;
 }
 

@@ -37,6 +37,7 @@ import { TeamScore } from './views/TeamScore';
 import { Notifications, useDesktopAlerts, useNow } from './views/Notifications';
 import { noticesFor } from './model/comms';
 import { Audit } from './views/Audit';
+import { Rules } from './views/Rules';
 import { Settings } from './views/Settings';
 import { NeedsList } from './views/Lists';
 import { Projects } from './views/Projects';
@@ -353,7 +354,7 @@ function Shell() {
   }, []);
   useEffect(() => {
     markSeen(route.view);
-    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
+    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
     (document.querySelector('main') as HTMLElement | null)?.focus({ preventScroll: true });
   }, [route.view]);
   return (
@@ -379,6 +380,7 @@ function Shell() {
               {route.view === 'teamscore' && <TeamScore />}
               {route.view === 'notifications' && <Notifications />}
               {route.view === 'audit' && <Audit />}
+              {route.view === 'rules' && <Rules />}
               {route.view === 'settings' && <Settings />}
               {route.view === 'list' && <NeedsList />}
               {route.view === 'projects' && <Projects />}
