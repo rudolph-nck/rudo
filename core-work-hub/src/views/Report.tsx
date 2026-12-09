@@ -56,7 +56,8 @@ export function Report() {
       next4: f ? Math.round(f.weeks.slice(1, 5).reduce((a, b) => a + b.expected, 0)) : undefined,
     };
   }, [state, mi]); // eslint-disable-line react-hooks/exhaustive-deps
-  const delta = (a: number, b: number, unit = '') => (b ? <span className={`rp-delta ${a >= b ? 'up' : 'down'}`}>{a >= b ? '▲' : '▼'} {Math.abs(a - b)}{unit} vs last month</span> : null);
+  // Green only when up is good news (more closed, better on time); more new tickets is just information.
+  const delta = (a: number, b: number, unit = '', upIsGood = true) => (b ? <span className={`rp-delta ${upIsGood && a >= b ? 'up' : 'down'}`}>{a >= b ? '▲' : '▼'} {Math.abs(a - b)}{unit} vs last month</span> : null);
   const name = (u: string) => findPerson(cfg, u)?.name ?? u;
   const partial = end > now;
   return (
@@ -83,7 +84,7 @@ export function Report() {
         </header>
         <div className="rp-kpis">
           <div><span className="n">{r.closed}</span><span className="l">tickets closed</span>{delta(r.closed, r.prevClosed)}</div>
-          <div><span className="n">{r.opened}</span><span className="l">new tickets</span>{delta(r.opened, r.prevOpened)}</div>
+          <div><span className="n">{r.opened}</span><span className="l">new tickets</span>{delta(r.opened, r.prevOpened, '', false)}</div>
           <div><span className="n">{r.closed ? `${r.onTime}%` : '—'}</span><span className="l">closed on time</span>{r.prevClosed ? delta(r.onTime, r.prevOnTime, ' pts') : null}</div>
           <div><span className="n">{r.closed ? r.medianDays : '—'}</span><span className="l">median business days to close</span></div>
           <div><span className="n">{r.openStart} → {r.openEnd}</span><span className="l">open tickets, start → end</span></div>
