@@ -1,3 +1,4 @@
+import { WinsStrip } from '../components/Wins';
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
@@ -83,6 +84,7 @@ export function Overview() {
           <button className="btn sm" onClick={exportPeople}><Icon name="download" size={16} /> Team CSV</button>
         </div>
       </div>
+      <WinsStrip />
 
       <div className="toolbar" role="group" aria-label="Filters">
         <div className="seg" role="group" aria-label="Bucket">

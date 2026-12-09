@@ -5,6 +5,7 @@ import { useUi } from '../components/actions';
 import { Icon, Modal, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { PointsChip, PointsGuide } from '../components/Points';
 import { MyTodos, ScratchNotes } from '../components/Todos';
+import { GettingStarted } from '../components/Welcome';
 import { isOn } from '../model/features';
 import { LogUpdateDialog } from '../components/Comm';
 import { addDays, capacityFor, findPerson, fmtShortDate, schedule, todayISO } from '../model/logic';
@@ -77,6 +78,8 @@ export function MyWork() {
   // Folded in from Notifications: what requesters are waiting on from this person (the bell counts the same).
   const waiting = useMemo(() => noticesFor(state, me, now).filter((n) => n.role !== 'manager' || n.status.level === 'manager'), [state, me, now]);
   const pointsOn = isOn(cfg, 'pandahq');
+  const { viewAs } = useHub();
+  const doneToday = w.doneRecently.filter((i) => (i.done ?? '').slice(0, 10) === today || (i.done && new Date(i.done).toDateString() === now.toDateString())).length;
   const today = todayISO(now);
 
   const shown = w.open.filter((x) => {
@@ -92,6 +95,7 @@ export function MyWork() {
   const shifts = schedule(cfg, 12);
   const onNow = shifts.find((s) => s.analyst === me && s.from <= today && today <= s.to);
   const nextShift = shifts.find((s) => s.analyst === me && s.from > today);
+  const supportNow = shifts.find((s) => s.from <= today && today <= s.to);
   const myOff = (cfg.timeOff ?? []).filter((t) => t.username === me && t.to >= today).sort((a, b) => a.from.localeCompare(b.from));
   const monday = addDays(today, -((now.getDay() + 6) % 7));
   const cap = capacityFor(cfg, me, monday);
@@ -165,8 +169,13 @@ export function MyWork() {
             {onNow && <span className="chip warn"><Icon name="clock" size={14} /> On support until {fmtShortDate(onNow.to)}: projects pause</span>}
             {myOff[0] && <span className="chip src"><Icon name="calendar" size={14} /> Off {fmtShortDate(myOff[0].from)}{myOff[0].to !== myOff[0].from ? `–${fmtShortDate(myOff[0].to)}` : ''}</span>}
             {meP?.level && <span className="chip src">{LEVEL_LABEL[meP.level]} · {cap.label === LEVEL_LABEL[meP.level] ? 'normal week' : cap.label}</span>}
-            {w.doing > w.wipLimit && <span className="chip bad">Over your WIP limit: {w.doing} of {w.wipLimit} in Doing</span>}
+            {w.doing > w.wipLimit && isOn(cfg, 'wip') && <span className="chip bad">Over your WIP limit: {w.doing} of {w.wipLimit} in Doing</span>}
           </div>
+          {!viewAs && (onNow ? (
+            <div className="focus-fence on-support"><Icon name="inbox" size={16} /> <span>You’re on support until <strong>{fmtShortDate(onNow.to)}</strong>: new requests come to you first, and your projects wait.</span> <button className="linkish" onClick={() => go('triage')}>Open Intake →</button></div>
+          ) : supportNow ? (
+            <div className="focus-fence"><Icon name="clock" size={16} /> <span><strong>{findPerson(cfg, supportNow.analyst)?.name ?? supportNow.analyst}</strong> is on support{supportNow.to ? ` until ${fmtShortDate(supportNow.to)}` : ''}. Point Teams pings and walk-ups to them; your time is for your own work.</span></div>
+          ) : null)}
         </div>
         {!readOnly && (
           <div className="topbar-actions">
@@ -185,7 +194,7 @@ export function MyWork() {
         ))}
         <div className="mw-tile static good">
           <span className="t">Closed this week</span>
-          <span className="n">{standing?.closes ?? 0}</span>
+          <span className="n">{standing?.closes ?? 0}{doneToday > 0 && <span className="mw-today"> · {doneToday} today</span>}</span>
           <span className="d">{standing ? `${pointsOn ? `${standing.points} pts · ` : ''}${Math.round(standing.onTimePct * 100)}% on time` : pointsOn ? 'Every close goes in the dumpster' : 'Nice work so far'}</span>
           {pointsOn && <button className="linkish small mw-how" onClick={() => setHowOpen(true)}>How points work</button>}
         </div>
@@ -313,6 +322,7 @@ export function MyWork() {
         </div>
 
         <aside className="mw-rail" aria-label="My week">
+          <GettingStarted />
           {isOn(cfg, 'todos') && <MyTodos />}
           {isOn(cfg, 'todos') && <ScratchNotes />}
           <section className="panel mw-card">

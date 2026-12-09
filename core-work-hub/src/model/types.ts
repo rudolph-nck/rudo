@@ -358,6 +358,8 @@ export type HubEvent = EventBase &
     | { type: 'todo.done'; data: { id: string; done: boolean } }
     | { type: 'todo.delete'; data: { id: string } }
     | { type: 'note.set'; data: { text: string } }
+    | { type: 'feedback.add'; data: { id: string; text: string; page?: string } }
+    | { type: 'feedback.resolve'; data: { id: string; resolved: boolean; reply?: string } }
     | { type: 'config.capacity'; data: { level: Level | 'support'; hours: Record<TimeBucket, number> } }
     | { type: 'config.person'; data: { username: string; level?: Level | null; wipLimit?: number; bucketWip?: Partial<Record<Bucket, number>>; sdName?: string; aliases?: string[] } }
     | { type: 'config.bucketWip'; data: Partial<Record<Bucket, number>> }
@@ -411,6 +413,8 @@ export interface WorkItem {
   owner?: string;
   /** Owner acknowledged the assignment. Reset whenever owner changes. */
   acked: boolean;
+  /** How it was acknowledged: in the hub, or by the owner working it in Service Desk (a reply or note). */
+  ackVia?: 'hub' | 'sd';
   next_update_due?: string;
   /** Why it was taken off the plate (set when moved to On Hold or released to Ready from Doing). */
   hold?: { reason: string; since: string; user: string; from?: Column };
@@ -490,6 +494,8 @@ export interface HubState {
   todos?: Map<string, Todo>;
   /** Scratch notes, one per person (private to them in the hub). */
   notes?: Record<string, { text: string; ts: string }>;
+  /** "This is annoying" / suggestions from the team, for the manager. */
+  feedback?: Feedback[];
 }
 
 export interface Todo {
@@ -506,3 +512,12 @@ export interface Todo {
   doneBy?: string;
 }
 export const isAssigned = (t: Todo) => t.by !== t.owner;
+
+export interface Feedback {
+  id: string;
+  user: string;
+  text: string;
+  page?: string;
+  ts: string;
+  resolved?: { ts: string; by: string; reply?: string };
+}

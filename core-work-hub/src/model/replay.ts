@@ -1,7 +1,7 @@
 import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, ownersFromSource, systemForCategory } from './logic';
 import { fillLink } from './csv';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
-import type { AuditEntry, AvatarStyle, Bucket, Conflict, HubConfig, HubEvent, HubState, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
+import type { AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
 import { BUCKETS, RANKED_COLUMNS, isRanked } from './types';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
@@ -97,7 +97,8 @@ function fromTicket(t: SourceTicket, config: HubConfig): WorkItem {
 export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?: WorkItem): string | undefined {
   const role = roleOf(config, file);
   if (!role) return `"${file}" is not in hub-config.json`;
-  if (e.type === 'profile.set' || e.type === 'training.done') return undefined; // about the file's owner only
+  if (e.type === 'profile.set' || e.type === 'training.done' || e.type === 'feedback.add') return undefined; // about the file's owner only
+  if (e.type === 'feedback.resolve') return role === 'manager' ? undefined : 'Only the manager marks feedback as handled';
   if (role === 'viewer') return 'Viewers are read-only';
   if (role === 'manager') return undefined;
   const grader = canGrade(config, file, e.ts.slice(0, 10));
@@ -157,6 +158,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   const training: Record<string, Record<string, string>> = {};
   const todos = new Map<string, Todo>();
   const notes: Record<string, { text: string; ts: string }> = {};
+  const feedback: Feedback[] = [];
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
   const hubSet = new Map<string, { owner?: { ts: string; user: string }; priority?: { ts: string; user: string } }>();
   const tickets = new Map<string, SourceTicket>();
@@ -452,6 +454,16 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         markHubSet(w.id, 'priority', e.ts, file);
         break;
       }
+      case 'feedback.add': {
+        const text = typeof e.data.text === 'string' ? e.data.text.trim().slice(0, 2000) : '';
+        if (text && !feedback.some((f) => f.id === e.data.id)) feedback.push({ id: String(e.data.id), user: file, text, page: typeof e.data.page === 'string' ? e.data.page.slice(0, 40) : undefined, ts: e.ts });
+        break;
+      }
+      case 'feedback.resolve': {
+        const f = feedback.find((x) => x.id === e.data.id);
+        if (f) f.resolved = e.data.resolved ? { ts: e.ts, by: file, reply: typeof e.data.reply === 'string' ? e.data.reply.slice(0, 1000) : undefined } : undefined;
+        break;
+      }
       case 'training.done':
         training[file] = { ...(training[file] ?? {}), [e.data.lesson]: e.ts };
         break;
@@ -555,7 +567,12 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         conflicts.push({ ts: t.changed?.source_owner ?? snapshot?.generatedAt ?? h.owner.ts, item: id, field: 'owner', hubValue: w.owner, sourceValue: srcOwner ?? t.source_owner, hubUser: h.owner.user });
       if (srcOwner !== w.owner) w.owner = srcOwner;
       w.ownerFromSource = true;
-      w.acked = !!srcOwner && (ackers.get(id)?.has(srcOwner) ?? false);
+      // Working the ticket in Service Desk (a reply or a note after it was assigned) counts as acknowledging it,
+      // so nobody has to click Acknowledge in the hub for something they've already answered.
+      const sdActive = [w.sd_responded, w.sd_last_note].some((x) => x && (!w.sd_assigned || x >= w.sd_assigned));
+      const hubAck = ackers.get(id)?.has(srcOwner ?? '') ?? false;
+      w.acked = !!srcOwner && (hubAck || sdActive);
+      w.ackVia = !srcOwner ? undefined : hubAck ? 'hub' : sdActive ? 'sd' : undefined;
     } else w.ownerFromSource = false;
     // Settings changes (aliases added later) apply to ungraded tickets too.
     if (!w.graded) w.system = systemForCategory(config, t.subcategory, t.category) ?? w.system;
@@ -604,5 +621,5 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     i.score = computeScore(i.impact, i.urgency, i.effort);
   }
 
-  return { config, items, audit, conflicts, time, snapshot, training, todos, notes };
+  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback };
 }

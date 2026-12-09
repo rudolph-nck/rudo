@@ -26,7 +26,8 @@ export const DEFAULT_FUN: FunConfig = {
     allTime: 'Trophy for the team space + bragging rights',
     awards: '$10 gift card for each monthly award winner',
   },
-  leaderboard: true,
+  // Individual rankings start private to the manager: the team goal comes first while everyone settles in.
+  leaderboard: false,
 };
 export const funOf = (c: HubConfig): FunConfig => {
   const f = (c.fun ?? {}) as Partial<FunConfig>;

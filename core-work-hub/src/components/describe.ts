@@ -61,6 +61,10 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return 'removed a to-do';
     case 'note.set':
       return 'updated their notes';
+    case 'feedback.add':
+      return `sent feedback: “${e.data.text}”`;
+    case 'feedback.resolve':
+      return e.data.resolved ? `marked feedback as handled${e.data.reply ? `: ${e.data.reply}` : ''}` : 'reopened feedback';
     case 'item.standup':
       return `stand-up check-in: ${STANDUP_LABEL[e.data.status]}${e.data.note ? ` (${e.data.note})` : ''}`;
     case 'item.commit':

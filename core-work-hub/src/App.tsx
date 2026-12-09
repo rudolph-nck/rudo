@@ -4,11 +4,13 @@ import { splash } from './components/Splash';
 import { Standup } from './views/Standup';
 import { Training } from './views/Training';
 import { PandaHQ } from './views/PandaHQ';
-import { TourHost, startTour } from './training/Tour';
-import { LESSONS, lessonsFor } from './training/lessons';
+import { TourHost } from './training/Tour';
+import { lessonsFor } from './training/lessons';
 import { standup } from './model/priority';
 import { ProfileDialog, toAvatarPhoto } from './components/Profile';
 import { isOn } from './model/features';
+import { FeedbackDialog } from './components/Feedback';
+import { markSeen, Welcome } from './components/Welcome';
 import { canRestart, restartHelper, RestartButton, RestartOverlay } from './components/Reconnect';
 import { AppearanceDialog, bootAppearance, ModeToggle, QuickThemes, useAppearanceSync } from './components/Appearance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -152,6 +154,7 @@ function ProfileMenu() {
   const [page, setPage] = useState<'main' | 'viewas'>('main');
   const [profileOpen, setProfileOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const lessonsLeft = viewAs ? 0 : lessonsFor(real?.role, false).filter((l) => !state.training?.[realMe]?.[l.id]).length;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -175,7 +178,6 @@ function ProfileMenu() {
       <button className={`me-btn ${viewAs ? 'previewing' : ''}`} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`${shown?.name ?? me}: profile menu`} title={viewAs ? `Viewing as ${shown?.name}` : shown?.name ?? me}>
         <Avatar user={me} config={cfg} />
         <span className="me-name">{shown?.name ?? me}</span>
-        {lessonsLeft > 0 && !open && <span className="me-dot" title={`${lessonsLeft} training lessons to go`} aria-hidden />}
       </button>
       {open && page === 'main' && (
         <div className="profile-menu" role="menu">
@@ -203,6 +205,7 @@ function ProfileMenu() {
             <button role="menuitem" className="pm-item" onClick={() => setPage('viewas')}><Icon name="eye" size={16} />View as…<span className="grow" /><span className="muted">›</span></button>
           )}
           {canRestart(store) && !viewAs && <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); void restartHelper(store); }}><Icon name="refresh" size={16} />Restart the connection</button>}
+          {!viewAs && <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); setFeedbackOpen(true); }}><Icon name="chat" size={16} />Something annoying? Tell {real?.role === 'manager' ? 'yourself' : cfg.people.find((p) => p.role === 'manager')?.name ?? 'the manager'}</button>}
           <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); go('training'); }}><Icon name="help" size={16} />Help and training{lessonsLeft ? <span className="pm-count" aria-label={`${lessonsLeft} lessons to go`}>{lessonsLeft}</span> : null}</button>
           {store.kind !== 'launcher' && !viewAs && <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); signOut(); }}><Icon name="logout" size={16} />Not you?</button>}
         </div>
@@ -222,6 +225,7 @@ function ProfileMenu() {
       )}
       <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
       <AppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
+      <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </div>
   );
 }
@@ -291,28 +295,6 @@ function TopBar({ sectionId }: { sectionId?: string }) {
   );
 }
 
-/** First visit with no lessons done: offer the 2-minute tour once (per PC). */
-function TrainingPrompt() {
-  const { state, me, commit, readOnly, lastSync, viewAs } = useHub();
-  const [hide, setHide] = useState(() => { try { return !!localStorage.getItem('cwh.trainPrompt.' + me); } catch { return true; } });
-  const { go } = useNav();
-  if (viewAs || hide || !lastSync || readOnly || Object.keys(state.training?.[me] ?? {}).length || navigator.webdriver) return null;
-  const close = () => { try { localStorage.setItem('cwh.trainPrompt.' + me, '1'); } catch { /* ignore */ } setHide(true); };
-  const first = LESSONS[0];
-  return (
-    <div className="train-prompt" role="dialog" aria-label="Training">
-      <Icon name="learn" />
-      <div className="grow">
-        <strong>New to the hub?</strong>
-        <div className="small muted">Take the 2-minute tour, or find every lesson under Help and training (click your picture, top right).</div>
-      </div>
-      <button className="btn sm ghost" onClick={() => { close(); go('training'); }}>Lessons</button>
-      <button className="btn sm primary" onClick={() => { close(); startTour(first, () => void commit([{ type: 'training.done', data: { lesson: first.id } }])); }}>Start tour</button>
-      <button className="btn icon ghost" onClick={close} aria-label="Not now"><Icon name="x" size={16} /></button>
-    </div>
-  );
-}
-
 function Shell() {
   const { error, role, state, me, lastSync, store, readOnly, commit, viewAs } = useHub();
   useAppearanceSync();
@@ -362,6 +344,7 @@ function Shell() {
     location.hash = `/${v}${p ? '/' + encodeURIComponent(p) : ''}`;
   }, []);
   useEffect(() => {
+    markSeen(route.view);
     document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
     (document.querySelector('main') as HTMLElement | null)?.focus({ preventScroll: true });
   }, [route.view]);
@@ -402,7 +385,7 @@ function Shell() {
         <RestartOverlay />
         <Toaster />
         <TourHost />
-        <TrainingPrompt />
+        <Welcome />
       </UiProvider>
     </NavCtx.Provider>
   );
