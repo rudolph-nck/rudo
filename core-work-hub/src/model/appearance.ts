@@ -83,19 +83,23 @@ const SURFACES: Record<Tint, { light: string[]; dark: string[] }> = {
 };
 
 /**
- * Chart colours for the three work buckets (Project, Maintenance, Support), matched to each theme.
- * Every set keeps the same order (blue-ish, green-teal, orange) so people learn one mapping, and every
- * set was checked for colour-blind separation and contrast in light and dark mode.
+ * Chart colours for the three work buckets (Project, Maintenance, Support), built from each theme's own colours.
+ * Support is usually the biggest share, so it takes the theme's accent family and the chart reads as part of the
+ * theme; Project and Maintenance are two smaller highlights that sit well beside it. Every set was checked for
+ * colour-blind separation (all pairs) and contrast on the theme's own surfaces, light and dark.
  */
 type Trio = [string, string, string];
 const BUCKETS: Record<string, { light: Trio; dark: Trio }> = {
-  indigo: { light: ['#3346d3', '#008c7d', '#c05a00'], dark: ['#6c7af0', '#16a090', '#dc7426'] },
-  addition: { light: ['#1d6aa5', '#2e9a6e', '#c8642a'], dark: ['#4b94d6', '#25a37a', '#d6732e'] },
-  ocean: { light: ['#3156c4', '#00897c', '#c8642a'], dark: ['#6f8ef0', '#14a39a', '#d6732e'] },
-  forest: { light: ['#2f62b8', '#00876a', '#c4602a'], dark: ['#6889e0', '#21a273', '#d6732e'] },
-  plum: { light: ['#7b3fa0', '#00897b', '#c8642a'], dark: ['#b07ad6', '#1fa898', '#d6732e'] },
-  ember: { light: ['#3a54c6', '#008c7d', '#c2410c'], dark: ['#7383ee', '#16a090', '#dc6a2c'] },
-  quiet: { light: ['#3d5ba6', '#1f8a6e', '#b4632a'], dark: ['#7690d6', '#3ea58a', '#c97a3e'] },
+  indigo: { light: ['#18a7a1', '#a37324', '#6175d0'], dark: ['#10a49e', '#a67628', '#6478d3'] },
+  // Brand: Button Blue, Click-me Green, Yosemite Blue.
+  addition: { light: ['#00538b', '#4c9a30', '#0092c4'], dark: ['#3d66d6', '#58a63a', '#0aa3cc'] },
+  ocean: { light: ['#3a65b8', '#4b913b', '#21a3bc'], dark: ['#366bd3', '#4e943e', '#1aa0b9'] },
+  forest: { light: ['#2e81cc', '#915c08', '#2e944e'], dark: ['#3284d0', '#c47d04', '#43a65f'] },
+  plum: { light: ['#3d7ece', '#bb5581', '#6d398e'], dark: ['#4f91e2', '#d06793', '#904eba'] },
+  ember: { light: ['#266ea4', '#20a89b', '#bf5d2c'], dark: ['#1f689d', '#1aa598', '#c26030'] },
+  slate: { light: ['#826fb8', '#079279', '#1a588f'], dark: ['#9481cb', '#11957c', '#2a669f'] },
+  graphite: { light: ['#826fb8', '#079279', '#075a8e'], dark: ['#9481cb', '#11957c', '#1f689d'] },
+  sand: { light: ['#3d83ba', '#478f59', '#935a11'], dark: ['#4086bd', '#5aa26b', '#ad7130'] },
 };
 /** "Not graded" gray, tinted to sit on the theme's surfaces. */
 const GRAYS: Record<Tint | 'brand', { light: string; dark: string }> = {
@@ -104,9 +108,9 @@ const GRAYS: Record<Tint | 'brand', { light: string; dark: string }> = {
   warm: { light: '#9a9286', dark: '#766e64' },
   brand: { light: '#a3a8ab', dark: '#6e7377' },
 };
-/** The bucket set a palette uses: its own, the quiet set for neutral themes, else the default. */
+/** The bucket set a palette uses: its own; a custom theme gets the quiet set if muted, else the default. */
 export function bucketColours(paletteId: string, muted: boolean, dark: boolean): Trio {
-  const set = BUCKETS[paletteId] ?? (muted ? BUCKETS.quiet : BUCKETS.indigo);
+  const set = BUCKETS[paletteId] ?? (muted ? BUCKETS.slate : BUCKETS.indigo);
   return set[dark ? 'dark' : 'light'];
 }
 function bucketVars(paletteId: string, muted: boolean, tint: Tint | 'brand', dark: boolean): Record<string, string> {

@@ -65,6 +65,10 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return `logged an interruption (${e.data.kind})`;
     case 'focus.set':
       return e.data.until ? `started a focus block until ${new Date(e.data.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'ended their focus block';
+    case 'ask.add':
+      return `asked ${cfg.people.find((p) => p.username === e.data.to)?.name ?? e.data.to} for ${e.data.kind === 'review' ? 'a second look' : e.data.kind === 'pair' ? 'to pair on it' : 'help'}${e.data.note ? `: “${e.data.note}”` : ''}`;
+    case 'ask.update':
+      return `${e.data.status === 'on-it' ? 'is on the request for help' : e.data.status === 'done' ? 'finished helping' : e.data.status === 'declined' ? 'can’t help right now' : e.data.status === 'withdrawn' ? 'withdrew a request for help' : 'reopened a request for help'}${e.data.note ? `: “${e.data.note}”` : ''}`;
     case 'kudos.add':
       return `thanked ${cfg.people.find((p) => p.username === e.data.to)?.name ?? e.data.to}: “${e.data.text}”`;
     case 'feedback.add':

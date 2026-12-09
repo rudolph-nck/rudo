@@ -54,10 +54,11 @@ describe('unassigned matches Service Desk', () => {
 });
 
 describe('bucket colours follow the theme', () => {
-  it('each palette has its own set; neutral themes share the quiet one', () => {
+  it('each palette has its own set; a muted custom theme gets the quiet one', () => {
     expect(bucketColours('addition', false, false)).not.toEqual(bucketColours('indigo', false, false));
-    expect(bucketColours('slate', true, false)).toEqual(bucketColours('sand', true, false));
-    expect(themeCss({ palette: 'addition' })).toContain('--b-project: #1d6aa5');
+    expect(bucketColours('slate', true, false)).not.toEqual(bucketColours('sand', true, false));
+    expect(bucketColours('custom', true, false)).toEqual(bucketColours('slate', true, false));
+    expect(themeCss({ palette: 'addition' })).toContain('--b-support: #0092c4');
     expect(themeCss({ palette: 'forest' })).toContain('--chart-gray');
   });
 });

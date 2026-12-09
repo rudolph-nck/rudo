@@ -368,6 +368,8 @@ export type HubEvent = EventBase &
     | { type: 'interrupt.log'; data: { kind: InterruptKind } }
     | { type: 'focus.set'; data: { until: string | null } }
     | { type: 'kudos.add'; data: { id: string; to: string; text: string; item?: string } }
+    | { type: 'ask.add'; item: string; data: { id: string; to: string; kind: AskKind; note?: string } }
+    | { type: 'ask.update'; item: string; data: { id: string; status: AskStatus; note?: string } }
     | { type: 'feedback.resolve'; data: { id: string; resolved: boolean; reply?: string } }
     | { type: 'config.capacity'; data: { level: Level | 'support'; hours: Record<TimeBucket, number> } }
     | { type: 'config.person'; data: { username: string; level?: Level | null; wipLimit?: number; bucketWip?: Partial<Record<Bucket, number>>; sdName?: string; aliases?: string[] } }
@@ -513,6 +515,26 @@ export interface HubState {
   focus?: Record<string, string>;
   /** Thank-yous between teammates. */
   kudos?: { id: string; from: string; to: string; text: string; item?: string; ts: string }[];
+  /** Teammates asking each other for help, a second look, or to pair on a ticket. */
+  asks?: Ask[];
+}
+
+export type AskKind = 'help' | 'review' | 'pair';
+export type AskStatus = 'open' | 'on-it' | 'done' | 'declined' | 'withdrawn';
+export const ASK_LABEL: Record<AskKind, string> = { help: 'Help', review: 'Second look', pair: 'Pair on it' };
+export const ASK_STATUS_LABEL: Record<AskStatus, string> = { open: 'Waiting', 'on-it': 'On it', done: 'Done', declined: 'Can’t right now', withdrawn: 'Withdrawn' };
+export interface Ask {
+  id: string;
+  item: string;
+  from: string;
+  to: string;
+  kind: AskKind;
+  note?: string;
+  ts: string;
+  status: AskStatus;
+  /** Latest reply from the helper (or why it was withdrawn). */
+  reply?: string;
+  updated?: string;
 }
 
 export interface Todo {

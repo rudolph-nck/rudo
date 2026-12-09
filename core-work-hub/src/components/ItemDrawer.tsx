@@ -13,6 +13,7 @@ import { ExpediteBanner, ExpediteDialog } from './Expedite';
 import { CommitDialog, ReprioritizeDialog } from './PriorityActions';
 import { ageOf, dayNo } from '../model/priority';
 import { TeamsButton } from './Teams';
+import { AskSection, MentionText } from './Asks';
 
 export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
   const { state, me, grader, readOnly, commit, role } = useHub();
@@ -310,6 +311,8 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         </section>
       )}
 
+      <AskSection item={item} />
+
       <section className="stack">
         <h3>Comments</h3>
         {item.comments.map((c) => (
@@ -319,14 +322,14 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
               <div className="small muted">
                 <strong style={{ color: 'var(--text)' }}>{name(c.user)}</strong> · {new Date(c.ts).toLocaleString()}
               </div>
-              <div style={{ whiteSpace: 'pre-wrap' }}>{c.text}</div>
+              <div style={{ whiteSpace: 'pre-wrap' }}><MentionText text={c.text} /></div>
             </div>
           </div>
         ))}
         {!readOnly && (
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <label className="field grow">
-              <span>Add a comment</span>
+              <span>Add a comment <span className="muted">· type @name to mention someone (it shows on their My work)</span></span>
               <textarea className="input" value={comment} onChange={(e) => setComment(e.target.value)} style={{ minHeight: 60 }} />
             </label>
             <button

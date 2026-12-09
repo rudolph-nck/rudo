@@ -1,7 +1,7 @@
 import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, ownersFromSource, systemForCategory } from './logic';
 import { fillLink } from './csv';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
-import type { AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, InterruptKind, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
+import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, InterruptKind, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
 import { BUCKETS, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
@@ -101,6 +101,8 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
   if (e.type === 'kudos.add') return e.data.to === file ? 'You can’t thank yourself' : findPerson(config, e.data.to) ? undefined : `"${e.data.to}" is not in hub-config.json`;
   if (e.type === 'feedback.resolve') return role === 'manager' ? undefined : 'Only the manager marks feedback as handled';
   if (role === 'viewer') return 'Viewers are read-only';
+  if (e.type === 'ask.add') return e.data.to === file ? 'You can’t ask yourself' : findPerson(config, e.data.to) ? undefined : `"${e.data.to}" is not in hub-config.json`;
+  if (e.type === 'ask.update') return undefined; // checked against the ask itself in replay
   if (role === 'manager') return undefined;
   const grader = canGrade(config, file, e.ts.slice(0, 10));
   const own = !!item && (item.owner === file || (!item.owner && e.type === 'item.move'));
@@ -163,6 +165,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   const interrupts: { user: string; kind: InterruptKind; ts: string }[] = [];
   const focus: Record<string, string> = {};
   const kudos: NonNullable<HubState['kudos']> = [];
+  const asks: Ask[] = [];
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
   const hubSet = new Map<string, { owner?: { ts: string; user: string }; priority?: { ts: string; user: string } }>();
   const tickets = new Map<string, SourceTicket>();
@@ -278,6 +281,18 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       const clash = [...items.values()].find((o) => o.id !== it.id && isProject(o) && computeTeamScore(o, criteriaOf(config)).score === s);
       if (clash) {
         audit.push({ event: e, file, rejected: `Team score ${s} is already “${clash.title}”; scores must be unique` });
+        continue;
+      }
+    }
+    if (e.type === 'ask.update') {
+      const a = asks.find((x) => x.id === e.data.id);
+      const bad = !a
+        ? 'Unknown request'
+        : e.data.status === 'withdrawn'
+          ? (a.from === file ? undefined : 'Only the person who asked can withdraw it')
+          : a.to === file ? undefined : 'Only the person asked can answer it';
+      if (bad) {
+        audit.push({ event: e, file, rejected: bad });
         continue;
       }
     }
@@ -472,6 +487,22 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         if (text && !kudos.some((k) => k.id === e.data.id)) kudos.push({ id: String(e.data.id), from: file, to: e.data.to, text, item: e.data.item, ts: e.ts });
         break;
       }
+      case 'ask.add': {
+        const KINDS = ['help', 'review', 'pair'];
+        if (asks.some((a) => a.id === e.data.id) || !KINDS.includes(e.data.kind)) break;
+        const note = typeof e.data.note === 'string' ? e.data.note.trim().slice(0, 1000) : '';
+        asks.push({ id: String(e.data.id), item: e.item, from: file, to: e.data.to, kind: e.data.kind, ...(note ? { note } : {}), ts: e.ts, status: 'open' });
+        break;
+      }
+      case 'ask.update': {
+        const a = asks.find((x) => x.id === e.data.id)!;
+        if (!['open', 'on-it', 'done', 'declined', 'withdrawn'].includes(e.data.status)) break;
+        a.status = e.data.status;
+        a.updated = e.ts;
+        const note = typeof e.data.note === 'string' ? e.data.note.trim().slice(0, 1000) : '';
+        if (note) a.reply = note;
+        break;
+      }
       case 'feedback.add': {
         const text = typeof e.data.text === 'string' ? e.data.text.trim().slice(0, 2000) : '';
         if (text && !feedback.some((f) => f.id === e.data.id)) feedback.push({ id: String(e.data.id), user: file, text, page: typeof e.data.page === 'string' ? e.data.page.slice(0, 40) : undefined, ts: e.ts });
@@ -651,5 +682,5 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     i.score = computeScore(i.impact, i.urgency, i.effort);
   }
 
-  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, kudos };
+  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, kudos, asks };
 }

@@ -183,6 +183,11 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
   tr('trey', 'hub-wifi', [3, 5, 3, 2, 2]);
 
   events.push(ev('wes', 4, { type: 'item.comment', item: 'hub-sp-migration', data: { text: 'Lending pilot scheduled for next Thursday after hours.' } } as never));
+  // Teammates asking each other for help, and an @mention.
+  events.push(ev('wes', 0, { type: 'ask.add', item: 'SD:48190', data: { id: 'ask-demo-1', to: 'nick', kind: 'review', note: 'Printer queue keeps stalling after the restart. Can you sanity-check before I close it?' } } as never));
+  events.push(ev('cathy', 1, { type: 'ask.add', item: 'SD:48174', data: { id: 'ask-demo-2', to: 'wes', kind: 'help', note: 'Have you seen this one before?' } } as never));
+  events.push(ev('wes', 0, { type: 'ask.update', item: 'SD:48174', data: { id: 'ask-demo-2', status: 'on-it' } } as never));
+  events.push(ev('trey', 0, { type: 'item.comment', item: 'SD:48188', data: { text: '@Nick the CA wants a manager approval on the CSR. Can you sign off today?' } } as never));
   events.push(ev('trey', 3, { type: 'item.comment', item: 'SD:48188', data: { text: 'CSR submitted to the CA, waiting on validation email.' } } as never));
   const logs: [string, string, number, number][] = [
     ['wes', 'projects', 6, 1], ['wes', 'owner_tickets', 3, 2], ['wes', 'documentation', 1, 3],

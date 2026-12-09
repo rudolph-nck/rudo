@@ -38,6 +38,7 @@ import { Notifications, useDesktopAlerts, useNow } from './views/Notifications';
 import { noticesFor } from './model/comms';
 import { Audit } from './views/Audit';
 import { Rules } from './views/Rules';
+import { asksForMe } from './model/asks';
 import { Settings } from './views/Settings';
 import { NeedsList } from './views/Lists';
 import { Projects } from './views/Projects';
@@ -78,11 +79,12 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
   // The intake count is the dispatcher's job; everyone else doesn't need the number staring at them.
   const showIntake = disp?.analyst === me;
   const myFocus = useMemo(() => myWork(state, me, now).focus.length, [state, me, now]);
+  const askedOfMe = useMemo(() => asksForMe(state, me).filter((a) => a.status === 'open').length, [state, me]);
   const sections = sectionsFor(role, cfg);
   const current = sectionOf(role, view, sectionId, cfg);
   const counts: Record<string, [number, string] | undefined> = {
     overview: mustDiscuss ? [mustDiscuss, `${mustDiscuss} to discuss at stand-up`] : undefined,
-    mine: myFocus ? [myFocus, `${myFocus} need focus`] : undefined,
+    mine: myFocus + askedOfMe ? [myFocus + askedOfMe, [myFocus && `${myFocus} need focus`, askedOfMe && `${askedOfMe} teammate${askedOfMe === 1 ? '' : 's'} asking for help`].filter(Boolean).join(' · ')] : undefined,
     board: intake && showIntake ? [intake, `${intake} in intake`] : undefined,
     team: outToday ? [outToday, `${outToday} out today`] : undefined,
   };
