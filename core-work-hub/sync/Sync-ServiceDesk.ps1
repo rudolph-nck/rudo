@@ -132,6 +132,9 @@ function Get-Requests([hashtable] $SearchCriteria) {
     $inputData = @{ list_info = $listInfo } | ConvertTo-Json -Depth 10 -Compress
     $uri = "$api`?input_data=$([uri]::EscapeDataString($inputData))"
     $resp = Invoke-RestMethod -Method Get -Uri $uri -Headers $headers -TimeoutSec 60
+    if ($resp -is [string]) {
+      throw "Service Desk sent back a web page instead of API data. Check -BaseUrl: it must end at the portal name (e.g. .../app/itdesk). If your company uses its own Service Desk address, try -BaseUrl 'https://sdpondemand.manageengine.com/app/<portal>' instead."
+    }
     $rs = Get-Val $resp 'response_status'
     $st = @($rs)[0]
     if ($st -and (Get-Val $st 'status') -ne 'success' -and (Get-Val $st 'status_code') -ne 2000) {
@@ -185,9 +188,12 @@ $sinceMs = [DateTimeOffset]::UtcNow.AddDays(-$ClosedDays).ToUnixTimeMilliseconds
 
 if ($Test) {
   Write-Log "TEST: reading one page of open requests in: $($Groups -join ', ')"
-  $open = Get-Requests @{ field = 'status.in_progress'; condition = 'is'; value = $true; children = @(@{ logical_operator = 'AND' } + $groupCrit) }
+  $open = @(Get-Requests @{ field = 'status.in_progress'; condition = 'is'; value = $true; children = @(@{ logical_operator = 'AND' } + $groupCrit) })
   Write-Log "TEST: OK — $($open.Count) open requests visible. Sample subjects (masked):"
   $open | Select-Object -First 5 | ForEach-Object { Write-Log ("  #{0}  {1}  [{2}]" -f ((Get-Val $_ 'display_id') ?? (Get-Val $_ 'id')), (Hide-Numbers ([string](Get-Val $_ 'subject'))), (Get-Name (Get-Val $_ 'status'))) }
+  if ($open.Count -eq 0) {
+    Write-Log "TEST: Service Desk answered, but no open requests are in the group(s): $($Groups -join ', '). Check the exact group name on a Core ticket (capitals and spaces matter)."
+  }
   Write-Log 'TEST: nothing was written.'
   return
 }
