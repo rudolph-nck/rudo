@@ -6,6 +6,7 @@ import { Icon, Modal, PriorityChip, SourceBadge, toast } from '../components/ui'
 import { PointsChip, PointsGuide } from '../components/Points';
 import { MyTodos, ScratchNotes } from '../components/Todos';
 import { GettingStarted } from '../components/Welcome';
+import { FocusButton, InterruptTally } from '../components/Wellbeing';
 import { isOn } from '../model/features';
 import { LogUpdateDialog } from '../components/Comm';
 import { addDays, capacityFor, findPerson, fmtShortDate, schedule, todayISO } from '../model/logic';
@@ -179,6 +180,7 @@ export function MyWork() {
         </div>
         {!readOnly && (
           <div className="topbar-actions">
+            <FocusButton />
             <button className="btn primary" onClick={() => openNew()}><Icon name="plus" /> New work</button>
           </div>
         )}
@@ -325,6 +327,7 @@ export function MyWork() {
           <GettingStarted />
           {isOn(cfg, 'todos') && <MyTodos />}
           {isOn(cfg, 'todos') && <ScratchNotes />}
+          <InterruptTally />
           <section className="panel mw-card">
             <h2>Time this week</h2>
             <div className="small muted">{totalLogged}h logged of about {totalCap}h · {cap.label}</div>

@@ -13,7 +13,7 @@ const hub = fs.mkdtempSync(path.join(os.tmpdir(), 'cwh-rhub-'));
 fs.copyFileSync(path.join(root, 'dist/index.html'), path.join(hub, 'index.html'));
 fs.copyFileSync(path.join(root, 'deploy/hub-config.json'), path.join(hub, 'hub-config.json'));
 const LA = fs.mkdtempSync(path.join(os.tmpdir(), 'cwh-rla-'));
-const env = { ...process.env, LOCALAPPDATA: LA };
+const env = { ...process.env, LOCALAPPDATA: LA, CWH_TEST_TEAMS: '1' };
 const stateFile = path.join(LA, 'CoreWorkHub', 'launcher.json');
 const state = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return null; } };
 const alive = (pid) => { try { process.kill(pid, 0); const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return st.split(')').pop().trim()[0] !== 'Z'; } catch { return false; } };
@@ -98,6 +98,26 @@ const ping = async (st) => { try { const r = await fetch(`http://127.0.0.1:${st.
   console.log('errors', errs);
   if (errs.length) process.exitCode = 1;
   await bw.close();
+
+  // 7. Teams channel posts go through the helper, to the webhook saved on this PC only.
+  const http = require('http');
+  let got = null;
+  const fake = http.createServer((req, res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { got = JSON.parse(b); res.writeHead(200); res.end('1'); }); });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const g = await launch('nick');
+  const st = state();
+  const hdr = { 'X-Hub-Key': st.key, 'Content-Type': 'application/json' };
+  let tr = await (await fetch(`http://127.0.0.1:${st.port}/api/teams-status`, { headers: hdr })).json();
+  check(tr.configured === false, 'without a webhook file, Teams posting is off');
+  fs.writeFileSync(path.join(LA, 'CoreWorkHub', 'teams-webhook.txt'), `http://127.0.0.1:${fake.address().port}/hook\n`);
+  tr = await (await fetch(`http://127.0.0.1:${st.port}/api/teams-status`, { headers: hdr })).json();
+  check(tr.configured === true, 'with the webhook saved on this PC, it is on');
+  const pr = await fetch(`http://127.0.0.1:${st.port}/api/teams-post`, { method: 'POST', headers: hdr, body: JSON.stringify({ text: 'IT Core: week of Dec 7\n- Closed 41 tickets' }) });
+  check(pr.ok && got && /Closed 41 tickets/.test(got.text), 'Post to Teams sends the text to the channel webhook');
+  const bad = await fetch(`http://127.0.0.1:${st.port}/api/teams-post`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'x' }) });
+  check(bad.status === 403, 'nothing without the session key can post');
+  fake.close();
+  void g;
 
   run(['--user', 'nick', '--stop']);
   for (const p of procs) { try { process.kill(p.pid, 'SIGKILL'); } catch { /* gone */ } }

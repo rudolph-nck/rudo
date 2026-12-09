@@ -4,6 +4,7 @@ import { useHub } from '../store/hub';
 import { ChartCard, Heatmap, LineChart, type LineSeries } from '../components/charts';
 import { forecast, outlook, risers, weekly, whenTheyArrive } from '../model/trends';
 import { worthDocumenting } from '../model/assist';
+import { capacityDemand } from '../model/watch';
 import { findPerson } from '../model/logic';
 import { useNow } from './Notifications';
 
@@ -27,6 +28,7 @@ export function Trends() {
   const riseCat = useMemo(() => risers(items, (i) => i.subcategory, now), [items, now]);
   const riseDept = useMemo(() => risers(items, (i) => i.department, now), [items, now]);
   const docs = useMemo(() => worthDocumenting(state, now), [state, now]);
+  const cap = useMemo(() => capacityDemand(state, f, now), [state, f, now]);
 
   // Past weeks (the last entry is this week so far), then the forecast weeks after this one.
   const ahead = f ? f.weeks.slice(1) : [];
@@ -99,6 +101,19 @@ export function Trends() {
         </div>
       ) : (
         <div className="banner">Not enough history for a forecast yet: it needs at least 12 weeks of tickets.</div>
+      )}
+
+      {cap && (
+        <section className={`panel cap-check ${cap.gap < 0 ? 'short' : ''}`} aria-label="Capacity check">
+          <div className="cap-nums">
+            <div><span className="n">~{cap.demand}h</span><span className="l">of ticket work coming (about {cap.tickets} tickets × {cap.hoursPerTicket}h{cap.estimated ? ', estimated' : ''})</span></div>
+            <div><span className="n">~{cap.supply}h</span><span className="l">for tickets and dispatch in the team’s time split, after time off</span></div>
+          </div>
+          <div className="cap-verdict">
+            <strong>{cap.gap >= 0 ? `About ${cap.gap} hours to spare over the next 4 weeks.` : `About ${-cap.gap} hours short over the next 4 weeks.`}</strong>
+            <span className="small muted">{cap.gap >= 0 ? 'Room for projects and the backlog.' : 'Expect tickets to eat into project time, or move some project work out.'}{cap.estimated ? ' Hours per ticket is assumed (1.5h) until the team logs a few weeks of time.' : ''}</span>
+          </div>
+        </section>
       )}
 
       <ChartCard

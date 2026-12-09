@@ -6,6 +6,7 @@ import { addDays, analysts, capacityFor, currentDispatch, doingFor, isOverdue, p
 import { BUCKETS, LEVEL_LABEL, TIME_BUCKETS } from '../model/types';
 import { useUi } from '../components/actions';
 import { AssignTodos } from '../components/Todos';
+import { FocusChip, KudosCard, WatchList } from '../components/Wellbeing';
 
 const mondayOf = (iso: string) => {
   const d = new Date(iso + 'T12:00:00');
@@ -55,6 +56,7 @@ export function Team() {
                 <Avatar user={p.username} config={cfg} size="lg" />
                 <div>
                   <div style={{ fontWeight: 800 }}>{p.name}{p.level ? <span className="small muted" style={{ fontWeight: 600 }}> · {LEVEL_LABEL[p.level]}</span> : null}</div>
+                  <FocusChip user={p.username} />
                   {role === 'dispatch' && <span className="chip p3">On dispatch</span>}
                   {role === 'backup' && <span className="chip src">Dispatch backup</span>}
                 </div>
@@ -117,7 +119,9 @@ export function Team() {
           );
         })}
       </section>
+      <WatchList />
       <AssignTodos />
+      <KudosCard />
     </div>
   );
 }

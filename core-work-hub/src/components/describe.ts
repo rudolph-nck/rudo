@@ -61,6 +61,12 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return 'removed a to-do';
     case 'note.set':
       return 'updated their notes';
+    case 'interrupt.log':
+      return `logged an interruption (${e.data.kind})`;
+    case 'focus.set':
+      return e.data.until ? `started a focus block until ${new Date(e.data.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'ended their focus block';
+    case 'kudos.add':
+      return `thanked ${cfg.people.find((p) => p.username === e.data.to)?.name ?? e.data.to}: “${e.data.text}”`;
     case 'feedback.add':
       return `sent feedback: “${e.data.text}”`;
     case 'feedback.resolve':

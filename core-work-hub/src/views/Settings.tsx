@@ -10,6 +10,7 @@ import { readXlsx } from '../model/xlsx';
 import { BUCKETS, BUCKET_LABEL, LEVEL_LABEL, TIME_BUCKETS, PRIORITIES, type Level, type TimeBucket, type Bucket, type NewEvent, type Priority, type PriorityStandard, type PriorityTarget, type Source, type SystemOwnership } from '../model/types';
 import { DemoStore } from '../store/storage';
 import { FeedbackInbox } from '../components/Feedback';
+import { TeamsSettings } from '../components/TeamsPost';
 import { FEATURES, PHASES, isOn, phaseOf, type FeatureKey } from '../model/features';
 
 function DataImport() {
@@ -517,6 +518,7 @@ export function Settings() {
       </div>
       <RolloutSettings />
       <FeedbackInbox />
+      <TeamsSettings />
       <DataImport />
       <PriorityStandardSettings />
       <WipSettings />

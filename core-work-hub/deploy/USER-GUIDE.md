@@ -6,6 +6,8 @@
 
 **My to-do and Scratch notes** (right side of My work): your own list to cross things off, and a notepad that saves as you type. Only you see them in the hub. To-dos Nick gives you show on the same list, marked *From Nick*.
 
+**Handy extras:** press **Ctrl+K** to jump to any page or ticket. On My work, **Focus** marks you heads-down for an hour or two, and **Interrupted?** counts Teams pings and walk-ups with one click. Say thanks to a teammate on the Team page. Something annoying? Click your picture → **Something annoying?** and Nick will see it.
+
 **Says “Sync problem” or stopped updating?** Click your picture (top right) → **Restart the connection**; the hub reopens in a new window. If that doesn't work, open the Start menu and run **Restart Core Work Hub**. Your changes are already saved.
 
 **Service Desk is still where tickets live.** Assign, set waiting statuses, comment and close tickets there; the hub follows within 15 minutes. The hub is where we decide **what to work on, in what order, and by whom**.

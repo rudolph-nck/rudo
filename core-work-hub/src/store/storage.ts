@@ -28,6 +28,9 @@ export interface HubStore {
   windowsPicture?(): Promise<Blob | undefined>;
   /** Desktop icon only: start a fresh helper (it opens a new window) and stop this one. */
   restart?(): Promise<void>;
+  /** Desktop icon only: Teams channel posts through a webhook saved on this PC. */
+  teamsStatus?(): Promise<{ configured: boolean; file: string }>;
+  teamsPost?(text: string): Promise<void>;
   /** A file in the hub folder's import\ folder: size and time without reading it, then its bytes. */
   statImport?(name: string): Promise<{ lastModified: number; size: number } | undefined>;
   readImport?(name: string): Promise<ArrayBuffer>;
@@ -410,6 +413,14 @@ export class LauncherStore implements HubStore {
     const r = await this.call(`/api/import?name=${encodeURIComponent(name)}`);
     if (!r.ok) throw new Error('Could not read the export file');
     return r.arrayBuffer();
+  }
+  async teamsStatus() {
+    const r = await this.call('/api/teams-status');
+    return r.ok ? ((await r.json()) as { configured: boolean; file: string }) : { configured: false, file: '' };
+  }
+  async teamsPost(text: string) {
+    const r = await this.call('/api/teams-post', { method: 'POST', body: JSON.stringify({ text }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Could not post to Teams');
   }
   async restart() {
     const r = await this.call('/api/restart', { method: 'POST' });

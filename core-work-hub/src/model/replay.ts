@@ -1,8 +1,8 @@
 import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, ownersFromSource, systemForCategory } from './logic';
 import { fillLink } from './csv';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
-import type { AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
-import { BUCKETS, RANKED_COLUMNS, isRanked } from './types';
+import type { AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, InterruptKind, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
+import { BUCKETS, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
 
@@ -97,7 +97,8 @@ function fromTicket(t: SourceTicket, config: HubConfig): WorkItem {
 export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?: WorkItem): string | undefined {
   const role = roleOf(config, file);
   if (!role) return `"${file}" is not in hub-config.json`;
-  if (e.type === 'profile.set' || e.type === 'training.done' || e.type === 'feedback.add') return undefined; // about the file's owner only
+  if (e.type === 'profile.set' || e.type === 'training.done' || e.type === 'feedback.add' || e.type === 'interrupt.log' || e.type === 'focus.set') return undefined; // about the file's owner only
+  if (e.type === 'kudos.add') return e.data.to === file ? 'You can’t thank yourself' : findPerson(config, e.data.to) ? undefined : `"${e.data.to}" is not in hub-config.json`;
   if (e.type === 'feedback.resolve') return role === 'manager' ? undefined : 'Only the manager marks feedback as handled';
   if (role === 'viewer') return 'Viewers are read-only';
   if (role === 'manager') return undefined;
@@ -159,6 +160,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   const todos = new Map<string, Todo>();
   const notes: Record<string, { text: string; ts: string }> = {};
   const feedback: Feedback[] = [];
+  const interrupts: { user: string; kind: InterruptKind; ts: string }[] = [];
+  const focus: Record<string, string> = {};
+  const kudos: NonNullable<HubState['kudos']> = [];
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
   const hubSet = new Map<string, { owner?: { ts: string; user: string }; priority?: { ts: string; user: string } }>();
   const tickets = new Map<string, SourceTicket>();
@@ -456,6 +460,18 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         markHubSet(w.id, 'priority', e.ts, file);
         break;
       }
+      case 'interrupt.log':
+        if (e.data.kind in INTERRUPT_LABEL) interrupts.push({ user: file, kind: e.data.kind, ts: e.ts });
+        break;
+      case 'focus.set':
+        if (e.data.until) focus[file] = e.data.until;
+        else delete focus[file];
+        break;
+      case 'kudos.add': {
+        const text = typeof e.data.text === 'string' ? e.data.text.trim().slice(0, 500) : '';
+        if (text && !kudos.some((k) => k.id === e.data.id)) kudos.push({ id: String(e.data.id), from: file, to: e.data.to, text, item: e.data.item, ts: e.ts });
+        break;
+      }
       case 'feedback.add': {
         const text = typeof e.data.text === 'string' ? e.data.text.trim().slice(0, 2000) : '';
         if (text && !feedback.some((f) => f.id === e.data.id)) feedback.push({ id: String(e.data.id), user: file, text, page: typeof e.data.page === 'string' ? e.data.page.slice(0, 40) : undefined, ts: e.ts });
@@ -629,5 +645,5 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     i.score = computeScore(i.impact, i.urgency, i.effort);
   }
 
-  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback };
+  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, kudos };
 }

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { PointsGuide } from '../components/Points';
+import { KudosCard } from '../components/Wellbeing';
 import { Avatar, Icon, Modal, PriorityChip, toast } from '../components/ui';
 import { DumpsterScene } from '../components/Dumpster';
 import { findPerson } from '../model/logic';
@@ -184,6 +185,8 @@ export function PandaHQ() {
           </ol>
         </section>
       )}
+
+      <KudosCard compact />
 
       <section className="panel" aria-labelledby="pts-h">
         <div className="panel-head">

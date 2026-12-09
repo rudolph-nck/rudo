@@ -11,6 +11,8 @@ import { ProfileDialog, toAvatarPhoto } from './components/Profile';
 import { isOn } from './model/features';
 import { FeedbackDialog } from './components/Feedback';
 import { OutagePill } from './components/Assist';
+import { CommandPalette, showPalette } from './components/Palette';
+import { WeeklyAutoPost } from './components/Wins';
 import { markSeen, Welcome } from './components/Welcome';
 import { canRestart, restartHelper, RestartButton, RestartOverlay } from './components/Reconnect';
 import { AppearanceDialog, bootAppearance, ModeToggle, QuickThemes, useAppearanceSync } from './components/Appearance';
@@ -288,6 +290,7 @@ function TopBar({ sectionId }: { sectionId?: string }) {
         )}
         <OutagePill />
         <span className="small muted sync-text" aria-live="polite">{error ? <span className="danger-text">Sync problem</span> : syncing ? 'Syncing…' : ago !== undefined ? `Synced ${ago < 5 ? 'now' : ago + 's ago'}` : ''}</span>
+        <button className="btn icon ghost" onClick={() => showPalette()} aria-label="Search (Ctrl+K)" title="Search pages and tickets (Ctrl+K)"><Icon name="search" size={18} /></button>
         <button className="btn icon ghost" onClick={() => void refresh()} aria-label="Refresh now" title="Refresh now"><Icon name="refresh" size={18} /></button>
         <button className={`btn icon ghost bell ${view === 'notifications' ? 'on' : ''}`} onClick={() => go('notifications')} aria-label={`Notifications${notices.length ? `, ${notices.length}` : ''}`} title="Notifications">
           <Icon name="bell" size={20} />
@@ -393,6 +396,8 @@ function Shell() {
         <TourHost />
         <Welcome />
         <RoutineRunner />
+        <CommandPalette />
+        <WeeklyAutoPost />
       </UiProvider>
     </NavCtx.Provider>
   );

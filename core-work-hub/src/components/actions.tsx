@@ -20,6 +20,8 @@ export interface MoveOpts {
   /** Already asked: reason for taking it off someone's plate. */
   reason?: string;
   release?: boolean;
+  /** Closing checklist answers (asked before moving a hub item to Done). */
+  checks?: { told?: boolean; docs?: 'done' | 'na' | 'todo' };
 }
 const Ctx = createContext<UiCtx | null>(null);
 export const useUi = () => {
@@ -67,6 +69,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [holdReason, setHoldReason] = useState('');
   const [holdRelease, setHoldRelease] = useState(false);
   const [holdTop, setHoldTop] = useState(true);
+  const [closing, setClosing] = useState<{ item: WorkItem; opts: MoveOpts; resolve: (ok: boolean) => void } | null>(null);
+  const [told, setTold] = useState(false);
+  const [docs, setDocs] = useState<'done' | 'na' | 'todo'>('na');
 
   const openItem = useCallback((id: string, tab?: 'grade') => {
     setItemId(id);
@@ -100,6 +105,14 @@ export function UiProvider({ children }: { children: ReactNode }) {
       if (!grader && item.owner && item.owner !== me) {
         toast(`Only ${findPerson(state.config, item.owner)?.name ?? item.owner} or Nick can move this card.`);
         return false;
+      }
+      // Closing checklist: before a hub item is marked Done, confirm the requester knows and docs are handled.
+      if (to === 'Done' && !synced && opts.checks === undefined) {
+        return new Promise<boolean>((resolve) => {
+          setTold(!item.requester);
+          setDocs('na');
+          setClosing({ item, opts, resolve });
+        });
       }
       // Reprioritizing: Doing -> On Hold / Ready / To Do needs a reason (logged on the card and in the audit trail).
       if (item.column === 'Doing' && OFF_PLATE.includes(to) && opts.reason === undefined) {
@@ -144,6 +157,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           ...(ov ? { override: ov } : {}),
           ...(opts.reason ? { reason: opts.reason } : {}),
           ...(opts.release ? { release: true } : {}),
+          ...(opts.checks ? { checks: opts.checks } : {}),
         },
       });
       const wip = checkWip(state, item, owner, to);
@@ -301,6 +315,37 @@ export function UiProvider({ children }: { children: ReactNode }) {
             Put it at the top of {COLUMN_LABEL[holdTo]}
           </label>
         )}
+      </Modal>
+      <Modal
+        open={!!closing}
+        onClose={() => { closing?.resolve(false); setClosing(null); }}
+        title="Before you close it"
+        footer={
+          <>
+            <button className="btn" onClick={() => { closing?.resolve(false); setClosing(null); }}>Cancel</button>
+            <button className="btn primary" onClick={async () => {
+              const c = closing!;
+              setClosing(null);
+              const extra: NewEvent[] = docs === 'todo' ? [{ type: 'todo.add', data: { id: `td-${Date.now().toString(36)}`, text: `Document: ${c.item.title}` } }] : [];
+              c.resolve(await requestMove(c.item, 'Done', { ...c.opts, checks: { told, docs }, extra: [...(c.opts.extra ?? []), ...extra] }));
+            }}>Mark done</button>
+          </>
+        }
+      >
+        <p style={{ margin: 0 }}><strong>{closing?.item.title}</strong></p>
+        <label className="row" style={{ gap: 8 }}>
+          <input type="checkbox" checked={told} onChange={(e) => setTold(e.target.checked)} />
+          The requester knows it’s done{closing?.item.requester ? ` (${closing.item.requester})` : ''}
+        </label>
+        <div className="field">
+          <span>Documentation</span>
+          <div className="seg" role="radiogroup" aria-label="Documentation">
+            <button role="radio" aria-checked={docs === 'done'} onClick={() => setDocs('done')}>Updated</button>
+            <button role="radio" aria-checked={docs === 'na'} onClick={() => setDocs('na')}>Not needed</button>
+            <button role="radio" aria-checked={docs === 'todo'} onClick={() => setDocs('todo')}>Still to do</button>
+          </div>
+          {docs === 'todo' && <span className="small muted">A “Document: …” item goes on your to-do list.</span>}
+        </div>
       </Modal>
       <Modal
         open={!!sdOwned}

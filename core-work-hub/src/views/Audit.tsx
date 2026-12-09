@@ -1,3 +1,4 @@
+import type { AuditEntry } from '../model/types';
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
@@ -6,6 +7,14 @@ import { describeEvent } from '../components/describe';
 import { findPerson, todayISO } from '../model/logic';
 import { toCsv } from '../model/csv';
 
+/** Decisions: priority changes, forced priorities, holds with a reason, team scores, commitments, rollout and standard changes, feedback handled. */
+const DECISION_TYPES = new Set(['item.reprioritize', 'item.expedite', 'team.score', 'item.commit', 'config.features', 'config.priorityStandard', 'feedback.resolve', 'config.rotation']);
+function isDecision(a: AuditEntry) {
+  if (a.rejected) return false;
+  if (DECISION_TYPES.has(a.event.type)) return true;
+  return a.event.type === 'item.move' && !!(a.event.data as { reason?: string; override?: string }).reason || (a.event.type === 'item.move' && !!(a.event.data as { override?: string }).override);
+}
+
 export function Audit() {
   const { state, problems } = useHub();
   const { openItem } = useUi();
@@ -13,18 +22,19 @@ export function Audit() {
   const [who, setWho] = useState('');
   const [q, setQ] = useState('');
   const [onlyRejected, setOnlyRejected] = useState(false);
+  const [decisions, setDecisions] = useState(false);
   const [limit, setLimit] = useState(200);
   const rows = useMemo(() => {
     const ql = q.trim().toLowerCase();
     return [...state.audit]
       .reverse()
-      .filter((a) => (!who || a.file === who) && (!onlyRejected || a.rejected))
+      .filter((a) => (!who || a.file === who) && (!onlyRejected || a.rejected) && (!decisions || isDecision(a)))
       .filter((a) => {
         if (!ql) return true;
         const it = 'item' in a.event && a.event.item ? state.items.get(a.event.item) : undefined;
         return (it?.title ?? '').toLowerCase().includes(ql) || describeEvent(a.event, cfg).toLowerCase().includes(ql);
       });
-  }, [state.audit, state.items, who, q, onlyRejected, cfg]);
+  }, [state.audit, state.items, who, q, onlyRejected, decisions, cfg]);
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '';
 
   const exportCsv = () =>
@@ -80,6 +90,7 @@ export function Audit() {
           {cfg.people.map((p) => <option key={p.username} value={p.username}>{p.name}</option>)}
         </select>
         <input className="input" style={{ maxWidth: 280, minHeight: 40 }} aria-label="Search" placeholder="Search title or change" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="toggle"><input type="checkbox" checked={decisions} onChange={(e) => setDecisions(e.target.checked)} />Decisions only</label>
         <label className="toggle"><input type="checkbox" checked={onlyRejected} onChange={(e) => setOnlyRejected(e.target.checked)} />Only ignored changes</label>
         <span className="muted small">{rows.length} changes</span>
       </div>

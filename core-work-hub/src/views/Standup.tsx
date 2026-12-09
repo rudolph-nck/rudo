@@ -1,5 +1,6 @@
 // Daily stand-up: one agenda of what must be discussed today, run by Nick and whoever is on support.
 // Each row gets a quick check-in (On track / At risk / Blocked, with an optional note), a commit date, or a new priority.
+import { PostToTeams } from '../components/TeamsPost';
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
@@ -130,7 +131,10 @@ export function Standup() {
           <h1>Stand-up</h1>
           <div className="sub">Today's agenda: what must be addressed so nothing big or small slips.{support ? ` On support: ${name(support)}.` : ''}</div>
         </div>
-        <button className="btn primary" onClick={copy}><Icon name="chat" /> Copy for Teams</button>
+        <div className="row" style={{ gap: 8 }}>
+          <PostToTeams text={() => standupText(state, s)} />
+          <button className="btn primary" onClick={copy}><Icon name="chat" /> Copy for Teams</button>
+        </div>
       </div>
 
       {!ps.startFrom && (

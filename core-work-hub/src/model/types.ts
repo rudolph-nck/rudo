@@ -348,7 +348,7 @@ export type HubEvent = EventBase &
   (
     | { type: 'item.create'; item: string; data: { source: Source; source_id?: string; source_url?: string; title: string; description?: string; requester?: string; bucket?: Bucket; parent_id?: string; owner?: string; column?: Column; due_by?: string; system?: string } }
     | { type: 'item.grade'; item: string; data: Grade }
-    | { type: 'item.move'; item: string; data: { column: Column; rankKey?: number; override?: string; reason?: string; release?: boolean } }
+    | { type: 'item.move'; item: string; data: { column: Column; rankKey?: number; override?: string; reason?: string; release?: boolean; checks?: { told?: boolean; docs?: 'done' | 'na' | 'todo' } } }
     | { type: 'item.rank'; item: string; data: { rankKey: number } }
     | { type: 'rank.normalize'; data: { bucket: Bucket; column?: Column; order: string[] } }
     | { type: 'item.update'; item: string; data: { owner?: string | null; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string } }
@@ -363,6 +363,9 @@ export type HubEvent = EventBase &
     | { type: 'todo.delete'; data: { id: string } }
     | { type: 'note.set'; data: { text: string } }
     | { type: 'feedback.add'; data: { id: string; text: string; page?: string } }
+    | { type: 'interrupt.log'; data: { kind: InterruptKind } }
+    | { type: 'focus.set'; data: { until: string | null } }
+    | { type: 'kudos.add'; data: { id: string; to: string; text: string; item?: string } }
     | { type: 'feedback.resolve'; data: { id: string; resolved: boolean; reply?: string } }
     | { type: 'config.capacity'; data: { level: Level | 'support'; hours: Record<TimeBucket, number> } }
     | { type: 'config.person'; data: { username: string; level?: Level | null; wipLimit?: number; bucketWip?: Partial<Record<Bucket, number>>; sdName?: string; aliases?: string[] } }
@@ -501,6 +504,12 @@ export interface HubState {
   notes?: Record<string, { text: string; ts: string }>;
   /** "This is annoying" / suggestions from the team, for the manager. */
   feedback?: Feedback[];
+  /** One-click interruption tally (Teams pings, walk-ups ...). */
+  interrupts?: { user: string; kind: InterruptKind; ts: string }[];
+  /** Heads-down until (ISO), per person. */
+  focus?: Record<string, string>;
+  /** Thank-yous between teammates. */
+  kudos?: { id: string; from: string; to: string; text: string; item?: string; ts: string }[];
 }
 
 export interface Todo {
@@ -517,6 +526,9 @@ export interface Todo {
   doneBy?: string;
 }
 export const isAssigned = (t: Todo) => t.by !== t.owner;
+
+export type InterruptKind = 'teams' | 'walkup' | 'phone' | 'email';
+export const INTERRUPT_LABEL: Record<InterruptKind, string> = { teams: 'Teams ping', walkup: 'Walk-up', phone: 'Phone call', email: 'Email' };
 
 export interface Feedback {
   id: string;

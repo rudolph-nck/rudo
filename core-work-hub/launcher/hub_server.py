@@ -258,6 +258,8 @@ def make_handler(hub, port):
                     return self.json(200, {"username": hub.user, "folder": hub.folder, "label": os.path.basename(hub.folder.rstrip("\\/")) or hub.folder, "writable": writable})
                 if url.path == "/api/ping":
                     return self.json(200, {"ok": True})
+                if url.path == "/api/teams-status":
+                    return self.json(200, {"configured": bool(teams_webhook()), "file": TEAMS_FILE})
                 if url.path == "/api/import":
                     name = (q.get("name") or [""])[0]
                     if not IMPORT_NAME.match(name) or ".." in name:
@@ -351,6 +353,21 @@ def make_handler(hub, port):
                     return self.json(500, {"error": f"Could not start a new helper: {e}"})
                 log("restarting at the page's request")
                 return self.json(200, {"ok": True})
+            if url.path == "/api/teams-post":
+                # Post to the team's Teams channel through the webhook saved on THIS PC (never in the shared folder).
+                hook = teams_webhook()
+                if not hook:
+                    return self.json(404, {"error": f"No Teams webhook on this PC. Save its address in {TEAMS_FILE}."})
+                try:
+                    text = json.loads(self.body(64 * 1024).decode("utf-8")).get("text", "")
+                    if not isinstance(text, str) or not text.strip():
+                        return self.json(400, {"error": "Nothing to post"})
+                    post_teams(hook, text[:20000])
+                    log("posted to Teams")
+                    return self.json(200, {"ok": True})
+                except Exception as e:  # noqa: BLE001
+                    log(f"Teams post failed: {e!r}")
+                    return self.json(502, {"error": f"Teams didn't accept the post: {e}"})
             if url.path != "/api/changes/append":
                 return self.json(404, {"error": "unknown"})
             try:
@@ -409,6 +426,38 @@ def open_browser(url, which):
             pass
     if which != "none":
         webbrowser.open(url)
+
+
+# ---------------------------------------------------------------- Teams channel posts
+
+TEAMS_FILE = os.path.join(STATE_DIR, "teams-webhook.txt")
+
+
+def teams_webhook():
+    """The channel's webhook address, from a file on this PC only (it is a secret: anyone with it can post)."""
+    try:
+        with open(TEAMS_FILE, encoding="utf-8") as f:
+            url = f.read().strip().splitlines()[0].strip()
+        return url if url.startswith("https://") or os.environ.get("CWH_TEST_TEAMS") else None
+    except (OSError, IndexError):
+        return None
+
+
+def post_teams(hook, text):
+    import urllib.request
+
+    if "logic.azure.com" in hook or "powerplatform" in hook or "powerautomate" in hook:
+        # Teams "Workflows" webhooks take an Adaptive Card.
+        body = {"type": "message", "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive", "content": {
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard", "version": "1.4",
+            "body": [{"type": "TextBlock", "text": line or " ", "wrap": True} for line in text.splitlines()]}}]}
+    else:
+        # Classic incoming webhook.
+        body = {"text": text.replace("\n", "\n\n")}
+    req = urllib.request.Request(hook, data=json.dumps(body).encode("utf-8"), method="POST", headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        if r.status >= 300:
+            raise RuntimeError(f"HTTP {r.status}")
 
 
 # ---------------------------------------------------------------- stopping a helper that's stuck

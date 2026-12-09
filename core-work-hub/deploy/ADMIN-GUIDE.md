@@ -224,9 +224,15 @@ If any check fails, the license limits the API: Wrike items are entered by hand 
 
 - **Message in Teams / Nudge** buttons open a Teams chat with the message already typed; the sender presses Send. Needs `email` for each person.
 - **Post digest to Teams** copies a summary of late or escalated updates and opens `teamsChannelUrl` to paste it.
-- **Fully automatic posts** (no click) need a Teams *Workflows* webhook plus something to call it, e.g. a future step in the sync script. Not set up in v1.
+- **Posting straight to the channel** (Post to Teams, and the optional automatic Monday wins and daily stand-up agenda): in the channel choose **⋯ → Workflows → Post to a channel when a webhook request is received** (or a classic incoming webhook) and copy its address. On Nick's PC only, save it as the single line of `%LOCALAPPDATA%\CoreWorkHub\teams-webhook.txt`, then Restart the connection. **Settings → Teams channel posts** shows Connected and has the two automatic options. The address is a secret (anyone with it can post): never put it in the shared folder. Automatic posts go out while the hub is open on that PC.
 
 ## 10. First run
+
+**Roll it out in stages.** In **Settings → Rollout**, start the team on *Stage 1: the basics* (tickets, the dispatcher, My work, to-dos), then switch on priorities and the stand-up, then WIP limits and the P-Score, and Panda HQ last. Switched-off parts disappear from everyone's screens and come back intact.
+
+Everyone sees a three-screen welcome the first time ("what changes for you", "your day", "what you no longer have to do") and a getting-started checklist on My work that ticks itself off. The team can send feedback from their profile menu; it lands in **Settings → Team feedback**.
+
+**Routine work and expiries** (Team → Routine work): add patching, reviews, and certificate/password expiry dates. Each becomes a ticket in Intake a set number of days before it's due (created by Nick's or the dispatcher's hub). Add a **runbook link** per system in Settings → Ownership map; it shows when a ticket for that system arrives.
 
 1. Nick installs the icon, opens the hub, and imports the first **Core - All** CSV in **Settings → Ticket data** (skip if the sync already ran). He confirms the technician name matches.
 2. Each team member runs **Install desktop icon.bat** once, then uses the icon. They are signed in from Windows.

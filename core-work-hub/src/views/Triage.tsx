@@ -5,6 +5,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { useHub } from '../store/hub';
 import { useUi, rankEvents } from '../components/actions';
 import { DuplicateNote, OutageBanner, SeenBefore } from '../components/Assist';
+import { FocusChip } from '../components/Wellbeing';
 import { GradeForm, draftFrom, effectiveGrade, type Draft } from '../components/GradeForm';
 import { Avatar, BucketDot, Icon, PriorityChip, SourceBadge, openLink, toast } from '../components/ui';
 import { analysts, computeScore, doingFor, findPerson, fmtAge, fmtShortDate, isOverdue, personWipLimit, rankedList, suggestOwner, suggestPriority, suggestedRankIndex } from '../model/logic';
@@ -22,6 +23,7 @@ export function CapacityStrip() {
           <div className="cap" key={p.username} title={`${p.name}: ${n} in Doing, limit ${lim}`}>
             <Avatar user={p.username} config={state.config} />
             {p.name}
+            <FocusChip user={p.username} />
             <span className="slots" aria-label={`${n} of ${lim}`}>
               {Array.from({ length: slots }, (_, i) => (
                 <span key={i} className={`slot ${i < n ? (i >= lim ? 'over' : 'full') : ''}`} />
