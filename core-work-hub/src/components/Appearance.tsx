@@ -1,5 +1,6 @@
 // Appearance: light/dark mode and colour themes, saved to the person (follows them to any PC).
 import { useEffect, useState } from 'react';
+import { CelebratePrefControl } from './Celebrate';
 import { useHub } from '../store/hub';
 import { findPerson } from '../model/logic';
 import type { HubConfig } from '../model/types';
@@ -173,6 +174,7 @@ export function AppearanceDialog({ open, onClose }: { open: boolean; onClose: ()
             ))}
           </div>
         </div>
+        {!viewAs && <CelebratePrefControl />}
         {group('Brand')}
         {group('Colourful')}
         {group('Neutral')}

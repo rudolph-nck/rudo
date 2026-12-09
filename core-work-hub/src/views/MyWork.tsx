@@ -7,6 +7,7 @@ import { PointsChip, PointsGuide } from '../components/Points';
 import { MyTodos, ScratchNotes } from '../components/Todos';
 import { AsksPanel } from '../components/Asks';
 import { ApprovalsPanel } from '../components/Approvals';
+import { UpdatesRing } from '../components/Celebrate';
 import { GettingStarted } from '../components/Welcome';
 import { FocusButton, InterruptTally } from '../components/Wellbeing';
 import { isOn } from '../model/features';
@@ -82,8 +83,8 @@ export function MyWork() {
   const waiting = useMemo(() => noticesFor(state, me, now).filter((n) => n.role !== 'manager' || n.status.level === 'manager'), [state, me, now]);
   const pointsOn = isOn(cfg, 'pandahq');
   const { viewAs } = useHub();
-  const doneToday = w.doneRecently.filter((i) => (i.done ?? '').slice(0, 10) === today || (i.done && new Date(i.done).toDateString() === now.toDateString())).length;
   const today = todayISO(now);
+  const doneToday = w.doneRecently.filter((i) => (i.done ?? '').slice(0, 10) === today || (i.done && new Date(i.done).toDateString() === now.toDateString())).length;
 
   const shown = w.open.filter((x) => {
     if (bucket !== 'all' && x.item.bucket !== bucket) return false;
@@ -180,6 +181,7 @@ export function MyWork() {
             <div className="focus-fence"><Icon name="clock" size={16} /> <span><strong>{findPerson(cfg, supportNow.analyst)?.name ?? supportNow.analyst}</strong> is on support{supportNow.to ? ` until ${fmtShortDate(supportNow.to)}` : ''}. Point Teams pings and walk-ups to them; your time is for your own work.</span></div>
           ) : null)}
         </div>
+        <UpdatesRing />
         {!readOnly && (
           <div className="topbar-actions">
             <FocusButton />

@@ -40,6 +40,7 @@ import { Audit } from './views/Audit';
 import { Rules } from './views/Rules';
 import { asksForMe } from './model/asks';
 import { approvalsFor } from './model/approvals';
+import { Celebrations } from './components/Celebrate';
 import { Settings } from './views/Settings';
 import { NeedsList } from './views/Lists';
 import { Projects } from './views/Projects';
@@ -401,6 +402,7 @@ function Shell() {
         <PreviewBar />
         <RestartOverlay />
         <Toaster />
+        <Celebrations />
         <TourHost />
         <Welcome />
         <RoutineRunner />

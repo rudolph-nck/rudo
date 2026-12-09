@@ -1420,3 +1420,33 @@ tr.bulk-off td { opacity: 0.45; }
 .own-warn { color: var(--warn); font-weight: 600; }
 @media (max-width: 640px) { .own-facts { grid-template-columns: 1fr; } .own-facts dd { margin-bottom: 6px; } }
 .own-main > .grow { flex: 1 1 240px; }
+
+/* Celebrations */
+.cele-confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 1000; }
+.cele { position: fixed; z-index: 1001; display: flex; align-items: center; gap: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 16px 48px rgb(0 0 0 / 0.18); cursor: pointer; animation: cele-in .38s cubic-bezier(.2, 1.4, .4, 1) both; }
+.cele-small, .cele-medium { left: 50%; bottom: 28px; transform: translateX(-50%); padding: 10px 16px 10px 10px; }
+.cele-big { left: 50%; top: 22vh; transform: translateX(-50%); padding: 22px 28px 22px 20px; max-width: min(520px, calc(100vw - 32px)); border-color: color-mix(in srgb, var(--success) 40%, var(--border)); }
+.cele-text { display: grid; gap: 2px; }
+.cele-text strong { font-size: 15px; }
+.cele-big .cele-text strong { font-size: 22px; letter-spacing: -.01em; }
+.cele-text span { font-size: 13px; color: var(--text-2); }
+.cele-big .cele-text span { font-size: 14px; }
+.cele-badge { position: relative; flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--success); color: #fff; }
+.cele-big .cele-badge { width: 56px; height: 56px; background: var(--accent); color: var(--on-accent); }
+.cele-burst { position: absolute; inset: -14px; width: calc(100% + 28px); height: calc(100% + 28px); stroke: var(--warn); stroke-width: 5; stroke-linecap: round; opacity: 0; animation: cele-burst .6s ease-out .1s both; }
+.cele-big .cele-burst { stroke: var(--accent); }
+.cele-badge svg:not(.cele-burst) { animation: cele-pop .5s cubic-bezier(.2, 1.6, .4, 1) .05s both; }
+@keyframes cele-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.92); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes cele-pop { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes cele-burst { 0% { opacity: 0; transform: scale(.6); } 40% { opacity: 1; } 100% { opacity: 0; transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { .cele, .cele-badge svg, .cele-burst { animation: none !important; } .cele-burst { display: none; } }
+
+/* Requester updates ring on My work */
+.upd-ring { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); align-self: flex-start; }
+.upd-ring span { display: grid; line-height: 1.25; }
+.upd-ring strong { font-size: 14px; }
+.upd-ring .track { fill: none; stroke: var(--border); stroke-width: 4; }
+.upd-ring .fill { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.upd-ring.done { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); background: var(--success-soft); }
+.upd-ring.done .fill { stroke: var(--success); }
+.upd-ring .tick { fill: none; stroke: var(--success); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
