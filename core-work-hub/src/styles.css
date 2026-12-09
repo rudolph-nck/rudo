@@ -1400,3 +1400,23 @@ tr.bulk-off td { opacity: 0.45; }
 .mention-list.up { top: auto; bottom: calc(100% + 4px); }
 .appr-empty { display: flex; gap: 8px; align-items: flex-start; background: var(--surface-2, var(--bg)); color: var(--text-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; }
 .appr-warn { align-items: flex-start; }
+
+/* Ownership card at the top of a ticket */
+.own-card { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 12px; padding: 12px 14px; background: var(--surface); display: grid; gap: 10px; }
+.own-card.own-none { border-left-color: var(--warn); background: var(--warn-soft); }
+.own-card.own-mine { border-left-color: var(--success); }
+.own-card.own-done { border-left-color: var(--border-strong); }
+.own-main { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.own-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.own-head { font-size: 17px; font-weight: 700; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
+.own-head .chip { font-size: 11px; height: 22px; }
+.own-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.own-select { max-width: 200px; min-height: 36px; }
+.own-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 13px; padding-top: 8px; border-top: 1px solid var(--border); }
+.own-facts:empty { display: none; }
+.own-facts dt { color: var(--text-3); }
+.own-facts dd { margin: 0; overflow-wrap: anywhere; }
+.own-ok { color: var(--success); font-weight: 600; }
+.own-warn { color: var(--warn); font-weight: 600; }
+@media (max-width: 640px) { .own-facts { grid-template-columns: 1fr; } .own-facts dd { margin-bottom: 6px; } }
+.own-main > .grow { flex: 1 1 240px; }

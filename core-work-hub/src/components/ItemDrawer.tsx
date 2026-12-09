@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
-import { srcName } from './ui';
 import { useUi } from './actions';
-import { assignable, daysBetween, findPerson, fmtShortDate, isOverdue, systemName, todayISO } from '../model/logic';
+import { daysBetween, findPerson, fmtShortDate, isOverdue, systemName, todayISO } from '../model/logic';
 import { COLUMNS, COLUMN_LABEL, TIME_BUCKETS, type TimeBucket, type WorkItem } from '../model/types';
 import { Avatar, BucketDot, Icon, Modal, PriorityChip, SourceBadge, toast } from './ui';
 import { GradeForm, draftFrom, effectiveGrade, type Draft } from './GradeForm';
@@ -12,7 +11,7 @@ import { SeenBefore } from './Assist';
 import { ExpediteBanner, ExpediteDialog } from './Expedite';
 import { CommitDialog, ReprioritizeDialog } from './PriorityActions';
 import { ageOf, dayNo } from '../model/priority';
-import { TeamsButton } from './Teams';
+import { OwnershipCard } from './Ownership';
 import { AskSection, MentionText } from './Asks';
 import { MentionTextarea } from './MentionInput';
 
@@ -21,7 +20,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
   const [forcing, setForcing] = useState(false);
   const [repri, setRepri] = useState(false);
   const [committing, setCommitting] = useState(false);
-  const { requestMove, openNew, openItem, pickUp } = useUi();
+  const { requestMove, openNew, openItem } = useUi();
   const cfg = state.config;
   const [draft, setDraft] = useState<Draft>(() => draftFrom(item));
   const [gradeOpen, setGradeOpen] = useState(initialTab === 'grade' || (!item.graded && grader && item.column === 'Intake'));
@@ -70,6 +69,8 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         </div>
       ))}
 
+      <OwnershipCard item={item} onClose={onClose} />
+
       {item.source_url && (
         <a className="btn primary" style={{ alignSelf: 'flex-start' }} href={item.source_url} target="_blank" rel="noreferrer">
           Open {item.source === 'SD' ? `#${item.source_id} in Service Desk` : item.source === 'Wrike' ? 'in Wrike' : 'link'} <Icon name="link" size={16} />
@@ -96,62 +97,8 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
           {item.hold.reason ? `: ${item.hold.reason}` : ''}
         </div>
       )}
-      {item.column === 'Ready' && !readOnly && (!item.owner || mine) && (
-        <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await pickUp(item)) onClose(); }}>
-          Pick it up
-        </button>
-      )}
 
       <dl className="kv">
-        <dt>Owner</dt>
-        <dd className="row wrap">
-          <Avatar user={item.owner} config={cfg} external={item.owner ? undefined : item.source_owner} />
-          {item.ownerFromSource ? (
-            <span>
-              {item.owner ? name(item.owner) : item.source_owner}
-              <span className="small muted"> · assigned in {srcName(item)}{item.owner ? '' : ' (not on the hub)'}{(item.source_owners?.length ?? 0) > 1 ? ` · also ${item.source_owners!.slice(1).join(', ')}` : ''}</span>
-            </span>
-          ) : grader && !readOnly ? (
-            <select className="input" style={{ maxWidth: 220 }} aria-label="Owner" value={item.owner ?? ''} onChange={(e) => commit([{ type: 'item.update', item: item.id, data: { owner: e.target.value || null } }])}>
-              <option value="">No owner</option>
-              {assignable(cfg).map((p) => (
-                <option key={p.username} value={p.username}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span>{name(item.owner)}</span>
-          )}
-          {item.ownerFromSource && item.source_url && !readOnly && (
-            <a className="btn sm" href={item.source_url} target="_blank" rel="noreferrer">
-              Reassign in {srcName(item)} <Icon name="link" size={14} />
-            </a>
-          )}
-          {!item.owner && !item.ownerFromSource && !readOnly && !grader && (
-            <button className="btn sm" onClick={() => commit([{ type: 'item.update', item: item.id, data: { owner: me } }])}>
-              Take it
-            </button>
-          )}
-          {mine && !item.acked && !readOnly && (
-            <button className="btn sm primary" onClick={() => commit([{ type: 'item.ack', item: item.id, data: {} }])}>
-              <Icon name="check" size={16} /> Acknowledge
-            </button>
-          )}
-          {item.owner && item.acked && <span className="chip ok">Acknowledged</span>}
-          {item.source === 'SD' && item.owner && !item.ownerFromSource && (
-            <span className="small" style={{ color: 'var(--warn)', fontWeight: 600, flexBasis: '100%' }}>
-              Not assigned in Service Desk yet. Set the technician to {name(item.owner)} there too
-              {item.source_url && (
-                <>
-                  {' '}
-                  (<a href={item.source_url} target="_blank" rel="noreferrer">open #{item.source_id}</a>)
-                </>
-              )}
-              .
-            </span>
-          )}
-        </dd>
         <dt>
           <label htmlFor="nud">Next update due</label>
         </dt>
@@ -166,7 +113,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         <dt>Requester</dt>
         <dd>{item.requester ?? '—'}</dd>
         <dt>Source status</dt>
-        <dd>{item.source_status}{item.source_owner ? ` · technician ${item.source_owner}` : ''}</dd>
+        <dd>{item.source_status}</dd>
         <dt>Age</dt>
         <dd>
           {daysBetween(item.created)} days (opened {fmtShortDate(item.created)}){item.started ? ` · started ${fmtShortDate(item.started)}` : ''}
@@ -205,9 +152,6 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         )}
         {role === 'manager' && !readOnly && !item.expedite && item.column !== 'Done' && (
           <button className="btn sm" onClick={() => setForcing(true)}><Icon name="flag" size={14} /> Force priority</button>
-        )}
-        {item.owner && item.owner !== me && (
-          <TeamsButton config={cfg} to={[item.owner]} label={`Message ${findPerson(cfg, item.owner)?.name ?? 'owner'} in Teams`} message={`About ${item.source === 'SD' ? `ticket #${item.source_id}` : 'work item'} "${item.title}": `} />
         )}
       </div>
       {forcing && <ExpediteDialog item={item} onClose={() => setForcing(false)} />}
