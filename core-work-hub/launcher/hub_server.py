@@ -607,6 +607,119 @@ def _json_or_none(s):
         return None
 
 
+# Outbound HTTPS for Service Desk. Python goes direct first. On a work network that only lets traffic out through
+# the Windows proxy (PAC file, signed-in proxy) or re-signs HTTPS, that can fail where Edge and PowerShell work, so
+# we then send the very same request through Windows PowerShell, which uses the PC's own proxy and certificates.
+# The request (including any secret) goes over stdin, never on a command line.
+_PS_HTTP = r"""
+$ErrorActionPreference = 'Stop'
+try {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  $r = [Console]::In.ReadToEnd() | ConvertFrom-Json
+  $req = [Net.HttpWebRequest]::Create([string]$r.url)
+  $req.Method = [string]$r.method
+  $req.Timeout = 30000
+  $px = [Net.WebRequest]::GetSystemWebProxy(); $px.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials; $req.Proxy = $px
+  foreach ($h in $r.headers.PSObject.Properties) {
+    if ($h.Name -eq 'Content-Type') { $req.ContentType = [string]$h.Value }
+    elseif ($h.Name -eq 'Accept') { $req.Accept = [string]$h.Value }
+    else { $req.Headers[$h.Name] = [string]$h.Value }
+  }
+  $body = [Convert]::FromBase64String([string]$r.body)
+  if ($req.Method -ne 'GET') { $req.ContentLength = $body.Length; $st = $req.GetRequestStream(); $st.Write($body, 0, $body.Length); $st.Close() }
+  try { $resp = $req.GetResponse() } catch {
+    $ex = $_.Exception
+    while ($ex -and -not ($ex -is [Net.WebException])) { $ex = $ex.InnerException }
+    if ($ex -and $ex.Response) { $resp = $ex.Response } else { throw }
+  }
+  $ms = New-Object IO.MemoryStream; $resp.GetResponseStream().CopyTo($ms)
+  [Console]::Out.Write((@{ status = [int]$resp.StatusCode; body = [Convert]::ToBase64String($ms.ToArray()) } | ConvertTo-Json -Compress))
+} catch {
+  $m = $_.Exception; while ($m.InnerException) { $m = $m.InnerException }
+  [Console]::Out.Write((@{ error = [string]$m.Message } | ConvertTo-Json -Compress))
+}
+"""
+
+
+class NetError(Exception):
+    """Couldn't reach the server at all (as opposed to the server answering with an error)."""
+
+
+def _ps_exe():
+    if os.environ.get("CWH_TEST_PS"):
+        return os.environ["CWH_TEST_PS"]
+    root = os.environ.get("SystemRoot", r"C:\Windows")
+    exe = os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    return exe if os.path.exists(exe) else None
+
+
+def _http_ps(method, url, headers, body):
+    import base64
+    exe = _ps_exe()
+    if not exe:
+        raise NetError("PowerShell isn't available")
+    enc = base64.b64encode(_PS_HTTP.encode("utf-16-le")).decode("ascii")
+    req = json.dumps({"method": method, "url": url, "headers": headers, "body": base64.b64encode(body or b"").decode("ascii")})
+    flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+    try:
+        p = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc],
+                           input=req.encode("utf-8"), capture_output=True, timeout=60, creationflags=flags)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise NetError(f"PowerShell: {e}") from None
+    out = p.stdout.decode("utf-8", "replace").strip()
+    try:
+        res = json.loads(out[out.find("{"):]) if "{" in out else {}
+    except ValueError:
+        res = {}
+    if "status" in res:
+        return int(res["status"]), base64.b64decode(res.get("body") or "").decode("utf-8", "replace")
+    raise NetError(f"PowerShell: {res.get('error') or (p.stderr.decode('utf-8', 'replace').strip()[:300]) or 'no answer'}")
+
+
+_net = {"via_ps": bool(os.environ.get("CWH_TEST_FORCE_PS"))}
+
+
+def sd_http(method, url, headers=None, body=b""):
+    """(status, text) for one HTTPS request; raises NetError if the server couldn't be reached by either route."""
+    import urllib.error
+    import urllib.request
+    headers = dict(headers or {})
+    first_err = None
+    if not _net["via_ps"]:
+        req = urllib.request.Request(url, data=body if method != "GET" else None, method=method, headers=headers)
+        try:
+            if os.environ.get("CWH_TEST_DIRECT_FAIL"):
+                raise urllib.error.URLError("test: direct route blocked")
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.status, r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8", "replace")
+        except Exception as e:  # noqa: BLE001  (URLError, SSL errors, timeouts)
+            first_err = e
+            log(f"service desk: direct connection to {urllib.parse.urlparse(url).netloc} failed ({e}); trying through Windows")
+    try:
+        res = _http_ps(method, url, headers, body)
+        if first_err is not None:
+            _net["via_ps"] = True  # it works this way here: skip the slow direct try from now on
+            log("service desk: connected through Windows (proxy/certificates); using that from now on")
+        return res
+    except NetError as e:
+        raise NetError(f"{first_err}; {e}" if first_err else str(e)) from None
+
+
+def net_hint(err):
+    t = str(err)
+    if "CERTIFICATE_VERIFY_FAILED" in t or "trust relationship" in t:
+        return "This PC's network checks secure traffic and the hub's helper doesn't trust it."
+    if "getaddrinfo" in t or "Name or service not known" in t or "could not be resolved" in t:
+        return "This PC couldn't look up the Zoho address (DNS or proxy)."
+    if "timed out" in t or "timeout" in t.lower():
+        return "The connection to Zoho timed out (firewall or proxy)."
+    if "407" in t or "Proxy Authentication" in t:
+        return "The proxy wants a sign-in the helper can't give."
+    return "The hub's helper couldn't reach Zoho from this PC."
+
+
 class ServiceDesk:
     """Per-person Service Desk connection for one helper (one Windows user)."""
 
@@ -616,6 +729,7 @@ class ServiceDesk:
         self.access = None  # (token, expires_at)
         self.pending = None  # {"state":..., "started":...}
         self.callback_server = None
+        self.cb_last = 0.0
         self.last_error = None
 
     # -- settings
@@ -665,6 +779,7 @@ class ServiceDesk:
         accounts = (app.get("accounts") or "https://accounts.zoho.com").rstrip("/")
         state = secrets.token_urlsafe(24)
         self.pending = {"state": state, "started": time.time()}
+        self.cb_last = time.time()
         self.last_error = None
         self._ensure_callback(app)
         q = urllib.parse.urlencode({
@@ -691,7 +806,7 @@ class ServiceDesk:
                 ok, msg, done = sd.finish_connect(q)
                 body = ("<!doctype html><meta charset=utf-8><title>Core Work Hub</title>"
                         "<body style=\"font:16px system-ui;margin:48px;max-width:560px\">"
-                        f"<h2>{'Connected' if ok else 'Not connected'}</h2><p>{msg}</p>"
+                        f"<h2>{'Connected' if ok else 'Not connected'}</h2><p>{_esc(msg)}</p>"
                         "<p>You can close this tab and go back to the hub.</p></body>").encode("utf-8")
                 self.send_response(200 if ok else 400)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -699,7 +814,9 @@ class ServiceDesk:
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(body)
-                if done:  # a stray or forged callback doesn't cancel the real sign-in
+                # Keep listening after a failed attempt, so "Connect" again works straight away (re-opening the port
+                # right after it closed can fail). A stray or forged callback never cancels the real sign-in.
+                if done and ok:
                     threading.Thread(target=sd._stop_callback, daemon=True).start()
 
         srv = None
@@ -716,11 +833,13 @@ class ServiceDesk:
         self.callback_server = srv
         threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True).start()
 
-        def expire():
-            time.sleep(600)
-            if self.callback_server is srv:
-                self.pending = None
-                self._stop_callback()
+        def expire():  # stop listening 10 minutes after the last Connect click
+            while self.callback_server is srv:
+                time.sleep(5)
+                p = self.pending
+                if self.callback_server is srv and (not p or time.time() - p["started"] > 600) and time.time() - self.cb_last > 600:
+                    self.pending = None
+                    self._stop_callback()
 
         threading.Thread(target=expire, daemon=True).start()
 
@@ -750,11 +869,20 @@ class ServiceDesk:
                 "redirect_uri": self.redirect_uri(app), "code": q.get("code", ""),
             })
         except Exception as e:  # noqa: BLE001
-            self.last_error = f"Token request failed: {e}"
-            return False, "Couldn't finish the sign-in with Zoho. Try again.", True
+            hint = net_hint(e) if isinstance(e, NetError) else "Zoho's answer didn't make sense."
+            self.last_error = f"{hint} Details: {e}"
+            log(f"service desk: sign-in failed: {e}")
+            return False, f"Couldn't finish the sign-in with Zoho. {hint} Details: {e}", True
         if not tok.get("refresh_token"):
-            self.last_error = f"Zoho returned no refresh token ({tok.get('error') or 'unknown'})"
-            return False, "Zoho didn't return a long-lived sign-in. Try again (and choose Accept).", True
+            err = tok.get("error") or "unknown"
+            why = {
+                "invalid_client": "Zoho doesn't recognise the Client ID/Secret on this PC (or it's another data centre). Run Install-ServiceDeskConnection.ps1 again with the Server-based app's details.",
+                "invalid_code": "The sign-in code expired or was already used. Click Connect again and Accept within a minute.",
+                "invalid_redirect_uri": "The redirect address doesn't match the app in the Zoho API Console.",
+            }.get(err, "Click Connect again and choose Accept.")
+            self.last_error = f"Zoho said: {err}. {why}"
+            log(f"service desk: sign-in refused by Zoho: {err}")
+            return False, f"Zoho said: {err}. {why}", True
         cred_write(SD_USER_CRED, self.hub.user, json.dumps({
             "refresh_token": tok["refresh_token"], "accounts": accounts, "connected_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }))
@@ -779,11 +907,16 @@ class ServiceDesk:
 
     # -- calling Service Desk
     def _post_form(self, url, fields):
-        import urllib.request
-        req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode("utf-8"), method="POST",
-                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read().decode("utf-8") or "{}")
+        # Zoho answers errors (bad code, wrong client) as JSON, sometimes with a 4xx: read them either way.
+        status, text = sd_http("POST", url, {"Content-Type": "application/x-www-form-urlencoded"},
+                               urllib.parse.urlencode(fields).encode("utf-8"))
+        try:
+            v = json.loads(text or "{}")
+        except ValueError:
+            v = None
+        if not isinstance(v, dict):
+            raise RuntimeError(f"Zoho answered {status} with something that isn't JSON")
+        return v
 
     def token(self, force=False):
         with self.lock:
@@ -804,8 +937,6 @@ class ServiceDesk:
             return self.access[0]
 
     def call(self, method, path, input_data=None):
-        import urllib.error
-        import urllib.request
         team = self.team()
         base = self.base_url()
         if not base:
@@ -815,23 +946,23 @@ class ServiceDesk:
         url = f"{base}/api/v3/{path}"
         data = urllib.parse.urlencode({"input_data": json.dumps(input_data)}).encode("utf-8") if input_data is not None else b""
         for attempt in (0, 1):
-            req = urllib.request.Request(url, data=data if method != "GET" else None, method=method, headers={
+            headers = {
                 "Accept": "application/vnd.manageengine.sdp.v3+json",
                 "Authorization": f"Zoho-oauthtoken {self.token(force=attempt == 1)}",
                 "Content-Type": "application/x-www-form-urlencoded",
-            })
+            }
             try:
-                with urllib.request.urlopen(req, timeout=30) as r:
-                    text = r.read().decode("utf-8")
-                    try:
-                        return json.loads(text)
-                    except ValueError:
-                        raise RuntimeError("Service Desk sent back a web page instead of API data (check serviceDesk.baseUrl).")
-            except urllib.error.HTTPError as e:
-                body = e.read().decode("utf-8", "replace")
-                if e.code == 401 and attempt == 0:
-                    continue
-                raise RuntimeError(sd_error_text(e.code, body))
+                status, text = sd_http(method, url, headers, data)
+            except NetError as e:
+                raise RuntimeError(f"Couldn't reach Service Desk from this PC. Details: {e}") from None
+            if status == 401 and attempt == 0:
+                continue
+            if status >= 400:
+                raise RuntimeError(sd_error_text(status, text))
+            try:
+                return json.loads(text)
+            except ValueError:
+                raise RuntimeError("Service Desk sent back a web page instead of API data (check the Service Desk address).")
         raise RuntimeError("Service Desk didn't accept the sign-in.")
 
     # -- the allowed actions

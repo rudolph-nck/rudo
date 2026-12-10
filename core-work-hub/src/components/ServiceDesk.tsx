@@ -74,6 +74,7 @@ export function SdConnectDialog({ open, onClose }: { open: boolean; onClose: () 
     const t = setInterval(async () => {
       await sd.refresh();
       if (current?.connected) { setBusy(false); toast('Service Desk connected. Updates you post from the hub now show under your name.'); }
+      else if (current?.error) setBusy(false); // the sign-in failed: show why and let them try again
     }, 2000);
     const stop = setTimeout(() => setBusy(false), 10 * 60 * 1000);
     return () => { clearInterval(t); clearTimeout(stop); };

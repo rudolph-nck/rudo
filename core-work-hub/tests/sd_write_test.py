@@ -107,6 +107,17 @@ try:
     except urllib.error.HTTPError as e:
         bad = e.code
     check(bad == 400, "a callback with the wrong state is refused")
+    # A code Zoho rejects: the tab and the hub say why, instead of a bare "couldn't finish".
+    c, r = api("POST", "/api/sd/connect")
+    state = urllib.parse.parse_qs(urllib.parse.urlparse(r["url"]).query)["state"][0]
+    try:
+        with urllib.request.urlopen(f"http://localhost:{cb_port}/callback?code=stale&state={state}&accounts-server={urllib.parse.quote(M)}", timeout=10) as r2:
+            page = r2.read().decode()
+    except urllib.error.HTTPError as e:
+        page = e.read().decode()
+    c, st = api("GET", "/api/sd/status")
+    check("Not connected" in page and "invalid_code" in page and "Connect again" in page and "invalid_code" in (st.get("error") or ""),
+          "a refused sign-in says why, on the tab and in the hub")
     c, r = api("POST", "/api/sd/connect")
     state = urllib.parse.parse_qs(urllib.parse.urlparse(r["url"]).query)["state"][0]
     with urllib.request.urlopen(f"http://localhost:{cb_port}/callback?code=good&state={state}&accounts-server={urllib.parse.quote(M)}", timeout=10) as r2:
