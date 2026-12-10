@@ -47,6 +47,8 @@ export interface SourceTicket {
   source_priority?: string;
   /** Technician / assignee display name or username from the source. Seeds owner until the hub sets one. */
   source_owner?: string;
+  /** Service Desk's ID for the technician (so the hub can assign someone by ID, not by name). */
+  source_owner_id?: string;
   group?: string;
   category?: string;
   /** Service Desk sub-category ("Symitar Quest", "Meridian Link"…); seeds the item's system via the ownership map. */

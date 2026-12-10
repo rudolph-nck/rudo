@@ -366,6 +366,7 @@ $items = foreach ($r in $rows) {
     source_status   = (Get-Name (Get-Val $r 'status')) ?? 'Open'
     source_priority = $prio
     source_owner    = $owner
+    source_owner_id = [string](Get-Val (Get-Val $r 'technician') 'id')
     group           = Get-Name (Get-Val $r 'group')
     category        = Get-Name (Get-Val $r 'category')
     created         = (Get-Time (Get-Val $r 'created_time')) ?? $now

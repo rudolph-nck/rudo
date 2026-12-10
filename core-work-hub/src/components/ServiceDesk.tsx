@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useHub } from '../store/hub';
 import { Icon, Modal, toast } from './ui';
 import type { SdStatus } from '../store/storage';
-import type { WorkItem } from '../model/types';
+import type { HubState, WorkItem } from '../model/types';
+import { personForSourceName } from '../model/logic';
 
 /** Service Desk's internal ID for a ticket (the API needs it, not the INC number). */
 export function sdRid(item: WorkItem): string | undefined {
@@ -63,6 +64,18 @@ export function useSdPickup() {
   }, [sd]);
 }
 
+/** Service Desk's technician ID for a person, learned from tickets they already have (newest wins). */
+export function techIdFor(state: HubState, username: string): string | undefined {
+  let best: { id: string; at: string } | undefined;
+  for (const t of state.snapshot?.items ?? []) {
+    if (t.source !== 'SD' || !t.source_owner_id || !/^\d+$/.test(t.source_owner_id)) continue;
+    if (personForSourceName(state.config, t.source_owner)?.username !== username) continue;
+    const at = t.last_modified ?? t.created ?? '';
+    if (!best || at > best.at) best = { id: t.source_owner_id, at };
+  }
+  return best?.id;
+}
+
 /**
  * Make Service Desk match a hub assignment: yourself → pick up; someone else → set them as technician (as you).
  * Only for Service Desk tickets with no technician yet. Returns 'done', 'skipped' (not connected / not an SD ticket),
@@ -79,11 +92,17 @@ export function useSdAssign() {
       else {
         const p = state.config.people.find((x) => x.username === username);
         if (!p) return 'skipped';
-        await sd.api.assign(rid, { email: p.email, name: p.sdName || p.name });
+        await sd.api.assign(rid, { id: techIdFor(state, username), email: p.email, name: p.sdName || p.name });
       }
       return 'done';
     } catch (e) {
-      return (e as Error).message || 'Service Desk said no';
+      const msg = (e as Error).message || 'Service Desk said no';
+      // Service Desk's wording for "that technician can't take tickets in this group/site".
+      if (/Site\/Group\/Technician/i.test(msg)) {
+        const who = state.config.people.find((x) => x.username === username)?.name ?? username;
+        return `${who} isn’t allowed on this ticket’s group or site in Service Desk (${msg.replace(/^Service Desk error \d+:\s*/, '')}) Add them to the group in Service Desk, or assign it there by hand.`;
+      }
+      return msg;
     }
   }, [sd, me, state.config.people]);
 }

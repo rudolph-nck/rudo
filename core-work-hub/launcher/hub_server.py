@@ -424,13 +424,16 @@ def make_handler(hub, port):
                     log(f"service desk: picked up {rid}")
                     return self.json(200, {"ok": True})
                 if action == "assign":
+                    tid = str(req.get("id") or "").strip()
                     email = str(req.get("email") or "").strip()
                     name = str(req.get("name") or "").strip()
+                    if tid and not SD_RID.match(tid):
+                        tid = ""
                     if email and not SD_EMAIL.match(email):
                         email = ""
-                    if not email and not (0 < len(name) <= 100 and SD_NAME.match(name)):
+                    if not tid and not email and not (0 < len(name) <= 100 and SD_NAME.match(name)):
                         return self.json(400, {"error": "No Service Desk technician to assign to."})
-                    hub.sd.assign(rid, email, name)
+                    hub.sd.assign(rid, email, name, tid)
                     log(f"service desk: assigned {rid}")
                     return self.json(200, {"ok": True})
                 return self.json(404, {"error": "unknown"})
@@ -988,10 +991,10 @@ class ServiceDesk:
     def pickup(self, rid):
         return self.call("PUT", f"requests/{rid}/pickup")
 
-    def assign(self, rid, email="", name=""):
-        # Set the technician only: nothing else on the request changes. Email is exact; the name is Service Desk's
-        # display name for the technician (from the hub's people list).
-        tech = {"email_id": email} if email else {"name": name}
+    def assign(self, rid, email="", name="", tid=""):
+        # Set the technician only: nothing else on the request changes. Best is Service Desk's own technician ID
+        # (the sync learns it from tickets the person already has); then email; then their Service Desk name.
+        tech = {"id": tid} if tid else {"email_id": email} if email else {"name": name}
         return self.call("PUT", f"requests/{rid}", {"request": {"technician": tech}})
 
 

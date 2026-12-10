@@ -145,6 +145,9 @@ try:
     c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590078", "name": "Trey Smith"})
     put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590078")]
     check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"technician": {"name": "Trey Smith"}}}, "Assign falls back to the Service Desk name")
+    c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590080", "id": "4000123", "email": "trey@corp.example"})
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590080")]
+    check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"technician": {"id": "4000123"}}}, "Assign prefers Service Desk's technician ID")
     c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590079", "name": "<script>"})
     check(c == 400, "Assign refuses a bad technician name")
     c, r = api("POST", "/api/sd/note", {"rid": "999", "text": "x"})

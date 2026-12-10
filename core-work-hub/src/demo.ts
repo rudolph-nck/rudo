@@ -63,6 +63,7 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     source_status: status,
     source_priority: pri,
     source_owner: tech || undefined,
+    source_owner_id: tech ? `5000${[...tech].reduce((a, c) => a + c.charCodeAt(0), 0)}` : undefined,
     group: 'IT Core',
     created: ago(age, 3),
     closed: status === 'Closed' ? ago(Math.max(0, age - 3)) : undefined,

@@ -37,6 +37,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const log = await p.evaluate(() => window.__cwhDemoSd);
   check(log.filter((x) => x.action === 'assign' || x.action === 'pickup').length >= sdLeft && sdLeft > 0, `Service Desk tickets are assigned in Service Desk too (${sdLeft})`);
   check(log.every((x) => /^\d+$/.test(x.rid)), 'uses the Service Desk request IDs');
+  check(log.filter((x) => x.action === 'assign').every((x) => /^5000\d+$/.test(x.text)), 'assigns by Service Desk technician ID (learned from their other tickets)');
   check((await p.locator('.toast').allInnerTexts()).some((t) => /Assigned in Service Desk too/.test(t)), 'the toast says Service Desk was updated');
   check(await p.getByText('Nothing to assign').count() === 1, 'Assign all empties the queue');
   // A teammate who isn't dispatching can look but not assign.
