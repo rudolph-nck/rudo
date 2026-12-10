@@ -59,7 +59,12 @@ param(
   # Prints open changes with their stage, status and approvers, to check what the hub will show. Writes nothing.
   [switch] $ListChanges,
   # Most open changes to read approvals for (2 API calls each).
-  [int] $MaxChanges = 60
+  [int] $MaxChanges = 60,
+  # Prints every technician on the group's last 500 requests: their exact Service Desk name, ID and email, and how
+  # many tickets they have. Use it to check how a person appears in Service Desk. Writes nothing.
+  [switch] $ListTechnicians,
+  # Prints one ticket's group, site and technician (give the ticket number, e.g. 159101). Writes nothing.
+  [string] $Ticket
 )
 
 Set-StrictMode -Version Latest
@@ -297,6 +302,36 @@ if ($ListChanges) {
 
 $groupCrit = @{ field = 'group.name'; condition = 'is'; values = $Groups }
 $sinceMs = [DateTimeOffset]::UtcNow.AddDays(-$ClosedDays).ToUnixTimeMilliseconds()
+
+if ($ListTechnicians -or $Ticket) {
+  Write-Log "Reading the 500 most recent '$($Groups -join "', '")' requests (nothing is written)..."
+  try { $recent = @(Get-Requests $groupCrit 500) } catch { Write-Log "FAILED: $($_.Exception.Message)$(Get-ScopeHint $_)"; exit 1 }
+  if ($ListTechnicians) {
+    Write-Log "Technicians on $($recent.Count) requests (name | Service Desk ID | email | tickets):"
+    $recent | ForEach-Object { Get-Val $_ 'technician' } | Where-Object { $_ } |
+      Group-Object { [string](Get-Val $_ 'id') } | Sort-Object Count -Descending | ForEach-Object {
+        $t = $_.Group[0]
+        Write-Log ("  {0,-32} | {1,-20} | {2,-34} | {3}" -f (Get-Name $t), (Get-Val $t 'id'), ((Get-Val $t 'email_id') ?? ''), $_.Count)
+      }
+    Write-Log 'Compare the names with the hub (Settings > people > Service Desk name). Someone missing here has no tickets in this group yet.'
+  }
+  if ($Ticket) {
+    $num = ($Ticket -replace '\D', '')
+    $hit = $recent | Where-Object { ([string](Get-Val $_ 'display_id') -replace '\D', '') -eq $num } | Select-Object -First 1
+    $rid = if ($hit) { [string](Get-Val $hit 'id') } elseif ($num.Length -ge 10) { $num } else { $null }
+    if (-not $rid) { Write-Log "Ticket $Ticket isn't in the last 500 '$($Groups -join "', '")' requests. Is it in another group? (Run again with -Ticket and its long ID from the address bar.)"; return }
+    try { $full = Get-Val (Invoke-SdpGet "$api/$rid" $null) 'request' } catch { Write-Log "FAILED to read ticket ${Ticket}: $($_.Exception.Message)$(Get-ScopeHint $_)"; exit 1 }
+    $tech = Get-Val $full 'technician'
+    Write-Log "Ticket $Ticket (ID $rid):"
+    Write-Log "  Group:      $((Get-Name (Get-Val $full 'group')) ?? '(none)')"
+    Write-Log "  Site:       $((Get-Name (Get-Val $full 'site')) ?? '(none)')"
+    Write-Log "  Status:     $(Get-Name (Get-Val $full 'status'))"
+    Write-Log "  Technician: $(if ($tech) { '{0} (ID {1}, {2})' -f (Get-Name $tech), (Get-Val $tech 'id'), (Get-Val $tech 'email_id') } else { '(none)' })"
+    Write-Log 'In Service Desk, the technician must belong to this group (and to this site, if it has one).'
+  }
+  Write-Log 'Nothing was written.'
+  return
+}
 
 if ($ListGroups) {
   Write-Log 'Reading the 200 most recent requests (any group, any status) to list group names...'

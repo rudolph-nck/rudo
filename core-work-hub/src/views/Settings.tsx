@@ -1,4 +1,4 @@
-import { SdConnectDialog, useSd } from '../components/ServiceDesk';
+import { SdConnectDialog, techIdFor, useSd } from '../components/ServiceDesk';
 import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { Avatar, download, Icon, toast } from '../components/ui';
@@ -432,7 +432,7 @@ function PeopleSettings() {
         <span className="small muted">Edit hub-config.json in the shared folder to change people, usernames or roles.</span>
       </div>
       <table className="table">
-        <thead><tr><th>Name</th><th>Windows username</th><th>Change file</th><th>Role</th><th>Service Desk name</th></tr></thead>
+        <thead><tr><th>Name</th><th>Windows username</th><th>Change file</th><th>Role</th><th>Service Desk name</th><th title="Used to assign them in Service Desk. Learned by the sync from tickets they already have.">Service Desk ID</th></tr></thead>
         <tbody>
           {cfg.people.map((p) => (
             <tr key={p.username}>
@@ -441,6 +441,7 @@ function PeopleSettings() {
               <td><code>changes/{p.username}.jsonl</code></td>
               <td>{p.role === 'manager' ? 'Manager' : p.role === 'analyst' ? 'Analyst' : 'Viewer (read-only)'}</td>
               <td>{p.sdName ?? <span className="muted">same as name</span>}</td>
+              <td>{p.role === 'viewer' ? '' : techIdFor(state, p.username) ?? <span className="muted" title="The sync hasn't seen a Service Desk ticket assigned to them yet, or their Service Desk name doesn't match">not seen yet</span>}</td>
             </tr>
           ))}
         </tbody>
