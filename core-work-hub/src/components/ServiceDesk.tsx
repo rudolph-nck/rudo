@@ -87,12 +87,15 @@ export function useSdAssign() {
   return useCallback(async (item: WorkItem, username: string): Promise<'done' | 'skipped' | string> => {
     if (!sd.canWrite(item) || !sd.api || item.ownerFromSource) return 'skipped';
     const rid = sdRid(item)!;
+    let how = '';
     try {
       if (username === me) await sd.api.pickup(rid);
       else {
         const p = state.config.people.find((x) => x.username === username);
         if (!p) return 'skipped';
-        await sd.api.assign(rid, { id: techIdFor(state, username), email: p.email, name: p.sdName || p.name });
+        const id = techIdFor(state, username);
+        how = id ? `matched by Service Desk ID ${id}` : p.email ? `matched by email ${p.email}; no Service Desk ID yet` : `matched by the name “${p.sdName || p.name}”; no Service Desk ID yet`;
+        await sd.api.assign(rid, { id, email: p.email, name: p.sdName || p.name });
       }
       return 'done';
     } catch (e) {
@@ -100,7 +103,9 @@ export function useSdAssign() {
       // Service Desk's wording for "that technician can't take tickets in this group/site".
       if (/Site\/Group\/Technician/i.test(msg)) {
         const who = state.config.people.find((x) => x.username === username)?.name ?? username;
-        return `${who} isn’t allowed on this ticket’s group or site in Service Desk (${msg.replace(/^Service Desk error \d+:\s*/, '')}) Add them to the group in Service Desk, or assign it there by hand.`;
+        return how && !how.includes('Service Desk ID')
+          ? `Service Desk didn’t recognise ${who} as a technician (${how}). Wait for the next sync after the sync update, then try again.`
+          : `${who} isn’t allowed on this ticket’s group or site in Service Desk (${how || msg}). Add them to the group in Service Desk, or assign it there by hand.`;
       }
       return msg;
     }
