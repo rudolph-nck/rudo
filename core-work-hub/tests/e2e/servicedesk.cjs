@@ -66,6 +66,13 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
 
   // Manager can switch it off for the team; then the hub goes back to the manual flow.
   const nick = await ctx.newPage(); nick.on('pageerror', (e) => errs.push(e.message));
+  // Managers get Take it too (not just the owner dropdown).
+  await nick.goto(file + '?demo&as=nick#/tickets'); await nick.waitForSelector('h1');
+  await nick.getByLabel('Search tickets').fill('Shared mailbox permissions');
+  await nick.locator('.tk-title', { hasText: 'Shared mailbox permissions' }).first().click();
+  await nick.waitForSelector('dialog[open]');
+  check(await nick.locator('dialog[open]').getByRole('button', { name: 'Take it' }).count() === 1, 'the manager sees Take it on an unassigned ticket');
+  await nick.keyboard.press('Escape');
   await nick.goto(file + '?demo&as=nick#/settings'); await nick.waitForSelector('h1');
   const sw = nick.getByLabel(/Let people save to Service Desk from the hub/);
   check(await sw.isChecked(), 'team switch is on by default');

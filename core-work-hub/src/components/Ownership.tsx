@@ -51,11 +51,15 @@ export function OwnershipCard({ item, onClose }: { item: WorkItem; onClose: () =
           {item.column === 'Ready' && !readOnly && (!item.owner || mine) && (
             <button className="btn sm primary" onClick={async () => { if (await pickUp(item)) onClose(); }}>Pick it up</button>
           )}
-          {!item.owner && !item.ownerFromSource && !readOnly && !grader && item.column !== 'Ready' && !done && (
+          {!item.owner && !item.ownerFromSource && !readOnly && item.column !== 'Ready' && !done && (
             <button className="btn sm" onClick={async () => { if (await commit([{ type: 'item.update', item: item.id, data: { owner: me } }]) && item.source === 'SD') await sdPickup(item); }}>Take it</button>
           )}
           {grader && !readOnly && !item.ownerFromSource && (
-            <select className="input own-select" aria-label="Owner" value={item.owner ?? ''} onChange={(e) => commit([{ type: 'item.update', item: item.id, data: { owner: e.target.value || null } }])}>
+            <select className="input own-select" aria-label="Owner" value={item.owner ?? ''} onChange={async (e) => {
+              const owner = e.target.value || null;
+              // Choosing yourself on an unassigned Service Desk ticket also assigns it to you there.
+              if (await commit([{ type: 'item.update', item: item.id, data: { owner } }]) && owner === me && sd && !tech) await sdPickup(item);
+            }}>
               <option value="">No owner</option>
               {assignable(cfg).map((p) => <option key={p.username} value={p.username}>{p.name}</option>)}
             </select>
