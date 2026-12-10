@@ -996,17 +996,33 @@ class ServiceDesk:
 
     def assign(self, rid, email="", name="", tid="", group=""):
         # Set the technician. Best is Service Desk's own technician ID (the sync learns it from tickets the person
-        # already has); then email; then their Service Desk name. Service Desk checks the technician against the
-        # request's group, so the ticket's current group (unchanged) is sent with it.
+        # already has; hub-config.json can also give it as "sdId"); then email; then their Service Desk name.
+        # Service Desk checks the technician against the request's group and site, so we read the request first and
+        # send its own (unchanged) group, and site where the general update needs it. Two routes, in order:
+        #   1. PUT requests/{id}/assign  - Service Desk's "assign" action (group + technician)
+        #   2. PUT requests/{id}         - general update (site + group + technician)
         tech = {"id": tid} if tid else {"email_id": email} if email else {"name": name}
-        body = {"request": {"technician": tech}}
-        if group:
-            body["request"]["group"] = {"name": group}
+        cur = {}
         try:
-            return self.call("PUT", f"requests/{rid}", body)
-        except Exception as e:
-            log(f"service desk: assign {rid} sent {json.dumps(body)} -> {e}")  # IDs and names only, no secrets
-            raise
+            cur = (self.call("GET", f"requests/{rid}") or {}).get("request") or {}
+        except RuntimeError as e:
+            log(f"service desk: assign {rid}: couldn't read the request first ({e})")
+        ref = lambda o: {"id": str(o["id"])} if isinstance(o, dict) and o.get("id") else ({"name": o["name"]} if isinstance(o, dict) and o.get("name") else None)  # noqa: E731
+        g = ref(cur.get("group")) or ({"name": group} if group else None)
+        site = ref(cur.get("site"))
+        short = {"technician": tech, **({"group": g} if g else {})}
+        full = {**({"site": site} if site else {}), **short}
+        errors = []
+        for path, body in ((f"requests/{rid}/assign", {"request": short}), (f"requests/{rid}", {"request": full})):
+            try:
+                res = self.call("PUT", path, body)
+                if errors:
+                    log(f"service desk: assign {rid} worked with {path} after: {errors[0]}")
+                return res
+            except RuntimeError as e:
+                errors.append(f"{path} {json.dumps(body)} -> {e}")
+                log(f"service desk: assign {rid} sent {path} {json.dumps(body)} -> {e}")  # IDs and names only, no secrets
+        raise RuntimeError(str(errors[-1].split(" -> ", 1)[-1]))
 
 
 def _esc(s):

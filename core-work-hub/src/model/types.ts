@@ -147,6 +147,8 @@ export interface Person {
   bucketWip?: Partial<Record<Bucket, number>>;
   /** Name/username as it appears in Service Desk, to map technician -> analyst. */
   sdName?: string;
+  /** Service Desk technician ID (optional: the hub normally learns it from the sync). Used to assign them. */
+  sdId?: string;
   /** Other spellings of the person's name in source systems (e.g. their Wrike name "Catherine Garcia"). */
   aliases?: string[];
   /** Work email / Teams sign-in, for "Message in Teams" links. */

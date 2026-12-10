@@ -66,6 +66,8 @@ export function useSdPickup() {
 
 /** Service Desk's technician ID for a person, learned from tickets they already have (newest wins). */
 export function techIdFor(state: HubState, username: string): string | undefined {
+  const pinned = state.config.people.find((p) => p.username === username)?.sdId?.trim();
+  if (pinned && /^\d+$/.test(pinned)) return pinned;
   let best: { id: string; at: string } | undefined;
   for (const t of state.snapshot?.items ?? []) {
     if (t.source !== 'SD' || !t.source_owner_id || !/^\d+$/.test(t.source_owner_id)) continue;

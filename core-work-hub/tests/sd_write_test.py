@@ -60,7 +60,17 @@ class Fake(http.server.BaseHTTPRequestHandler):
             return self.reply(200, {"response_status": {"status_code": 2000, "status": "success"}})
         self.reply(404, {})
 
-    do_PUT = do_POST
+    def do_PUT(self):
+        if self.path.endswith("/requests/160433000056590081/assign"):
+            f = self.form(); seen.append((self.command, self.path, f, self.headers.get("Authorization")))
+            return self.reply(400, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"message": "Site/Group/Technician validation failed."}]}})
+        return self.do_POST()
+
+    def do_GET(self):
+        seen.append((self.command, self.path, {}, self.headers.get("Authorization")))
+        if "/api/v3/requests/" in self.path:
+            return self.reply(200, {"request": {"id": "1", "group": {"id": "77", "name": "Core Team"}, "site": {"id": "88", "name": "Base Site"}}})
+        self.reply(404, {})
 
 
 mock_port, cb_port = free(), free()
@@ -139,15 +149,18 @@ try:
     c, r = api("POST", "/api/sd/pickup", {"rid": "160433000056590076"})
     check(c == 200 and any(s[0] == "PUT" and s[1].endswith("/requests/160433000056590076/pickup") for s in seen), "Take it / Pick it up assigns them in Service Desk")
     c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590077", "email": "trey@corp.example", "name": "Trey Smith"})
-    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590077")]
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590077/assign")]
     body = json.loads(put[-1][2]["input_data"]) if put else {}
-    check(c == 200 and body == {"request": {"technician": {"email_id": "trey@corp.example"}}}, "Assign sets only the technician, by email")
+    check(c == 200 and body == {"request": {"technician": {"email_id": "trey@corp.example"}, "group": {"id": "77"}}}, "Assign sets the technician (by email), keeping the ticket's group")
     c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590078", "name": "Trey Smith"})
-    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590078")]
-    check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"technician": {"name": "Trey Smith"}}}, "Assign falls back to the Service Desk name")
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590078/assign")]
+    check(c == 200 and put and json.loads(put[-1][2]["input_data"])["request"]["technician"] == {"name": "Trey Smith"}, "Assign falls back to the Service Desk name")
     c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590080", "id": "4000123", "email": "trey@corp.example", "group": "Core Team"})
-    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590080")]
-    check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"technician": {"id": "4000123"}, "group": {"name": "Core Team"}}}, "Assign prefers Service Desk's technician ID, with the ticket's group")
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590080/assign")]
+    check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"technician": {"id": "4000123"}, "group": {"id": "77"}}}, "Assign uses the assign action, technician ID and the ticket's own group")
+    c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590081", "id": "4000123"})
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590081")]
+    check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"site": {"id": "88"}, "technician": {"id": "4000123"}, "group": {"id": "77"}}}, "if the assign action is refused, the general update with site + group is tried")
     c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590079", "name": "<script>"})
     check(c == 400, "Assign refuses a bad technician name")
     c, r = api("POST", "/api/sd/note", {"rid": "999", "text": "x"})
