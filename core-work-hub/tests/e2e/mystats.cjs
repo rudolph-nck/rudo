@@ -1,0 +1,31 @@
+// Browser test: My stats (own numbers for analysts; managers can pick a person).
+const { chromium } = require('playwright');
+const file = 'file://' + require('path').resolve(__dirname, '../../dist/index.html');
+const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 } });
+  const errs = [];
+  const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(file + '?demo&as=wes#/mine'); await p.waitForSelector('h1');
+  await p.locator('.section-tabs').getByRole('button', { name: 'My stats' }).click();
+  await p.waitForSelector('[data-testid="mystats"]');
+  const text = await p.locator('[data-testid="mystats"]').innerText();
+  check(/My stats/.test(text) && /Closed this month/.test(text) && /On time/.test(text) && /Typical time to close/.test(text), 'analyst sees their own stat tiles');
+  check(await p.locator('[data-testid="mystats"] select[aria-label="Whose stats"]').count() === 0, 'analysts can’t pick someone else');
+  check(await p.locator('.viz-card svg').count() >= 1, 'closed-per-week chart renders');
+  await p.locator('.viz-card').getByRole('button', { name: 'Table' }).click();
+  check(await p.locator('.viz-card table tbody tr').count() === 12, 'table view lists 12 weeks');
+  check(/plate now/.test(text) && /Badges this year/.test(text), 'shows current work and badges');
+  await p.goto(file + '?demo&as=nick#/mystats'); await p.reload(); await p.waitForSelector('[data-testid="mystats"]');
+  const sel = p.locator('select[aria-label="Whose stats"]');
+  check(await sel.count() === 1, 'managers get a person picker');
+  await sel.selectOption('cathy').catch(async () => { const v = await sel.locator('option').nth(1).getAttribute('value'); await sel.selectOption(v); });
+  check(/’s stats|'s stats/.test(await p.locator('[data-testid="mystats"] h1').innerText()), 'picking a person shows their stats');
+  await p.setViewportSize({ width: 390, height: 900 });
+  const over = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  check(!over, 'no sideways scroll on a phone');
+  await p.screenshot({ path: process.env.SHOT || '/dev/null', fullPage: true }).catch(() => {});
+  check(errs.length === 0, 'no page errors ' + JSON.stringify(errs));
+  await b.close();
+})();

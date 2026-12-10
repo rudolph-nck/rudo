@@ -32,7 +32,7 @@ const BOARD: Section = {
     { view: 'priorities', label: 'Priorities' },
   ],
 };
-const MINE: Section = { id: 'mine', icon: 'me', label: 'My work', tabs: [{ view: 'mine', label: 'My work' }] };
+const MINE: Section = { id: 'mine', icon: 'me', label: 'My work', tabs: [{ view: 'mine', label: 'My work' }, { view: 'mystats', label: 'My stats' }] };
 
 /** Which switch (Settings → Rollout) a page belongs to. */
 const FEATURE_OF: Partial<Record<View, FeatureKey>> = { standup: 'standup', pandahq: 'pandahq', priorities: 'priorities', teamscore: 'teamscore', trends: 'insights', explore: 'insights', offpath: 'insights' };

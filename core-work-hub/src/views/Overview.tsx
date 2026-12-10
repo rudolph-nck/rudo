@@ -21,7 +21,7 @@ const RANGES = [8, 12, 26] as const;
 
 const d1 = (n?: number) => (n === undefined ? '–' : n < 10 ? n.toFixed(1) : Math.round(n).toString());
 
-function Stat({ label, value, unit, note, tone, icon }: { label: string; value: string | number; unit?: string; note?: string; tone?: 'bad' | 'warn' | 'ok'; icon?: string }) {
+export function Stat({ label, value, unit, note, tone, icon }: { label: string; value: string | number; unit?: string; note?: string; tone?: 'bad' | 'warn' | 'ok'; icon?: string }) {
   return (
     <div className="stat2">
       <div className="l">{label}</div>

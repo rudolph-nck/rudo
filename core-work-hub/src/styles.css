@@ -1506,3 +1506,18 @@ tr.bulk-off td { opacity: 0.45; }
 .assign-person.off { opacity: 0.55; }
 .assign-table td { vertical-align: top; }
 .assign-why { margin-top: 4px; max-width: 360px; }
+
+/* My stats */
+.mystats { display: flex; flex-direction: column; gap: 16px; }
+.ms-head { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+.ms-head h1 { margin: 0; }
+.ms-head p { margin: 4px 0 0; }
+.ms-two .panel { padding: 16px 18px; }
+.ms-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ms-two .panel h2 { display: flex; gap: 8px; align-items: center; font-size: 16px; margin: 0 0 10px; }
+.ms-sub { font-size: 13px; margin: 14px 0 6px; color: var(--text-2); }
+.ms-list, .ms-badges { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ms-list strong { display: inline-block; min-width: 2ch; font-size: 16px; }
+.ms-warn { color: var(--warn); font-weight: 600; }
+.ms-badges li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+@media (max-width: 760px) { .ms-two, .ms-grid { grid-template-columns: 1fr; } }
