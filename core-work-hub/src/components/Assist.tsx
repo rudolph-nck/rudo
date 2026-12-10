@@ -5,7 +5,7 @@ import { useHub } from '../store/hub';
 import { useNav } from '../nav';
 import { useUi } from './actions';
 import { duplicatesOf, outages, similarClosed } from '../model/assist';
-import { currentDispatch, findPerson } from '../model/logic';
+import { currentDispatch, findPerson, supportNow } from '../model/logic';
 import type { WorkItem } from '../model/types';
 import { Icon } from './ui';
 import { useNow } from '../views/Notifications';
@@ -73,7 +73,7 @@ export function OutagePill() {
   const { state, me, role } = useHub();
   const { go } = useNav();
   const o = useOutages();
-  if (!o.length || (role !== 'manager' && currentDispatch(state.config)?.analyst !== me)) return null;
+  if (!o.length || (role !== 'manager' && currentDispatch(state.config)?.analyst !== me && supportNow(state).analyst !== me)) return null;
   return (
     <button className="outage-pill" onClick={() => go('triage')} title={o.map((x) => `${x.label}: ${x.items.length} tickets in the last hour`).join('\n')}>
       <Icon name="bell" size={14} /> Possible outage: {o[0].label}{o.length > 1 ? ` +${o.length - 1}` : ''}

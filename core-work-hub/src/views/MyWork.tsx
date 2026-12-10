@@ -10,7 +10,7 @@ import { ApprovalsPanel } from '../components/Approvals';
 import { UpdatesRing } from '../components/Celebrate';
 import { SdConnectNudge } from '../components/ServiceDesk';
 import { GettingStarted } from '../components/Welcome';
-import { FocusButton, InterruptTally } from '../components/Wellbeing';
+import { AwayButton, FocusButton, InterruptTally } from '../components/Wellbeing';
 import { isOn } from '../model/features';
 import { LogUpdateDialog } from '../components/Comm';
 import { addDays, capacityFor, findPerson, fmtShortDate, schedule, todayISO } from '../model/logic';
@@ -202,6 +202,7 @@ export function MyWork() {
         <UpdatesRing />
         {!readOnly && (
           <div className="topbar-actions">
+            <AwayButton />
             <FocusButton />
             <button className="btn primary" onClick={() => openNew()}><Icon name="plus" /> New work</button>
           </div>

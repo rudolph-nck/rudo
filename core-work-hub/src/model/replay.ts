@@ -1,8 +1,8 @@
 import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, ownersFromSource, systemForCategory } from './logic';
 import { fillLink } from './csv';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
-import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, InterruptKind, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
-import { BUCKETS, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
+import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, Interrupt, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
+import { AWAY_LABEL, BUCKETS, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
 
@@ -71,8 +71,10 @@ function fromTicket(t: SourceTicket, config: HubConfig): WorkItem {
     column: 'Intake',
     priority: mapSourcePriority(t.source_priority),
     // Seeded from the SD sub-category through the ownership map's aliases; grading can change it.
-    system: systemForCategory(config, t.subcategory, t.category),
+    system: systemForCategory(config, t.subcategory, t.sd_item, t.category),
     subcategory: t.subcategory,
+    category: t.category,
+    sd_item: t.sd_item,
     department: t.department,
     suggested_bucket,
     source_owners: ownersFromSource(config, t.source_owner).names,
@@ -98,7 +100,7 @@ function fromTicket(t: SourceTicket, config: HubConfig): WorkItem {
 export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?: WorkItem): string | undefined {
   const role = roleOf(config, file);
   if (!role) return `"${file}" is not in hub-config.json`;
-  if (e.type === 'profile.set' || e.type === 'training.done' || e.type === 'feedback.add' || e.type === 'interrupt.log' || e.type === 'focus.set') return undefined; // about the file's owner only
+  if (e.type === 'profile.set' || e.type === 'training.done' || e.type === 'feedback.add' || e.type === 'interrupt.log' || e.type === 'interrupt.note' || e.type === 'focus.set' || e.type === 'away.set') return undefined; // about the file's owner only
   if (e.type === 'kudos.add') return e.data.to === file ? 'You can’t thank yourself' : findPerson(config, e.data.to) ? undefined : `"${e.data.to}" is not in hub-config.json`;
   if (e.type === 'feedback.resolve') return role === 'manager' ? undefined : 'Only the manager marks feedback as handled';
   if (role === 'viewer') return 'Viewers are read-only';
@@ -163,8 +165,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   const todos = new Map<string, Todo>();
   const notes: Record<string, { text: string; ts: string }> = {};
   const feedback: Feedback[] = [];
-  const interrupts: { user: string; kind: InterruptKind; ts: string }[] = [];
+  const interrupts: Interrupt[] = [];
   const focus: Record<string, string> = {};
+  const away: NonNullable<HubState['away']> = {};
   const kudos: NonNullable<HubState['kudos']> = [];
   const asks: Ask[] = [];
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
@@ -477,7 +480,17 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         break;
       }
       case 'interrupt.log':
-        if (e.data.kind in INTERRUPT_LABEL) interrupts.push({ user: file, kind: e.data.kind, ts: e.ts });
+        if (e.data.kind in INTERRUPT_LABEL) interrupts.push({ user: file, kind: e.data.kind, ts: e.ts, ...interruptRemark(config, e.data), ...(e.data.id ? { id: String(e.data.id).slice(0, 40) } : {}) });
+        break;
+      case 'interrupt.note': {
+        // Remarks added after the click: only to your own entry.
+        const x = interrupts.find((y) => y.id === e.data.id && y.user === file);
+        if (x) { delete x.who; delete x.dept; delete x.note; Object.assign(x, interruptRemark(config, e.data)); }
+        break;
+      }
+      case 'away.set':
+        if (e.data.until && !Number.isNaN(Date.parse(e.data.until))) away[file] = { until: e.data.until, kind: e.data.kind && e.data.kind in AWAY_LABEL ? e.data.kind : 'away' };
+        else delete away[file];
         break;
       case 'focus.set':
         if (e.data.until) focus[file] = e.data.until;
@@ -545,6 +558,11 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       case 'config.cab':
         config.cab = { ...(config.cab ?? {}), alsoFrom: (e.data.alsoFrom ?? []).map((x) => String(x).trim()).filter(Boolean) };
         break;
+      case 'config.offPath': {
+        const t = Number(e.data.tolerance);
+        if (Number.isFinite(t)) config.offPathTolerance = Math.max(0, Math.min(50, Math.round(t)));
+        break;
+      }
       case 'config.features':
         config.features = { ...(config.features ?? {}), ...e.data };
         break;
@@ -643,7 +661,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       w.ackVia = !srcOwner ? undefined : hubAck ? 'hub' : sdActive ? 'sd' : undefined;
     } else w.ownerFromSource = false;
     // Settings changes (aliases added later) apply to ungraded tickets too.
-    if (!w.graded) w.system = systemForCategory(config, t.subcategory, t.category) ?? w.system;
+    if (!w.graded) w.system = systemForCategory(config, t.subcategory, t.sd_item, t.category) ?? w.system;
     const srcPri = mapSourcePriority(t.source_priority);
     if (t.changed?.source_priority && h?.priority && t.changed.source_priority > h.priority.ts && srcPri && srcPri !== w.priority) {
       conflicts.push({ ts: t.changed.source_priority, item: id, field: 'priority', hubValue: w.priority, sourceValue: srcPri, hubUser: h.priority.user });
@@ -689,5 +707,16 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     i.score = computeScore(i.impact, i.urgency, i.effort);
   }
 
-  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, kudos, asks };
+  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, away, kudos, asks };
+}
+
+/** Who / which department / a short note, cleaned: who must be someone on the hub; text is kept short. */
+function interruptRemark(config: HubConfig, d: { who?: string; dept?: string; note?: string }) {
+  const out: { who?: string; dept?: string; note?: string } = {};
+  if (d.who && findPerson(config, d.who)) out.who = d.who;
+  const dept = typeof d.dept === 'string' ? d.dept.trim().slice(0, 60) : '';
+  if (dept) out.dept = dept;
+  const note = typeof d.note === 'string' ? d.note.trim().slice(0, 200) : '';
+  if (note) out.note = note;
+  return out;
 }

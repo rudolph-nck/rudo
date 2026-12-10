@@ -62,6 +62,8 @@ export interface ServiceDeskApi {
   pickup(rid: string): Promise<void>;
   /** Set someone else as the technician (by work email, else their Service Desk name). */
   assign(rid: string, tech: { id?: string; email?: string; name?: string; group?: string }): Promise<void>;
+  /** Set the ticket's category / sub-category / item by name. Nothing else on the ticket changes. */
+  categorize(rid: string, names: { category: string; subcategory?: string; item?: string }): Promise<void>;
 }
 
 const demoFlag = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
@@ -268,6 +270,7 @@ export class DemoStore implements HubStore {
     note: async (rid, text, toRequester) => { demoSdLog.push({ action: 'note', rid, text, toRequester }); },
     pickup: async (rid) => { demoSdLog.push({ action: 'pickup', rid }); },
     assign: async (rid, tech) => { demoSdLog.push({ action: 'assign', rid, text: tech.id || tech.email || tech.name }); },
+    categorize: async (rid, n) => { demoSdLog.push({ action: 'categorize', rid, text: [n.category, n.subcategory, n.item].filter(Boolean).join(' › ') }); },
   };
   constructor(private seed: () => { config: HubConfig; snapshot: TicketsSnapshot; events: HubEvent[] }) {
     if (!localStorage.getItem(DEMO_PREFIX + 'config')) this.reset();
@@ -480,6 +483,7 @@ export class LauncherStore implements HubStore {
     note: async (rid, text, toRequester = true) => this.sdPost('note', { rid, text, toRequester }),
     pickup: async (rid) => this.sdPost('pickup', { rid }),
     assign: async (rid, tech) => this.sdPost('assign', { rid, id: tech.id, email: tech.email, name: tech.name, group: tech.group }),
+    categorize: async (rid, n) => this.sdPost('categorize', { rid, category: n.category, subcategory: n.subcategory, item: n.item }),
   };
   private async sdPost(action: string, body: object) {
     const r = await this.call('/api/sd/' + action, { method: 'POST', body: JSON.stringify(body) });

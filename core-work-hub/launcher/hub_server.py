@@ -453,6 +453,20 @@ def make_handler(hub, port):
                     hub.sd.assign(rid, email, name, tid, group)
                     log(f"service desk: assigned {rid}")
                     return self.json(200, {"ok": True})
+                if action == "categorize":
+                    # Category / sub-category / item names only (from the hub's ownership map); nothing else changes.
+                    names = {}
+                    for k in ("category", "subcategory", "item"):
+                        v = str(req.get(k) or "").strip()
+                        if v and not (len(v) <= 100 and SD_NAME.match(v)):
+                            return self.json(400, {"error": f"That {k} name isn't one the hub can send."})
+                        if v:
+                            names[k] = v
+                    if not names.get("category"):
+                        return self.json(400, {"error": "No Service Desk category to set."})
+                    hub.sd.categorize(rid, names)
+                    log(f"service desk: categorized {rid}")
+                    return self.json(200, {"ok": True})
                 return self.json(404, {"error": "unknown"})
             except PermissionError as e:
                 return self.json(409, {"error": str(e)})
@@ -1048,6 +1062,15 @@ class ServiceDesk:
                 log(f"service desk: assign {rid} sent {path} {json.dumps(body)} -> {e}")  # IDs and names only, no secrets
         raise RuntimeError(str(errors[-1].split(" -> ", 1)[-1]))
 
+
+    def categorize(self, rid, names):
+        # Set category, sub-category and item by name (Service Desk checks they exist and belong together).
+        body = {k: {"name": v} for k, v in names.items() if k in ("category", "subcategory", "item") and v}
+        try:
+            return self.call("PUT", f"requests/{rid}", {"request": body})
+        except RuntimeError as e:
+            log(f"service desk: categorize {rid} sent {json.dumps(body)} -> {e}")
+            raise
 
     def technicians(self, group=""):
         """Technicians seen on recent tickets (the group's first, when we know it): [{id, name, email_id}].

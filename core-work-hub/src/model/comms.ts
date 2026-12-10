@@ -1,4 +1,4 @@
-import { currentDispatch, findPerson, offOn, todayISO } from './logic';
+import { findPerson, offOn, supportNow, todayISO } from './logic';
 import { isStatus } from './replay';
 import { addBusiness, fmtTarget, priorityStandardOf } from './priority';
 import type { CommStandard, HubConfig, HubState, WorkItem } from './types';
@@ -221,7 +221,8 @@ export function commStatus(state: HubState, i: WorkItem, now = new Date()): Comm
 
   // Who acts: the owner, unless they're out or there is none; escalations go to support, then the manager.
   const today = todayISO(now);
-  const support = currentDispatch(cfg, today)?.analyst;
+  // Support right now: the dispatcher, or their backup while they're at lunch / away / off.
+  const support = supportNow(state, now).analyst;
   const manager = cfg.people.find((p) => p.role === 'manager')?.username;
   const ownerOff = i.owner ? offOn(cfg, i.owner, today) : undefined;
   let responsible = i.owner;
@@ -258,7 +259,7 @@ export interface CommNotice {
 export function noticesFor(state: HubState, username: string, now = new Date()): CommNotice[] {
   const cfg = state.config;
   const manager = cfg.people.find((p) => p.role === 'manager')?.username;
-  const support = currentDispatch(cfg, todayISO(now))?.analyst;
+  const support = supportNow(state, now).analyst;
   const out: CommNotice[] = [];
   for (const i of state.items.values()) {
     const st = commStatus(state, i, now);

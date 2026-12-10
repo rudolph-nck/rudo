@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HubProvider, useHub } from './store/hub';
 import { DemoStore, FolderStore, fsAccessSupported, LauncherStore, launcherKey, launcherMode, loadHandle, loadIdentity, saveHandle, saveIdentity, type HubStore } from './store/storage';
 import { defaultConfig } from './model/config';
-import { currentDispatch, findPerson, nextDispatch, fmtShortDate, offOn, initials } from './model/logic';
+import { currentDispatch, findPerson, nextDispatch, fmtShortDate, offOn, initials, supportNow } from './model/logic';
 import type { HubConfig } from './model/types';
 import { demoSeed } from './demo';
 import { NavCtx, parseHash, useNav, type View } from './nav';
@@ -29,6 +29,7 @@ import { UiProvider } from './components/actions';
 import { Avatar, avatarColor, Icon, Toaster, useCopyLinks } from './components/ui';
 import { Board } from './views/Board';
 import { Assign } from './views/Assign';
+import { Interruptions } from './views/Interruptions';
 import { MyStats } from './views/MyStats';
 import { Triage } from './views/Triage';
 import { Team } from './views/Team';
@@ -57,7 +58,7 @@ import { BulkGrade } from './views/BulkGrade';
 import { MyWork } from './views/MyWork';
 import { canOpen, homeFor, isAdmin, sectionOf, sectionsFor, type Section } from './sections';
 import { myWork } from './model/mywork';
-import { LEVEL_LABEL } from './model/types';
+import { AWAY_LABEL, LEVEL_LABEL } from './model/types';
 
 // ------------------------------------------------------------------ theme (per person: see components/Appearance)
 bootAppearance();
@@ -79,9 +80,10 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
   const intake = [...state.items.values()].filter((i) => i.column === 'Intake' && !i.stale).length;
   const disp = currentDispatch(cfg);
   const next = nextDispatch(cfg);
+  const sup = supportNow(state, now);
   const mustDiscuss = useMemo(() => (isAdmin(role) && isOn(cfg, 'standup') ? standup(state, now).mustDiscuss : 0), [state, now, role, cfg]);
   // The intake count is the dispatcher's job; everyone else doesn't need the number staring at them.
-  const showIntake = disp?.analyst === me;
+  const showIntake = disp?.analyst === me || sup.analyst === me;
   const myFocus = useMemo(() => myWork(state, me, now).focus.length, [state, me, now]);
   const askedOfMe = useMemo(() => asksForMe(state, me).filter((a) => a.status === 'open').length, [state, me]);
   const toApprove = useMemo(() => approvalsFor(state, me).length, [state, me]);
@@ -139,7 +141,12 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
               <Avatar user={disp.analyst} config={cfg} />
               <span className="lbl">{findPerson(cfg, disp.analyst)?.name ?? disp.analyst}</span>
             </div>
-            {offOn(cfg, disp.analyst) && <div className="chip bad dc-off" style={{ marginBottom: 4 }}>Off today: set a cover</div>}
+            {sup.covering && sup.analyst ? (
+              <div className="small dc-cover" style={{ marginBottom: 4 }}>
+                {sup.away ? `${AWAY_LABEL[sup.away.kind]} until ${new Date(sup.away.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'Off today'} · <span className="strong">{findPerson(cfg, sup.analyst)?.name ?? sup.analyst} covering</span>
+              </div>
+            ) : offOn(cfg, disp.analyst) ? <div className="chip bad dc-off" style={{ marginBottom: 4 }}>Off today: set a cover</div> : null}
+            {sup.backup && <div className="small muted dc-until">Backup: {findPerson(cfg, sup.backup)?.name ?? sup.backup}</div>}
             <div className="small muted dc-until">Until {fmtShortDate(disp.to)}{disp.escalation ? ` · escalation ${findPerson(cfg, disp.escalation)?.name ?? disp.escalation}` : ''}</div>
           </>
         ) : (
@@ -363,7 +370,7 @@ function Shell() {
   }, []);
   useEffect(() => {
     markSeen(route.view);
-    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', assign: 'Assign', mystats: 'My stats', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
+    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', assign: 'Assign', mystats: 'My stats', interrupts: 'Interruptions', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
     (document.querySelector('main') as HTMLElement | null)?.focus({ preventScroll: true });
   }, [route.view]);
   return (
@@ -402,6 +409,7 @@ function Shell() {
               {route.view === 'bulkgrade' && <BulkGrade />}
               {route.view === 'assign' && <Assign />}
               {route.view === 'mystats' && <MyStats />}
+              {route.view === 'interrupts' && <Interruptions />}
             </ErrorBoundary>}
           </main>
         </div>

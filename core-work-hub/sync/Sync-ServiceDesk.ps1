@@ -145,7 +145,7 @@ function Get-Requests([hashtable] $SearchCriteria, [int] $MaxRows = 20000) {
       sort_field      = 'created_time'
       sort_order      = 'desc'
       get_total_count = $true
-      fields_required = @('id', 'display_id', 'subject', 'requester', 'status', 'priority', 'technician', 'group', 'category', 'created_time', 'completed_time', 'resolved_time', 'responded_time', 'last_updated_time', 'due_by_time')
+      fields_required = @('id', 'display_id', 'subject', 'requester', 'status', 'priority', 'technician', 'group', 'category', 'subcategory', 'item', 'created_time', 'completed_time', 'resolved_time', 'responded_time', 'last_updated_time', 'due_by_time')
     }
     if ($SearchCriteria) { $listInfo['search_criteria'] = $SearchCriteria }
     $inputData = @{ list_info = $listInfo } | ConvertTo-Json -Depth 10 -Compress
@@ -424,6 +424,8 @@ $items = foreach ($r in $rows) {
     source_owner_id = [string](Get-Val (Get-Val $r 'technician') 'id')
     group           = Get-Name (Get-Val $r 'group')
     category        = Get-Name (Get-Val $r 'category')
+    subcategory     = Get-Name (Get-Val $r 'subcategory')
+    sd_item         = Get-Name (Get-Val $r 'item')
     created         = (Get-Time (Get-Val $r 'created_time')) ?? $now
   }
   if ($closed) { $o['closed'] = $closed }

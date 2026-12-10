@@ -4,12 +4,17 @@
 // The whole queue is planned in one pass, so "Assign all" spreads the work instead of giving everything to one person.
 import { analysts, findPerson, fmtShortDate, offOn, suggestOwner } from './logic';
 import { PRIORITIES, type HubState, type WorkItem } from './types';
+import { guessSystem } from './offpath';
 
 export interface Recommendation {
   username?: string;
   reason: string;
   /** Where it came from: the system's ownership map, or the team round robin. */
   how: 'map' | 'rotation' | 'none';
+  /** The system the ticket belongs to (or looks like, from its title), so the page can show its listed owners. */
+  system?: string;
+  /** Set when the system is a guess from the title, not from Service Desk's category. */
+  guessed?: string;
 }
 export interface PersonLoad {
   username: string;
@@ -62,9 +67,14 @@ export function planAssignments(state: HubState, queue: WorkItem[], today?: stri
   let n = 0;
   const out = new Map<string, Recommendation>();
   for (const item of queue) {
-    const mapPick = item.system ? suggestOwner(state, item.system, item.id) : undefined;
+    // Platform ownership first: the ticket's system, or failing that a system named in its title.
+    const known = item.system && state.config.systems.some((s) => s.id === item.system) ? item.system : undefined;
+    const guess = known ? undefined : guessSystem(state, item);
+    const sysId = known ?? guess?.id;
+    const sysName = state.config.systems.find((s) => s.id === sysId)?.name ?? 'this system';
+    const mapPick = sysId ? suggestOwner(state, sysId, item.id) : undefined;
     if (mapPick && !offOn(state.config, mapPick.username, today)) {
-      out.set(item.id, { username: mapPick.username, how: 'map', reason: `Owns ${state.config.systems.find((s) => s.id === item.system)?.name ?? 'this system'} · ${mapPick.reason}` });
+      out.set(item.id, { username: mapPick.username, how: 'map', system: sysId, guessed: guess?.why, reason: `${guess ? `Looks like ${sysName} (${guess.why})` : `Owns ${sysName}`} · ${mapPick.reason}` });
     } else {
       const avail = load.filter((p) => !p.off);
       if (!avail.length) { out.set(item.id, { how: 'none', reason: 'Everyone is off today' }); continue; }
@@ -75,7 +85,7 @@ export function planAssignments(state: HubState, queue: WorkItem[], today?: stri
         || (a.lastAssigned ?? '').localeCompare(b.lastAssigned ?? '')
         || a.name.localeCompare(b.name))[0];
       const offNote = load.filter((p) => p.off).map((p) => `${p.name} off`).join(', ');
-      out.set(item.id, { username: pick.username, how: 'rotation', reason: `Next in the rotation: ${total(pick)} open${offNote ? ` · ${offNote}` : ''}` });
+      out.set(item.id, { username: pick.username, how: 'rotation', system: sysId, guessed: guess?.why, reason: `${sysId ? `Nobody listed for ${sysName} is available · ` : 'No system, so '}next in the rotation: ${total(pick)} open${offNote ? ` · ${offNote}` : ''}` });
     }
     const u = out.get(item.id)!.username!;
     extra.set(u, (extra.get(u) ?? 0) + 1);

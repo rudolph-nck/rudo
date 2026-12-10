@@ -1521,3 +1521,22 @@ tr.bulk-off td { opacity: 0.45; }
 .ms-warn { color: var(--warn); font-weight: 600; }
 .ms-badges li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 @media (max-width: 760px) { .ms-two, .ms-grid { grid-template-columns: 1fr; } }
+
+/* Interruption remarks */
+.it-remark { display: grid; gap: 6px; margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--surface-2, var(--accent-soft)); border: 1px solid var(--border); }
+.it-remark .input { min-height: 36px; font-size: 13px; }
+.it-recent { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
+.it-recent li { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.it-recent .linkish { margin-left: auto; }
+
+/* Off-path tabs and fixes */
+.op-wrap { display: flex; flex-direction: column; min-width: 0; }
+.op-tabs { margin: 24px 28px 0; align-self: flex-start; }
+.op-wrap > .page { padding-top: 16px; }
+@media (max-width: 760px) { .op-tabs { margin: 16px 16px 0; max-width: calc(100% - 32px); overflow-x: auto; } }
+.op-count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--surface-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.op-count.warn { background: var(--accent-soft); color: var(--accent-text, var(--accent)); }
+.ot-over { color: var(--danger, #c0392b); font-weight: 700; }
+.ot-ok { font-weight: 700; }
+tr.ot-done td { opacity: .65; }
+.dc-cover { color: var(--text-2); }

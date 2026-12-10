@@ -7,6 +7,7 @@ import { useSdAssign, useSd } from '../components/ServiceDesk';
 import { Avatar, Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { planAssignments, teamLoad, unassignedQueue, personName } from '../model/assign';
 import { assignable, fmtAge } from '../model/logic';
+import { listedOwners, offPath, toleranceOf } from '../model/offpath';
 import type { NewEvent, WorkItem } from '../model/types';
 
 export function Assign() {
@@ -18,6 +19,24 @@ export function Assign() {
   const queue = useMemo(() => unassignedQueue(state), [state]);
   const plan = useMemo(() => planAssignments(state, queue), [state, queue]);
   const load = useMemo(() => teamLoad(state), [state]);
+  const offNow = useMemo(() => new Map(offPath(state, 'open').people.map((p) => [p.user, p])), [state]);
+  const tol = toleranceOf(state);
+  // Would giving this ticket to u put them off-path, and over the tolerance? (counts this plan's other picks too)
+  const offCheck = (i: WorkItem, u: string, sysId?: string) => {
+    const s = cfg.systems.find((x) => x.id === sysId);
+    if (!s || !u) return undefined;
+    const listed = listedOwners(s);
+    if (!listed.length || listed.includes(u)) return undefined;
+    const p = offNow.get(u);
+    const extra = queue.filter((q) => q.id !== i.id && who(q) === u).reduce((a, q) => {
+      const qs = cfg.systems.find((x) => x.id === (plan.get(q.id)?.system));
+      return qs && listedOwners(qs).length ? { off: a.off + (listedOwners(qs).includes(u) ? 0 : 1), mapped: a.mapped + 1 } : a;
+    }, { off: 0, mapped: 0 });
+    const off = (p?.off ?? 0) + extra.off + 1;
+    const mapped = (p?.mapped ?? 0) + extra.mapped + 1;
+    const pct = Math.round((off / mapped) * 100);
+    return { pct, over: pct > tol, system: s.name };
+  };
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const canAct = grader && !readOnly;
@@ -52,7 +71,7 @@ export function Assign() {
       <div className="page-head">
         <div className="grow">
           <h1>Assign</h1>
-          <div className="sub">Open tickets nobody owns yet, in the hub or in Service Desk. Each has a recommended owner: the system’s owner from the ownership map, otherwise the next person in the round robin (least open work first, then whoever got something longest ago). People who are off today are skipped.</div>
+          <div className="sub">Open tickets nobody owns yet, in the hub or in Service Desk. Each has a recommended owner from platform ownership: the system’s listed owner from the ownership map (from the ticket’s category, or a system named in its title). With no platform, it’s the next person in the round robin (least open work first). People who are off today are skipped, and you’re warned before giving someone work that takes them over the off-path tolerance.</div>
         </div>
       </div>
       {!canAct && <div className="banner info">{readOnly ? 'Read-only view.' : 'The manager and whoever is dispatching assign these. You can take one yourself from the ticket.'}</div>}
@@ -106,6 +125,18 @@ export function Assign() {
                           </select>
                         </div>
                         <div className="small muted assign-why">{changed ? `You changed it (recommended: ${personName(state, rec?.username)})` : rec?.reason}</div>
+                        {(() => {
+                          const s = cfg.systems.find((x) => x.id === rec?.system);
+                          if (!s) return <div className="assign-plat" />;
+                          const listed = listedOwners(s);
+                          const chk = offCheck(i, u, rec?.system);
+                          return (
+                            <>
+                              <div className="small assign-plat"><span className="strong">{s.name}</span>{rec?.guessed ? <span className="muted"> (guess)</span> : null}: {listed.length ? listed.map((x, k) => <span key={x} className={x === u ? 'strong' : 'muted'}>{k ? ', ' : ''}{personName(state, x)}{x === s.primary ? ' (primary)' : ''}</span>) : <span className="muted">nobody listed</span>}</div>
+                              {chk && <div className={`small assign-plat ${chk.over ? 'ot-over' : 'muted'}`}>Off-path for {personName(state, u)}: their off-path work would be {chk.pct}%{chk.over ? `, over the ${tol}% tolerance` : ''}</div>}
+                            </>
+                          );
+                        })()}
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <button className="btn sm" disabled={!canAct || !u || busy} onClick={() => void assign([i])}>Assign</button>

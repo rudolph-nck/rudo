@@ -86,12 +86,13 @@ export function techIdFor(state: HubState, username: string): string | undefined
 export function useSdAssign() {
   const sd = useSd();
   const { me, state } = useHub();
-  return useCallback(async (item: WorkItem, username: string): Promise<'done' | 'skipped' | string> => {
-    if (!sd.canWrite(item) || !sd.api || item.ownerFromSource) return 'skipped';
+  // reassign: also for tickets Service Desk already has a technician on (moving work back onto its platform owner).
+  return useCallback(async (item: WorkItem, username: string, opts?: { reassign?: boolean }): Promise<'done' | 'skipped' | string> => {
+    if (!sd.canWrite(item) || !sd.api || (item.ownerFromSource && !opts?.reassign)) return 'skipped';
     const rid = sdRid(item)!;
     let how = '';
     try {
-      if (username === me) await sd.api.pickup(rid);
+      if (username === me && !item.ownerFromSource) await sd.api.pickup(rid);
       else {
         const p = state.config.people.find((x) => x.username === username);
         if (!p) return 'skipped';
@@ -113,6 +114,20 @@ export function useSdAssign() {
       return msg;
     }
   }, [sd, me, state.config.people]);
+}
+
+/** Set a ticket's Service Desk category path. 'skipped' when it isn't a Service Desk ticket or writing is off. */
+export function useSdCategorize() {
+  const sd = useSd();
+  return useCallback(async (item: WorkItem, path: { category: string; subcategory?: string; item?: string }): Promise<'done' | 'skipped' | string> => {
+    if (!sd.canWrite(item) || !sd.api) return 'skipped';
+    try {
+      await sd.api.categorize(sdRid(item)!, path);
+      return 'done';
+    } catch (e) {
+      return (e as Error).message || 'Service Desk said no';
+    }
+  }, [sd]);
 }
 
 export function SdConnectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {

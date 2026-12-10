@@ -177,6 +177,13 @@ try:
     check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"site": {"id": "88"}, "technician": {"id": "4000123"}, "group": {"id": "77"}}}, "if the assign action is refused, the general update with site + group is tried")
     c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590079", "name": "<script>"})
     check(c == 400, "Assign refuses a bad technician name")
+    c, r = api("POST", "/api/sd/categorize", {"rid": "160433000056590084", "category": "Core Systems", "subcategory": "Symitar Quest", "item": "", "status": "Closed"})
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590084")]
+    check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"category": {"name": "Core Systems"}, "subcategory": {"name": "Symitar Quest"}}}, "Categorize sends only category + sub-category names (nothing else, e.g. no status)")
+    c, r = api("POST", "/api/sd/categorize", {"rid": "160433000056590084", "subcategory": "Symitar Quest"})
+    check(c == 400, "Categorize needs a category")
+    c, r = api("POST", "/api/sd/categorize", {"rid": "160433000056590084", "category": "<b>x</b>"})
+    check(c == 400, "Categorize refuses a bad name")
     c, r = api("POST", "/api/sd/note", {"rid": "999", "text": "x"})
     check(c == 502 and "not allowed" in r["error"], "Service Desk's own refusal is shown: " + r.get("error", "")[:60])
     c, r = api("POST", "/api/sd/note", {"rid": "../../admin", "text": "x"})

@@ -53,6 +53,8 @@ export interface SourceTicket {
   category?: string;
   /** Service Desk sub-category ("Symitar Quest", "Meridian Link"…); seeds the item's system via the ownership map. */
   subcategory?: string;
+  /** Service Desk "item" (the level under sub-category), when the ticket has one. */
+  sd_item?: string;
   department?: string;
   /** Service Desk SLA due date. */
   due_by?: string;
@@ -356,6 +358,8 @@ export interface HubConfig {
   autoImport?: { enabled?: boolean; file?: string; settleSeconds?: number };
   /** CAB approvals on My work: besides the team, also list changes raised by these people (Service Desk names, e.g. "Matt"). */
   cab?: { alsoFrom?: string[] };
+  /** Off-path tolerance, in percent: how much of anyone's work may sit outside their platforms (default 10). */
+  offPathTolerance?: number;
   /** Saving to Service Desk from the hub (each person's own sign-in). writes: false turns it off for the team. */
   /** changeUrl: link pattern for a change, {rid} = its long ID (hub-config.json; overrides the sync's link). */
   serviceDesk?: { writes?: boolean; changeUrl?: string };
@@ -415,7 +419,9 @@ export type HubEvent = EventBase &
     | { type: 'todo.delete'; data: { id: string } }
     | { type: 'note.set'; data: { text: string } }
     | { type: 'feedback.add'; data: { id: string; text: string; page?: string } }
-    | { type: 'interrupt.log'; data: { kind: InterruptKind } }
+    | { type: 'interrupt.log'; data: { kind: InterruptKind; id?: string; who?: string; dept?: string; note?: string } }
+    | { type: 'away.set'; data: { until: string | null; kind?: AwayKind } }
+    | { type: 'interrupt.note'; data: { id: string; who?: string; dept?: string; note?: string } }
     | { type: 'focus.set'; data: { until: string | null } }
     | { type: 'kudos.add'; data: { id: string; to: string; text: string; item?: string } }
     | { type: 'ask.add'; item: string; data: { id: string; to: string; kind: AskKind; note?: string } }
@@ -434,6 +440,7 @@ export type HubEvent = EventBase &
     | { type: 'training.done'; data: { lesson: string } }
     | { type: 'config.fun'; data: Partial<import('./fun').FunConfig> }
     | { type: 'config.cab'; data: { alsoFrom: string[] } }
+    | { type: 'config.offPath'; data: { tolerance: number } }
     | { type: 'config.serviceDesk'; data: { writes: boolean } }
     | { type: 'config.features'; data: Partial<Record<import('./features').FeatureKey, boolean>> }
     | { type: 'config.appearanceDefault'; data: { appearance: import('./appearance').Appearance | null } }
@@ -529,6 +536,9 @@ export interface WorkItem {
   /** Owner comes from the Service Desk technician (reassign in Service Desk, not here). */
   ownerFromSource?: boolean;
   subcategory?: string;
+  /** Service Desk category and item, as the sync last saw them (for mapping tickets to systems). */
+  category?: string;
+  sd_item?: string;
   /** Requester's department (Service Desk), for spotting departments whose work keeps waiting. */
   department?: string;
   /** Set when the card's column comes from its Service Desk status (it can't be moved in the hub). */
@@ -563,7 +573,9 @@ export interface HubState {
   /** "This is annoying" / suggestions from the team, for the manager. */
   feedback?: Feedback[];
   /** One-click interruption tally (Teams pings, walk-ups ...). */
-  interrupts?: { user: string; kind: InterruptKind; ts: string }[];
+  interrupts?: Interrupt[];
+  /** Stepped away (lunch, a meeting): until when. While the dispatcher is away, their backup is on support. */
+  away?: Record<string, { until: string; kind: AwayKind }>;
   /** Heads-down until (ISO), per person. */
   focus?: Record<string, string>;
   /** Thank-yous between teammates. */
@@ -605,7 +617,13 @@ export interface Todo {
 }
 export const isAssigned = (t: Todo) => t.by !== t.owner;
 
+export type AwayKind = 'lunch' | 'meeting' | 'away';
+export const AWAY_LABEL: Record<AwayKind, string> = { lunch: 'At lunch', meeting: 'In a meeting', away: 'Away' };
+
 export type InterruptKind = 'teams' | 'walkup' | 'phone' | 'email';
+/** One logged interruption. who = a hub username (a teammate, the manager, the boss); dept = a department or
+ *  anyone not on the hub; note = a few words. All optional: the click alone still counts. */
+export interface Interrupt { id?: string; user: string; kind: InterruptKind; ts: string; who?: string; dept?: string; note?: string }
 export const INTERRUPT_LABEL: Record<InterruptKind, string> = { teams: 'Teams ping', walkup: 'Walk-up', phone: 'Phone call', email: 'Email' };
 
 export interface Feedback {

@@ -63,6 +63,10 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return 'updated their notes';
     case 'interrupt.log':
       return `logged an interruption (${e.data.kind})`;
+    case 'away.set':
+      return e.data.until ? `stepped away (${e.data.kind ?? 'away'})` : 'came back';
+    case 'interrupt.note':
+      return 'added a remark to an interruption';
     case 'focus.set':
       return e.data.until ? `started a focus block until ${new Date(e.data.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'ended their focus block';
     case 'ask.add':
@@ -87,6 +91,8 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return e.data.appearance ? `set the team's default theme to ${e.data.appearance.palette === 'addition' ? 'Addition Financial' : e.data.appearance.palette ?? 'custom'}` : "cleared the team's default theme";
     case 'config.serviceDesk':
       return e.data.writes ? 'turned on saving to Service Desk from the hub' : 'turned off saving to Service Desk from the hub';
+    case 'config.offPath':
+      return `set the off-path tolerance to ${e.data.tolerance}%`;
     case 'config.cab':
       return e.data.alsoFrom.length ? `set CAB approvals to also show changes raised by ${e.data.alsoFrom.join(', ')}` : 'set CAB approvals to show only changes raised by the team';
     case 'config.features':

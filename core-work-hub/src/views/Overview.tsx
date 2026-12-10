@@ -7,7 +7,8 @@ import { BUCKET_SERIES, ChartCard, GroupedColumns, Meter, RankedBars, StackedCol
 import { overview, shiftStats, STALE_DAYS } from '../model/analytics';
 import { assignStats, closedHistory, funOf, leaderboard, PERIOD_LABEL, type Period } from '../model/fun';
 import { commSummary } from '../model/comms';
-import { addDays, analysts, currentDispatch, findPerson, fmtShortDate, nextDispatch, offOn, todayISO } from '../model/logic';
+import { addDays, analysts, currentDispatch, findPerson, fmtShortDate, nextDispatch, offOn, supportNow, todayISO } from '../model/logic';
+import { AWAY_LABEL } from '../model/types';
 import { itemsCsv, toCsv } from '../model/csv';
 import { BUCKETS, BUCKET_LABEL, COLUMN_LABEL, type Bucket } from '../model/types';
 import { useNav } from '../nav';
@@ -64,6 +65,7 @@ export function Overview() {
   const showRanks = funOf(cfg).leaderboard || role === 'manager' || role === 'viewer';
   const hrs = (h?: number) => (h === undefined ? '—' : h < 1 ? `${Math.round(h * 60)}m` : `${Math.round(h)}h`);
   const disp = currentDispatch(cfg);
+  const sup = supportNow(state);
   const next = nextDispatch(cfg);
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '—';
   const delta = k.doneThisWeek - k.doneLastWeek;
@@ -182,6 +184,7 @@ export function Overview() {
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 16 }}>{name(disp.analyst)}</div>
                   <div className="small muted">until {fmtShortDate(disp.to)}</div>
+                  {sup.covering && sup.analyst && <div className="small"><span className="strong">{name(sup.analyst)}</span> covering · {sup.away ? `${AWAY_LABEL[sup.away.kind].toLowerCase()} until ${new Date(sup.away.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'off today'}</div>}
                 </div>
               </div>
               {(() => {
@@ -195,6 +198,7 @@ export function Overview() {
                 );
               })()}
               <dl className="kv small" style={{ gridTemplateColumns: '84px 1fr', marginTop: 12 }}>
+                <dt>Backup</dt><dd>{sup.backup ? name(sup.backup) : '—'}</dd>
                 <dt>Escalation</dt><dd>{name(disp.escalation)}</dd>
                 <dt>Next up</dt><dd>{next ? `${name(next.analyst)} · ${fmtShortDate(next.from)}` : '—'}</dd>
               </dl>

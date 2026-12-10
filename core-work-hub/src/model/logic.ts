@@ -1,4 +1,4 @@
-import type { Rotation, ShiftLength, Bucket, Column, DispatchShift, HubConfig, HubState, Level, Person, Priority, Role, SystemOwnership, TimeBucket, WorkItem } from './types';
+import type { AwayKind, Rotation, ShiftLength, Bucket, Column, DispatchShift, HubConfig, HubState, Level, Person, Priority, Role, SystemOwnership, TimeBucket, WorkItem } from './types';
 import { LEVEL_LABEL } from './types';
 
 // ---------------------------------------------------------------- dates
@@ -271,6 +271,36 @@ export function currentDispatch(config: HubConfig, today = todayISO()): Dispatch
     rotationShifts(config, 2).find((s) => s.from <= today && today <= s.to)
   );
 }
+export interface SupportNow {
+  /** Who handles support right now: the dispatcher, or their backup while the dispatcher is away or off. */
+  analyst?: string;
+  dispatcher?: string;
+  /** The dispatcher's backup: the shift's backup, else whoever is next in the rotation. */
+  backup?: string;
+  covering: boolean;
+  away?: { until: string; kind: AwayKind };
+  offToday: boolean;
+}
+
+/** Who is on support at this moment. If the dispatcher has stepped away (lunch, a meeting) or is off today, their
+ *  backup covers; if the backup is away or off too, the escalation point does. */
+export function supportNow(state: Pick<HubState, 'config' | 'away'>, now = new Date()): SupportNow {
+  const cfg = state.config;
+  const today = todayISO(now);
+  const cur = currentDispatch(cfg, today);
+  if (!cur) return { covering: false, offToday: false };
+  const backup = cur.backup ?? nextDispatch(cfg, today)?.analyst;
+  const awayOf = (u?: string) => { const a = u ? state.away?.[u] : undefined; return a && new Date(a.until) > now ? a : undefined; };
+  const away = awayOf(cur.analyst);
+  const offToday = !!offOn(cfg, cur.analyst, today);
+  const free = (u?: string) => !!u && u !== cur.analyst && !offOn(cfg, u, today) && !awayOf(u);
+  if (away || offToday) {
+    const cover = free(backup) ? backup : free(cur.escalation) ? cur.escalation : undefined;
+    if (cover) return { analyst: cover, dispatcher: cur.analyst, backup, covering: true, away, offToday };
+  }
+  return { analyst: cur.analyst, dispatcher: cur.analyst, backup, covering: false, away, offToday };
+}
+
 export function nextDispatch(config: HubConfig, today = todayISO()): DispatchShift | undefined {
   const cur = currentDispatch(config, today);
   const after = cur ? cur.to : today;

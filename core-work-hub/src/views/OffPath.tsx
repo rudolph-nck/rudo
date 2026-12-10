@@ -5,7 +5,8 @@ import { useUi } from '../components/actions';
 import { ChartCard, StackedRows, type Series } from '../components/charts';
 import { Avatar, PriorityChip, SourceBadge } from '../components/ui';
 import { findPerson, fmtAge, fmtShortDate } from '../model/logic';
-import { offPath, type OffScope } from '../model/offpath';
+import { noSystem, offPath, onTargetPlan, toleranceOf, type OffScope } from '../model/offpath';
+import { NoSystemView, OnTargetView } from './OffPathFix';
 import { closedAtOf } from '../model/trends';
 import { useNow } from './Notifications';
 
@@ -16,11 +17,34 @@ const SERIES: Series[] = [
 ];
 const SCOPE_LABEL: Record<OffScope, string> = { open: 'Open now', '90d': 'Closed, last 90 days', year: 'Closed this year' };
 
+type Tab = 'overview' | 'nosystem' | 'target';
+
 export function OffPath() {
+  const { state } = useHub();
+  const [tab, setTab] = useState<Tab>(() => { try { return (sessionStorage.getItem('cwh.offpath.tab') as Tab) || 'overview'; } catch { return 'overview'; } });
+  const ns = useMemo(() => noSystem(state).items.length, [state]);
+  const plan = useMemo(() => onTargetPlan(state), [state]);
+  const pick = (t: Tab) => { setTab(t); try { sessionStorage.setItem('cwh.offpath.tab', t); } catch { /* private window */ } };
+  return (
+    <div className="op-wrap">
+      <div className="seg op-tabs" role="tablist" aria-label="Off-path views">
+        <button role="tab" aria-selected={tab === 'overview'} onClick={() => pick('overview')}>Overview</button>
+        <button role="tab" aria-selected={tab === 'nosystem'} onClick={() => pick('nosystem')}>No system <span className="op-count">{ns}</span></button>
+        <button role="tab" aria-selected={tab === 'target'} onClick={() => pick('target')}>Stay within {plan.tolerance}% <span className={`op-count ${plan.moves.length ? 'warn' : ''}`}>{plan.moves.length}</span></button>
+      </div>
+      {tab === 'overview' && <OffPathOverview />}
+      {tab === 'nosystem' && <NoSystemView />}
+      {tab === 'target' && <OnTargetView />}
+    </div>
+  );
+}
+
+function OffPathOverview() {
   const { state } = useHub();
   const { openItem } = useUi();
   const now = useNow(10 * 60_000);
   const cfg = state.config;
+  const tol = toleranceOf(state);
   const [scope, setScope] = useState<OffScope>('open');
   const [who, setWho] = useState('');
   const [sys, setSys] = useState('');
@@ -44,10 +68,10 @@ export function OffPath() {
       </div>
 
       <div className="mw-tiles tr-tiles">
-        <div className={`mw-tile static ${o.totals.offPct >= 25 ? 'warn' : ''}`}>
+        <div className={`mw-tile static ${o.totals.offPct > tol ? 'warn' : ''}`}>
           <span className="t">Off-path</span>
           <span className="n">{o.totals.offPct}%</span>
-          <span className="d">{o.totals.off} of {o.totals.mapped} tickets on mapped systems</span>
+          <span className="d">{o.totals.off} of {o.totals.mapped} on mapped systems · {o.totals.offPct > tol ? `over the ${tol}% tolerance` : `within ${tol}%`}</span>
         </div>
         <div className="mw-tile static">
           <span className="t">On the right people</span>
