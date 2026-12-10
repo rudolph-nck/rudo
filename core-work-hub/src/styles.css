@@ -1499,3 +1499,10 @@ tr.bulk-off td { opacity: 0.45; }
 .sd-state.ok { background: var(--success-soft); }
 .sd-state.ok svg { color: var(--success); flex: none; margin-top: 2px; }
 .sd-post-note { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-2); }
+
+/* Assign queue */
+.assign-load { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; padding: 12px; margin-bottom: 12px; }
+.assign-person { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 10px; background: var(--surface-2, transparent); }
+.assign-person.off { opacity: 0.55; }
+.assign-table td { vertical-align: top; }
+.assign-why { margin-top: 4px; max-width: 360px; }

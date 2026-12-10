@@ -28,6 +28,7 @@ const BOARD: Section = {
     { view: 'projects', label: 'Projects' },
     { view: 'tickets', label: 'All tickets' },
     { view: 'triage', label: 'Intake' },
+    { view: 'assign', label: 'Assign' },
     { view: 'priorities', label: 'Priorities' },
   ],
 };

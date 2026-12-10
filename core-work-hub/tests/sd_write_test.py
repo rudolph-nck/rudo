@@ -138,6 +138,15 @@ try:
     check(note and note[0][3] == "Zoho-oauthtoken AT1", "sent with the person's own token (so Service Desk records them)")
     c, r = api("POST", "/api/sd/pickup", {"rid": "160433000056590076"})
     check(c == 200 and any(s[0] == "PUT" and s[1].endswith("/requests/160433000056590076/pickup") for s in seen), "Take it / Pick it up assigns them in Service Desk")
+    c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590077", "email": "trey@corp.example", "name": "Trey Smith"})
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590077")]
+    body = json.loads(put[-1][2]["input_data"]) if put else {}
+    check(c == 200 and body == {"request": {"technician": {"email_id": "trey@corp.example"}}}, "Assign sets only the technician, by email")
+    c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590078", "name": "Trey Smith"})
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590078")]
+    check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"technician": {"name": "Trey Smith"}}}, "Assign falls back to the Service Desk name")
+    c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590079", "name": "<script>"})
+    check(c == 400, "Assign refuses a bad technician name")
     c, r = api("POST", "/api/sd/note", {"rid": "999", "text": "x"})
     check(c == 502 and "not allowed" in r["error"], "Service Desk's own refusal is shown: " + r.get("error", "")[:60])
     c, r = api("POST", "/api/sd/note", {"rid": "../../admin", "text": "x"})

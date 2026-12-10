@@ -423,6 +423,16 @@ def make_handler(hub, port):
                     hub.sd.pickup(rid)
                     log(f"service desk: picked up {rid}")
                     return self.json(200, {"ok": True})
+                if action == "assign":
+                    email = str(req.get("email") or "").strip()
+                    name = str(req.get("name") or "").strip()
+                    if email and not SD_EMAIL.match(email):
+                        email = ""
+                    if not email and not (0 < len(name) <= 100 and SD_NAME.match(name)):
+                        return self.json(400, {"error": "No Service Desk technician to assign to."})
+                    hub.sd.assign(rid, email, name)
+                    log(f"service desk: assigned {rid}")
+                    return self.json(200, {"ok": True})
                 return self.json(404, {"error": "unknown"})
             except PermissionError as e:
                 return self.json(409, {"error": str(e)})
@@ -511,6 +521,8 @@ SD_APP_CRED = "CoreWorkHub-SDP-App"
 SD_USER_CRED = "CoreWorkHub-SDP-User"
 SD_SCOPES = "SDPOnDemand.requests.READ,SDPOnDemand.requests.UPDATE,SDPOnDemand.requests.CREATE"
 SD_CALLBACK_PORT = 47600
+SD_EMAIL = re.compile(r"^[^@\s<>\"]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$")
+SD_NAME = re.compile(r"^[^\x00-\x1f<>\"{}]+$")
 SD_RID = re.compile(r"^\d{1,25}$")
 
 
@@ -975,6 +987,12 @@ class ServiceDesk:
 
     def pickup(self, rid):
         return self.call("PUT", f"requests/{rid}/pickup")
+
+    def assign(self, rid, email="", name=""):
+        # Set the technician only: nothing else on the request changes. Email is exact; the name is Service Desk's
+        # display name for the technician (from the hub's people list).
+        tech = {"email_id": email} if email else {"name": name}
+        return self.call("PUT", f"requests/{rid}", {"request": {"technician": tech}})
 
 
 def _esc(s):

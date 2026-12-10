@@ -63,6 +63,31 @@ export function useSdPickup() {
   }, [sd]);
 }
 
+/**
+ * Make Service Desk match a hub assignment: yourself → pick up; someone else → set them as technician (as you).
+ * Only for Service Desk tickets with no technician yet. Returns 'done', 'skipped' (not connected / not an SD ticket),
+ * or Service Desk's error text. Callers decide what to tell the person.
+ */
+export function useSdAssign() {
+  const sd = useSd();
+  const { me, state } = useHub();
+  return useCallback(async (item: WorkItem, username: string): Promise<'done' | 'skipped' | string> => {
+    if (!sd.canWrite(item) || !sd.api || item.ownerFromSource) return 'skipped';
+    const rid = sdRid(item)!;
+    try {
+      if (username === me) await sd.api.pickup(rid);
+      else {
+        const p = state.config.people.find((x) => x.username === username);
+        if (!p) return 'skipped';
+        await sd.api.assign(rid, { email: p.email, name: p.sdName || p.name });
+      }
+      return 'done';
+    } catch (e) {
+      return (e as Error).message || 'Service Desk said no';
+    }
+  }, [sd, me, state.config.people]);
+}
+
 export function SdConnectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const sd = useSd();
   const { role } = useHub();

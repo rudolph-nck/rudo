@@ -1,9 +1,9 @@
 // "Who owns this?" at the top of a ticket: the owner (and whether they've acknowledged it), the Service Desk
 // technician and whether it matches, who knows the system, and who's helping. The owner actions live here too.
-import { useSdPickup } from './ServiceDesk';
+import { useSdAssign, useSdPickup } from './ServiceDesk';
 import { useHub } from '../store/hub';
 import { useUi } from './actions';
-import { Avatar, Icon, srcName } from './ui';
+import { Avatar, Icon, srcName, toast } from './ui';
 import { TeamsButton } from './Teams';
 import { assignable, findPerson, personForSourceName } from '../model/logic';
 import { asksOn, isOpenAsk } from '../model/asks';
@@ -15,6 +15,7 @@ export function OwnershipCard({ item, onClose }: { item: WorkItem; onClose: () =
   const { state, me, grader, readOnly, commit } = useHub();
   const { pickUp } = useUi();
   const sdPickup = useSdPickup();
+  const sdAssign = useSdAssign();
   const cfg = state.config;
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '';
   const mine = item.owner === me;
@@ -57,8 +58,12 @@ export function OwnershipCard({ item, onClose }: { item: WorkItem; onClose: () =
           {grader && !readOnly && !item.ownerFromSource && (
             <select className="input own-select" aria-label="Owner" value={item.owner ?? ''} onChange={async (e) => {
               const owner = e.target.value || null;
-              // Choosing yourself on an unassigned Service Desk ticket also assigns it to you there.
-              if (await commit([{ type: 'item.update', item: item.id, data: { owner } }]) && owner === me && sd && !tech) await sdPickup(item);
+              // Choosing someone on an unassigned Service Desk ticket also sets them as technician there.
+              if (await commit([{ type: 'item.update', item: item.id, data: { owner } }]) && owner && sd && !tech) {
+                const r = await sdAssign(item, owner);
+                if (r === 'done') toast(`Assigned in Service Desk too (#${item.source_id}).`);
+                else if (r !== 'skipped') toast(`Assigned in the hub, but Service Desk said: ${r}`);
+              }
             }}>
               <option value="">No owner</option>
               {assignable(cfg).map((p) => <option key={p.username} value={p.username}>{p.name}</option>)}

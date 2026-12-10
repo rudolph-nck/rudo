@@ -214,7 +214,8 @@ With this on, **Log update → Post to Service Desk as you** puts the note on th
 How it stays safe:
 - Each person signs in once with their own Zoho account. The hub can only do what their own Service Desk role allows.
 - Scopes are `SDPOnDemand.requests.READ`, `.UPDATE` and `.CREATE`. There is **no DELETE**.
-- Wave 1 uses only two actions: add a note, and pick up (assign to me). It never changes status or closes a ticket.
+- It does three things only: add a note, pick up (assign to me), and set the technician when the manager or dispatcher assigns a ticket (Board → Assign, or the Owner list on a ticket). It never changes status or closes a ticket.
+- Assigning to someone else matches them by their work email in the hub's people list, or else their Service Desk name (Settings → people). The assigner's own Service Desk role must allow assigning.
 - Secrets live only in each user's Windows Credential Manager: `CoreWorkHub-SDP-App` (the team app) and `CoreWorkHub-SDP-User` (their sign-in). They never go in the shared folder, the page or the logs.
 - The calls go from the person's own PC (the desktop-icon helper), not from a server.
 - **Settings → Ticket data → "Let people save to Service Desk from the hub"** turns it off for everyone at once. The hub then goes back to "I posted it".
