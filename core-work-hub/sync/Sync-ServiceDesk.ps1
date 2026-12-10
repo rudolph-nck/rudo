@@ -60,6 +60,9 @@ param(
   [switch] $ListChanges,
   # Most open changes to read approvals for (2 API calls each).
   [int] $MaxChanges = 60,
+  # Link pattern for a change. {rid} = Service Desk's long internal ID. Default: <BaseUrl>/ChangeDetails.cc?CHANGEID={rid}.
+  # If change links don't open, open a change in Service Desk, copy the address bar, and put {rid} where its long ID is.
+  [string] $ChangeUrl = '',
   # Prints every technician on the group's last 500 requests: their exact Service Desk name, ID and email, and how
   # many tickets they have. Use it to check how a person appears in Service Desk. Writes nothing.
   [switch] $ListTechnicians,
@@ -201,7 +204,7 @@ function Get-LastRequesterNote([string] $RequestId) {
 
 # --- Change approvals (CAB). Field names follow the SDP v3 changes API; anything missing is skipped, not fatal.
 $changesApi = "$($BaseUrl.TrimEnd('/'))/api/v3/changes"
-$ChangeUrl = "$($BaseUrl.TrimEnd('/'))/ui/changes/{rid}/details"
+if (-not $ChangeUrl) { $ChangeUrl = "$($BaseUrl.TrimEnd('/'))/ChangeDetails.cc?CHANGEID={rid}" }
 $DoneChange = '^(completed|closed|cancell?ed|rejected|denied|resolved)$'
 
 function Invoke-SdpGet([string] $Uri, [hashtable] $ListInfo) {
@@ -229,6 +232,21 @@ function Get-OpenChanges([int] $Max = 200) {
       $st = Get-Name (Get-Val $_ 'status'); $sg = Get-Name (Get-Val $_ 'stage')
       -not ($st -match $DoneChange) -and -not ($sg -match '^close')
     })
+}
+
+# Who raised a change. The change list often leaves this out, so read the change itself when it's missing.
+function Get-ChangeRequester($c, [string] $rid) {
+  foreach ($src in @($c, $null)) {
+    if ($null -eq $src) {
+      try { $src = Get-Val (Invoke-SdpGet "$changesApi/$rid" $null) 'change' } catch { return $null }
+      if (-not $src) { return $null }
+    }
+    foreach ($f in 'change_requester', 'requester', 'requested_by', 'created_by') {
+      $n = Get-Name (Get-Val $src $f)
+      if ($n) { return $n }
+    }
+  }
+  return $null
 }
 
 # One change as the hub sees it, with every approver at every approval level.
@@ -263,11 +281,12 @@ function Read-Change($c) {
   $id = if ($dv -and $dv.PSObject.Properties['display_value']) { [string]$dv.display_value } elseif ($dv) { [string]$dv } else { $rid }
   $o = [ordered]@{
     id        = $id
+    rid       = $rid
     url       = $ChangeUrl.Replace('{rid}', [uri]::EscapeDataString($rid))
     title     = Hide-Numbers ([string](Get-Val $c 'title'))
     status    = Get-Name (Get-Val $c 'status')
     stage     = Get-Name (Get-Val $c 'stage')
-    requester = (Get-Name (Get-Val $c 'change_requester')) ?? (Get-Name (Get-Val $c 'requester'))
+    requester = Get-ChangeRequester $c $rid
     owner     = Get-Name (Get-Val $c 'change_owner')
     created   = Get-Time (Get-Val $c 'created_time')
     approvers = @($approvers)
@@ -293,6 +312,7 @@ if ($ListChanges) {
   foreach ($c in ($open | Select-Object -First 15)) {
     try { $x = Read-Change $c } catch { Write-Log "  could not read approvals for change $(Get-Val $c 'id'): $($_.Exception.Message)$(Get-ScopeHint $_)"; continue }
     Write-Log ("  #{0}  {1}  [stage: {2} | status: {3}{4}]" -f $x.id, $x.title, $x.stage, $x.status, $(if ($x.approval_status) { " | approval: $($x.approval_status)" } else { '' }))
+    Write-Log ("      raised by: {0}   link: {1}" -f $(if ($x.requester) { $x.requester } else { '(not known)' }), $x.url)
     if (-not $x.approvers.Count) { Write-Log '      (no approvers yet)' }
     foreach ($a in $x.approvers) { Write-Log ("      {0} <{1}>  {2}  ({3})" -f $a.name, $a.email, $a.status, $a.level) }
   }

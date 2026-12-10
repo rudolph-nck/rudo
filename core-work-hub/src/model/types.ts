@@ -102,6 +102,8 @@ export interface ChangeApprover {
 /** An open Service Desk change, as the sync script writes it. */
 export interface SourceChange {
   id: string;
+  /** Service Desk's long internal ID (newer syncs). */
+  rid?: string;
   url: string;
   title: string;
   status?: string;
@@ -355,7 +357,8 @@ export interface HubConfig {
   /** CAB approvals on My work: besides the team, also list changes raised by these people (Service Desk names, e.g. "Matt"). */
   cab?: { alsoFrom?: string[] };
   /** Saving to Service Desk from the hub (each person's own sign-in). writes: false turns it off for the team. */
-  serviceDesk?: { writes?: boolean };
+  /** changeUrl: link pattern for a change, {rid} = its long ID (hub-config.json; overrides the sync's link). */
+  serviceDesk?: { writes?: boolean; changeUrl?: string };
   /**
    * Service Desk statuses that put a card in a column automatically (case-insensitive; a trailing * matches
    * any ending, e.g. "Waiting*"). Closed statuses always mean Done.

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultConfig } from '../src/model/config';
 import { replay } from '../src/model/replay';
-import { approvalsFor, isPendingApproval, otherTeamApprovals } from '../src/model/approvals';
+import { approvalsFor, changeLink, isPendingApproval, otherTeamApprovals } from '../src/model/approvals';
 import type { SourceChange, TicketsSnapshot } from '../src/model/types';
 
 const now = new Date();
@@ -65,5 +65,16 @@ describe('change approvals', () => {
     expect(otherTeamApprovals(s, 'nick')).toBe(2);
     const s2 = replay(cfg, snap, [ev('wes', ['Dana'])]);
     expect(s2.config.cab).toBeUndefined(); // only the manager changes it
+  });
+
+  it('change links: old /ui/changes form is rewritten; hub-config pattern wins', () => {
+    const cfg = defaultConfig();
+    const c: SourceChange = { id: 'CH-9', url: 'https://sd.example/app/itdesk/ui/changes/160433000012345/details', title: '', approvers: [] };
+    expect(changeLink(cfg, c)).toBe('https://sd.example/app/itdesk/ChangeDetails.cc?CHANGEID=160433000012345');
+    cfg.serviceDesk = { changeUrl: 'https://sd.example/app/itdesk/ui/changes/{rid}/overview' };
+    expect(changeLink(cfg, c)).toBe('https://sd.example/app/itdesk/ui/changes/160433000012345/overview');
+    expect(changeLink(cfg, { ...c, url: 'https://x/ChangeDetails.cc?CHANGEID=5', rid: '5' })).toBe('https://sd.example/app/itdesk/ui/changes/5/overview');
+    cfg.serviceDesk = { changeUrl: 'javascript:alert(1)' };
+    expect(changeLink(cfg, c)).toBe('https://sd.example/app/itdesk/ChangeDetails.cc?CHANGEID=160433000012345');
   });
 });

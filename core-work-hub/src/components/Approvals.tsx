@@ -2,7 +2,7 @@
 // Read-only. The button opens the change in Service Desk, where the approval is done.
 import { useHub } from '../store/hub';
 import { Icon } from './ui';
-import { approvalsFor, isPendingApproval, otherTeamApprovals, raisedByTeam } from '../model/approvals';
+import { approvalsFor, changeLink, isPendingApproval, otherTeamApprovals, raisedByTeam } from '../model/approvals';
 import { isAdmin } from '../sections';
 
 const ago = (iso?: string) => {
@@ -63,15 +63,15 @@ export function ApprovalsPanel() {
                 </div>
                 <div className="appr-title">{c.title || '(no title)'}</div>
                 <div className="small muted">
-                  {c.requester && <>Raised by {c.requester}</>}
-                  {c.start && <>{c.requester ? ' · ' : ''}<span className={soon ? 'appr-soon' : undefined}>Scheduled {at(c.start)}</span></>}
+                  <span className="appr-by">Raised by {c.requester || 'someone Service Desk didn’t name'}</span>
+                  {c.start && <> · <span className={soon ? 'appr-soon' : undefined}>Scheduled {at(c.start)}</span></>}
                   {approval.level && <> · {approval.level}</>}
                   {others.length > 0 && <> · {others.length <= 3 ? others.map((o) => `${o.name}: ${o.status}`).join(', ') : waitingOthers ? `${waitingOthers} others still to approve` : 'the others have answered'}</>}
                 </div>
               </div>
               <div className="appr-side">
                 {since && <span className={'chip ' + (late ? 'warn' : 'src')} title={`Waiting since ${at(since)}`}>Waiting {ago(since)}</span>}
-                <a className="btn primary sm" href={c.url} target="_blank" rel="noopener noreferrer" aria-label={`Open change ${c.id} in Service Desk`}>
+                <a className="btn primary sm" href={changeLink(state.config, c)} target="_blank" rel="noopener noreferrer" aria-label={`Open change ${c.id} in Service Desk`}>
                   <Icon name="link" size={14} /> Open in Service Desk
                 </a>
               </div>

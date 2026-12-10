@@ -66,3 +66,16 @@ export function approvalsFor(state: HubState, me: string, includeOtherTeams = fa
   }
   return out.sort((a, b) => (a.since ?? '').localeCompare(b.since ?? ''));
 }
+
+/**
+ * Where "Open in Service Desk" goes for a change. hub-config.json can set serviceDesk.changeUrl ("…{rid}…");
+ * otherwise the sync's link, except the old …/ui/changes/<id>/details form, which Service Desk doesn't serve.
+ */
+export function changeLink(cfg: HubConfig, c: SourceChange): string {
+  const old = /^(.*)\/ui\/changes\/(\d+)\/details\/?$/.exec(c.url ?? '');
+  const rid = c.rid || old?.[2];
+  const tpl = cfg.serviceDesk?.changeUrl?.trim();
+  if (tpl && rid && /^https?:\/\//i.test(tpl)) return tpl.replace(/\{rid\}/g, encodeURIComponent(rid));
+  if (old) return `${old[1]}/ChangeDetails.cc?CHANGEID=${encodeURIComponent(old[2])}`;
+  return c.url;
+}
