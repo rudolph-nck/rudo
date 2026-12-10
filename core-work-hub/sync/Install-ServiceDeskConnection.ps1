@@ -31,6 +31,9 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# Keep the window open at the end (and on any error), so a double-click or "Run with PowerShell" shows the result.
+function Wait-Close { try { [void](Read-Host 'Press Enter to close') } catch { } }
+trap { Write-Host ''; Write-Host "Stopped: $($_.Exception.Message)" -ForegroundColor Red; Write-Host 'Nothing was saved. Fix that and run this again.'; Wait-Close; exit 1 }
 
 # -MemberDefinition already imports System.Runtime.InteropServices; adding it again fails on PowerShell 7.6+.
 Add-Type -Namespace CoreWorkHub -Name SdAppCred -MemberDefinition @'
@@ -66,6 +69,7 @@ if ($Remove) {
   $a = [CoreWorkHub.SdAppCred]::Delete($CredentialName)
   $u = [CoreWorkHub.SdAppCred]::Delete('CoreWorkHub-SDP-User')
   Write-Host ($(if ($a -or $u) { 'Removed. The hub can no longer save to Service Desk from this PC.' } else { 'Nothing to remove on this PC.' })) -ForegroundColor Green
+  Wait-Close
   return
 }
 
@@ -103,5 +107,9 @@ $clientSecret = $null
 
 Write-Host ''
 Write-Host "Done. Saved in Windows Credential Manager as '$CredentialName' (this Windows user on this PC only)." -ForegroundColor Green
-Write-Host 'Next: open the hub from the desktop icon (restart it if it was open), then click Connect on My work,'
-Write-Host 'or the profile menu -> Service Desk connection. Sign in to Zoho and click Accept.'
+Write-Host ''
+Write-Host 'This PC is set up, but you are NOT connected yet. Two more steps:' -ForegroundColor Yellow
+Write-Host '  1. Double-click "Restart Core Work Hub.bat" in the hub folder (once, after the update).'
+Write-Host '  2. In the hub: My work -> Connect (or your picture -> Service Desk connection -> Connect Service Desk).'
+Write-Host '     A Zoho tab opens: sign in, click Accept, then go back to the hub. It says Connected.'
+Wait-Close

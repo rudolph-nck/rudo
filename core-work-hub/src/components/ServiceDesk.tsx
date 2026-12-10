@@ -89,10 +89,15 @@ export function SdConnectDialog({ open, onClose }: { open: boolean; onClose: () 
     <Modal open={open} onClose={onClose} title="Service Desk connection" footer={<button className="btn" onClick={onClose}>Close</button>}>
       {!sd.api ? (
         <p style={{ margin: 0 }}>Open the hub from the desktop icon to connect Service Desk.</p>
+      ) : st?.helperOld ? (
+        <div className="stack">
+          <p style={{ margin: 0 }}><strong>One more step: restart the hub.</strong> The hub was updated, but the helper running on this PC is still the old one.</p>
+          <p className="small muted" style={{ margin: 0 }}>Double-click <strong>Restart Core Work Hub.bat</strong> in the hub folder (I:\Core\Hub), then come back here and click Connect.</p>
+        </div>
       ) : !st?.appInstalled ? (
         <div className="stack">
           <p style={{ margin: 0 }}>Service Desk isn’t set up on this PC yet.</p>
-          <p className="small muted" style={{ margin: 0 }}>{role === 'manager' ? 'Run Install-ServiceDeskConnection.ps1 on this PC, signed in as this person (see the Service Desk write setup guide).' : 'Ask your manager to set it up on this PC. It takes a minute.'}</p>
+          <p className="small muted" style={{ margin: 0 }}>{role === 'manager' ? 'Run Setup\\Install-ServiceDeskConnection.ps1 on this PC, signed in as this person. If you already did, it didn’t finish: run it again from a PowerShell window so you can see any message.' : 'Ask your manager to set it up on this PC. It takes a minute.'}</p>
         </div>
       ) : st.connected ? (
         <div className="stack">

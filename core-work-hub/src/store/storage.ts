@@ -39,6 +39,8 @@ export interface HubStore {
 }
 
 export interface SdStatus {
+  /** The desktop helper predates Service Desk writes: restart it to finish the update. */
+  helperOld?: boolean;
   baseUrl: string;
   /** hub-config.json doesn't turn it off (the team switch in Settings is checked in the page too). */
   writesOn: boolean;
@@ -463,7 +465,7 @@ export class LauncherStore implements HubStore {
   sd: ServiceDeskApi = {
     status: async () => {
       const r = await this.call('/api/sd/status');
-      return r.ok ? ((await r.json()) as SdStatus) : { baseUrl: '', writesOn: false, appInstalled: false, connected: false };
+      return r.ok ? ((await r.json()) as SdStatus) : { baseUrl: '', writesOn: false, appInstalled: false, connected: false, helperOld: r.status === 404 };
     },
     connect: async () => {
       const r = await this.call('/api/sd/connect', { method: 'POST' });
