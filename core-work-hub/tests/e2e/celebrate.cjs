@@ -27,7 +27,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   // Finish something: a smaller "Done!" pop.
   const t = p.locator('section[aria-labelledby="mw-all-h"] .mw-title').first();
   await t.click(); await p.waitForSelector('dialog[open]');
-  await p.locator('dialog[open]').getByRole('group', { name: 'Move to column' }).getByRole('button', { name: 'Done' }).click();
+  await p.locator('dialog[open]').getByLabel('Move to').selectOption('Done');
   const confirm = p.locator('dialog[open]').last().getByRole('button', { name: /^(Move to Done|Done|Close it|Mark done|Confirm)/ });
   if (await confirm.count()) await confirm.first().click().catch(() => {});
   await p.waitForSelector('.cele', { timeout: 3000 }).catch(() => {});

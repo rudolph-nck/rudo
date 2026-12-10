@@ -89,7 +89,8 @@ export function Avatar({ user, config, size, external }: { user?: string; config
     </span>
   );
 }
-export const PriorityChip = ({ p }: { p?: Priority }) => (p ? <span className={`chip ${p.toLowerCase()}`}>{p}</span> : null);
+const P_TIP: Record<Priority, string> = { P1: 'P1 Critical: system down or member-facing outage; all hands', P2: 'P2 High: a department or process badly affected, or a hard deadline', P3: 'P3 Medium: one team or user affected, workaround exists', P4: 'P4 Low: requests, questions, small changes' };
+export const PriorityChip = ({ p }: { p?: Priority }) => (p ? <span className={`chip ${p.toLowerCase()}`} title={P_TIP[p]}>{p}</span> : null);
 export const BucketDot = ({ b }: { b?: Bucket }) => (
   <span className={`dot ${b ?? 'none'}`} title={b ?? 'Not graded'} aria-label={b ? `${b} bucket` : 'Not graded'} role="img" />
 );

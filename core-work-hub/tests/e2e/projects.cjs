@@ -60,7 +60,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/Status/.test(await p.locator('.q-facts').innerText()) && (await p.locator('.q-item .q-status').count()) > 0, 'Intake shows each ticket’s status');
   await p.getByRole('button', { name: 'Open details' }).click();
   await p.waitForSelector('dialog[open]');
-  check(/Source status/.test(await p.locator('dialog[open]').innerText()), 'Open details shows the full ticket details from Intake');
+  check(/(Service Desk|Wrike) status|Status/.test(await p.locator('dialog[open]').innerText()), 'Open details shows the full ticket details from Intake');
   console.log('errors', errs);
   if (errs.length) process.exitCode = 1;
   await b.close();

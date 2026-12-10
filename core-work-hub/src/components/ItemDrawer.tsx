@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from './actions';
 import { daysBetween, findPerson, fmtShortDate, isOverdue, systemName, todayISO } from '../model/logic';
-import { COLUMNS, COLUMN_LABEL, TIME_BUCKETS, type TimeBucket, type WorkItem } from '../model/types';
+import { TIME_BUCKETS, type TimeBucket, type WorkItem } from '../model/types';
 import { Avatar, BucketDot, Icon, Modal, PriorityChip, SourceBadge, toast } from './ui';
 import { GradeForm, draftFrom, effectiveGrade, type Draft } from './GradeForm';
 import { describeEvent } from './describe';
@@ -12,6 +12,8 @@ import { ExpediteBanner, ExpediteDialog } from './Expedite';
 import { CommitDialog, ReprioritizeDialog } from './PriorityActions';
 import { ageOf, dayNo } from '../model/priority';
 import { OwnershipCard } from './Ownership';
+import { StatusFlow } from './StatusFlow';
+import { PriorityAndScore } from './PriorityExplain';
 import { AskSection, MentionText } from './Asks';
 import { MentionTextarea } from './MentionInput';
 
@@ -20,7 +22,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
   const [forcing, setForcing] = useState(false);
   const [repri, setRepri] = useState(false);
   const [committing, setCommitting] = useState(false);
-  const { requestMove, openNew, openItem } = useUi();
+  const { openNew, openItem } = useUi();
   const cfg = state.config;
   const [draft, setDraft] = useState<Draft>(() => draftFrom(item));
   const [gradeOpen, setGradeOpen] = useState(initialTab === 'grade' || (!item.graded && grader && item.column === 'Intake'));
@@ -81,16 +83,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
           In {item.statusDriven} because Service Desk says “{item.source_status}”. Change the status in Service Desk to move it.
         </div>
       )}
-      <div className="row wrap">
-        <span className="label">Column</span>
-        <div className="seg" role="group" aria-label="Move to column">
-          {COLUMNS.map((c) => (
-            <button key={c} aria-pressed={item.column === c} disabled={readOnly} onClick={() => requestMove(item, c)}>
-              {COLUMN_LABEL[c]}
-            </button>
-          ))}
-        </div>
-      </div>
+      <StatusFlow item={item} />
       {item.hold && (
         <div className="banner warn">
           {item.column === 'On Hold' ? 'On hold' : 'Taken off Doing'} since {new Date(item.hold.since).toLocaleDateString()} by {name(item.hold.user)}
@@ -108,11 +101,9 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         </dd>
         <dt>System</dt>
         <dd>{systemName(cfg.systems, item.system) ?? '—'}</dd>
-        <dt>Score</dt>
-        <dd>{item.score !== undefined ? `${item.score} (impact ${item.impact} × urgency ${item.urgency} ÷ effort ${item.effort})` : '—'}</dd>
         <dt>Requester</dt>
         <dd>{item.requester ?? '—'}</dd>
-        <dt>Source status</dt>
+        <dt>{item.source === 'SD' ? 'Service Desk status' : item.source === 'Wrike' ? 'Wrike status' : 'Status'}</dt>
         <dd>{item.source_status}</dd>
         <dt>Age</dt>
         <dd>
@@ -128,6 +119,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
           </>
         )}
       </dl>
+      <PriorityAndScore item={item} />
       {item.description && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{item.description}</p>}
 
       {(() => {

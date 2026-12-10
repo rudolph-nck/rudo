@@ -90,7 +90,7 @@ const check = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1
   await nick.locator('article.card', { hasText: 'Alpha' }).getByRole('button', { name: 'Alpha outage', exact: true }).click();
   await nick.getByLabel('Owner', { exact: true }).selectOption('wes');
   await nick.waitForTimeout(200);
-  await nick.getByRole('group', { name: 'Move to column' }).getByRole('button', { name: 'Doing' }).click();
+  await nick.locator('dialog[open]').getByLabel('Move to').selectOption('Doing');
   await nick.getByRole('heading', { name: 'WIP limit exceeded' }).waitFor();
   check(true, 'WIP limit warning shown');
   check(await nick.getByRole('button', { name: 'Override and move' }).isDisabled(), 'override requires a reason');
