@@ -85,6 +85,8 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return e.data.deleted ? `removed the routine “${e.data.title}”` : `saved the routine “${e.data.title}”`;
     case 'config.appearanceDefault':
       return e.data.appearance ? `set the team's default theme to ${e.data.appearance.palette === 'addition' ? 'Addition Financial' : e.data.appearance.palette ?? 'custom'}` : "cleared the team's default theme";
+    case 'config.serviceDesk':
+      return e.data.writes ? 'turned on saving to Service Desk from the hub' : 'turned off saving to Service Desk from the hub';
     case 'config.cab':
       return e.data.alsoFrom.length ? `set CAB approvals to also show changes raised by ${e.data.alsoFrom.join(', ')}` : 'set CAB approvals to show only changes raised by the team';
     case 'config.features':

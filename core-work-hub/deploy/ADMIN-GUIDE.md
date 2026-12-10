@@ -207,6 +207,47 @@ Start-ScheduledTask -TaskName 'Core Work Hub - Service Desk sync'
 
 Runs every 15 minutes, 7:00–18:00, Monday–Friday, as the current user. Log: `%LOCALAPPDATA%\CoreWorkHub\sync.log`. If the sync PC is off, the hub keeps working on the last snapshot; Nick can also import a CSV in **Settings → Ticket data**.
 
+## 7b. Saving to Service Desk from the hub (each person, as themselves)
+
+With this on, **Log update → Post to Service Desk as you** puts the note on the ticket, and **Pick it up / Take it** assigns the ticket in Service Desk. Both happen under the person's own name, so the history in Service Desk shows who did what. Nobody does it twice.
+
+How it stays safe:
+- Each person signs in once with their own Zoho account. The hub can only do what their own Service Desk role allows.
+- Scopes are `SDPOnDemand.requests.READ`, `.UPDATE` and `.CREATE`. There is **no DELETE**.
+- Wave 1 uses only two actions: add a note, and pick up (assign to me). It never changes status or closes a ticket.
+- Secrets live only in each user's Windows Credential Manager: `CoreWorkHub-SDP-App` (the team app) and `CoreWorkHub-SDP-User` (their sign-in). They never go in the shared folder, the page or the logs.
+- The calls go from the person's own PC (the desktop-icon helper), not from a server.
+- **Settings → Ticket data → "Let people save to Service Desk from the hub"** turns it off for everyone at once. The hub then goes back to "I posted it".
+
+### Register the app once (Zoho API Console)
+1. Go to https://api-console.zoho.com and sign in as the Service Desk admin.
+2. Choose **Add Client → Server-based Applications**.
+   - Client Name: `Core Work Hub`
+   - Homepage URL: `http://localhost:47600`
+   - Authorized Redirect URIs: `http://localhost:47600/callback` (exactly this)
+3. Click **Create** and keep the tab open for the Client ID and Client Secret. Don't email them or paste them in Teams. Type them on each PC.
+
+This is a different app from the read-only Self Client the sync uses (step 6). Leave that one alone.
+
+### On each PC (5 minutes, signed in as that person)
+1. Copy `Install-ServiceDeskConnection.ps1` to the PC. Any folder works; it is not secret.
+2. Run `powershell -ExecutionPolicy Bypass -File .\Install-ServiceDeskConnection.ps1` and type the Client ID and Client Secret.
+   - Different address? Add `-ServiceDeskUrl https://…/app/itdesk`.
+   - EU data centre? Add `-AccountsUrl https://accounts.zoho.eu`.
+3. Restart the hub from the desktop icon.
+4. On My work, click **Connect**. Zoho opens. They sign in and click **Accept**. The hub says Connected.
+
+To take it off a PC: run `Install-ServiceDeskConnection.ps1 -Remove`, or the person clicks **Disconnect** under the profile menu → Service Desk connection.
+
+### Pilot first (Nick)
+1. Set up Nick's PC only, and connect.
+2. On a test ticket: Log update → Post to Service Desk as you. In Service Desk, check that the note shows under Nick's name, that the requester can see it, and that the requester email went out as normal.
+3. Take an unassigned test ticket in the hub. Check in Service Desk that the technician is now Nick.
+4. If anything looks wrong, untick the team switch in Settings. Everyone is back to the manual flow straight away.
+5. Then roll out to the team.
+
+If Service Desk says a technician "doesn't have permission", that person's Service Desk role can't do it by hand either. Fix the role in Service Desk.
+
 ## 8. Wrike (optional)
 
 **Today (no API):** in Wrike, export the Projects view to Excel, then in the hub go to **Settings → Ticket data**, choose **Wrike export**, and pick the `.xlsx`. The hub reads each project’s Wrike ID from its link, skips group-heading rows and cancelled projects, and matches assignees (save any new name matches once). Re-import whenever the Wrike list changes; hub grades and ranks stay attached by Wrike ID.

@@ -31,10 +31,40 @@ export interface HubStore {
   /** Desktop icon only: Teams channel posts through a webhook saved on this PC. */
   teamsStatus?(): Promise<{ configured: boolean; file: string }>;
   teamsPost?(text: string): Promise<void>;
+  /** Desktop icon only: the person's own Service Desk sign-in on this PC, and the few things the hub may do with it. */
+  sd?: ServiceDeskApi;
   /** A file in the hub folder's import\ folder: size and time without reading it, then its bytes. */
   statImport?(name: string): Promise<{ lastModified: number; size: number } | undefined>;
   readImport?(name: string): Promise<ArrayBuffer>;
 }
+
+export interface SdStatus {
+  baseUrl: string;
+  /** hub-config.json doesn't turn it off (the team switch in Settings is checked in the page too). */
+  writesOn: boolean;
+  /** Install-ServiceDeskConnection.ps1 has been run on this PC. */
+  appInstalled: boolean;
+  connected: boolean;
+  connectedAt?: string;
+  waiting?: boolean;
+  error?: string | null;
+}
+export interface ServiceDeskApi {
+  status(): Promise<SdStatus>;
+  /** Returns the Zoho sign-in address to open. */
+  connect(): Promise<string>;
+  disconnect(): Promise<void>;
+  /** A note on the request (requester-visible by default), posted as the signed-in person. */
+  note(rid: string, text: string, toRequester?: boolean): Promise<void>;
+  /** Assign the request to the signed-in person. */
+  pickup(rid: string): Promise<void>;
+}
+
+const demoFlag = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
+const setDemoFlag = (k: string, v: boolean) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* ignore */ } };
+/** What the demo "sent" to Service Desk (tests read it). */
+export const demoSdLog: { action: string; rid: string; text?: string; toRequester?: boolean }[] = [];
+if (typeof window !== 'undefined') (window as unknown as { __cwhDemoSd: typeof demoSdLog }).__cwhDemoSd = demoSdLog;
 
 export const IMPORT_DIR = 'import';
 /** Export file names allowed in import\: plain names, .csv or .xlsx. */
@@ -226,6 +256,14 @@ export class DemoStore implements HubStore {
   kind = 'demo' as const;
   label = 'Demo data (this browser only)';
   writable = true;
+  /** Pretend Service Desk: connecting is instant and nothing is sent anywhere. */
+  sd: ServiceDeskApi = {
+    status: async () => ({ baseUrl: 'https://servicedesk.example.com/app/itdesk', writesOn: true, appInstalled: true, connected: demoFlag('cwh.demo.sdConnected') }),
+    connect: async () => { setDemoFlag('cwh.demo.sdConnected', true); return ''; },
+    disconnect: async () => { setDemoFlag('cwh.demo.sdConnected', false); },
+    note: async (rid, text, toRequester) => { demoSdLog.push({ action: 'note', rid, text, toRequester }); },
+    pickup: async (rid) => { demoSdLog.push({ action: 'pickup', rid }); },
+  };
   constructor(private seed: () => { config: HubConfig; snapshot: TicketsSnapshot; events: HubEvent[] }) {
     if (!localStorage.getItem(DEMO_PREFIX + 'config')) this.reset();
   }
@@ -421,6 +459,25 @@ export class LauncherStore implements HubStore {
   async teamsPost(text: string) {
     const r = await this.call('/api/teams-post', { method: 'POST', body: JSON.stringify({ text }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Could not post to Teams');
+  }
+  sd: ServiceDeskApi = {
+    status: async () => {
+      const r = await this.call('/api/sd/status');
+      return r.ok ? ((await r.json()) as SdStatus) : { baseUrl: '', writesOn: false, appInstalled: false, connected: false };
+    },
+    connect: async () => {
+      const r = await this.call('/api/sd/connect', { method: 'POST' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error ?? 'Could not start the Service Desk sign-in');
+      return j.url as string;
+    },
+    disconnect: async () => { await this.call('/api/sd/disconnect', { method: 'POST' }); },
+    note: async (rid, text, toRequester = true) => this.sdPost('note', { rid, text, toRequester }),
+    pickup: async (rid) => this.sdPost('pickup', { rid }),
+  };
+  private async sdPost(action: string, body: object) {
+    const r = await this.call('/api/sd/' + action, { method: 'POST', body: JSON.stringify(body) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Service Desk didn’t accept it');
   }
   async restart() {
     const r = await this.call('/api/restart', { method: 'POST' });

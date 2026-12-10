@@ -57,6 +57,7 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     source: 'SD',
     source_id: id,
     source_url: `https://servicedesk.example.com/WorkOrder.do?woMode=viewWO&woID=${id}`,
+    source_rid: `16043300000${id}`,
     title,
     requester: req,
     source_status: status,

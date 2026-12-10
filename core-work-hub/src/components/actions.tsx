@@ -4,6 +4,7 @@ import { addDays, checkWip, rankKeyAt, rankedList, todayISO, findPerson } from '
 import { BUCKETS, BUCKET_LABEL, COLUMN_LABEL, isRanked, type Bucket, type Column, type NewEvent, type Source, type WorkItem } from '../model/types';
 import { Icon, Modal, toast } from './ui';
 import { ItemDrawer } from './ItemDrawer';
+import { useSdPickup } from './ServiceDesk';
 
 interface UiCtx {
   openItem: (id: string, tab?: 'grade') => void;
@@ -57,6 +58,7 @@ interface PendingOverride {
 
 export function UiProvider({ children }: { children: ReactNode }) {
   const { state, me, grader, readOnly, commit } = useHub();
+  const sdPickup = useSdPickup();
   const [itemId, setItemId] = useState<string>();
   const [itemTab, setItemTab] = useState<'grade' | undefined>();
   const [newOpen, setNewOpen] = useState<{ parent?: WorkItem } | null>(null);
@@ -184,10 +186,13 @@ export function UiProvider({ children }: { children: ReactNode }) {
       }
       const extra: NewEvent[] = item.owner ? [] : [{ type: 'item.update', item: item.id, data: { owner: me } }];
       const ok = await requestMove({ ...item, owner: me }, 'Doing', { extra });
-      if (ok) toast(item.source === 'SD' && !item.ownerFromSource ? `Picked up. Set yourself as technician on #${item.source_id} in Service Desk too.` : 'Picked up. It’s in your Doing now.');
+      if (ok) {
+        const inSd = item.source === 'SD' && !item.ownerFromSource && (await sdPickup(item));
+        if (!inSd) toast(item.source === 'SD' && !item.ownerFromSource ? `Picked up. Set yourself as technician on #${item.source_id} in Service Desk too.` : 'Picked up. It’s in your Doing now.');
+      }
       return ok;
     },
-    [me, requestMove, state.config],
+    [me, requestMove, sdPickup, state.config],
   );
 
   const confirmHold = async () => {

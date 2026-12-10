@@ -1,0 +1,138 @@
+// The person's own Service Desk connection: connect once, then updates and pick-ups made in the hub are saved
+// in Service Desk under their name. The sign-in lives in their Windows Credential Manager (see hub_server.py).
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useHub } from '../store/hub';
+import { Icon, Modal, toast } from './ui';
+import type { SdStatus } from '../store/storage';
+import type { WorkItem } from '../model/types';
+
+/** Service Desk's internal ID for a ticket (the API needs it, not the INC number). */
+export function sdRid(item: WorkItem): string | undefined {
+  if (item.source !== 'SD') return undefined;
+  if (item.source_rid && /^\d+$/.test(item.source_rid)) return item.source_rid;
+  return item.source_url?.match(/\/requests\/(\d{6,})(?:[/?#]|$)/)?.[1];
+}
+
+// One shared status for the whole page.
+let current: SdStatus | undefined;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
+export function useSd() {
+  const { store, state, viewAs, readOnly } = useHub();
+  const status = useSyncExternalStore(subscribe, () => current);
+  const refresh = useCallback(async () => {
+    if (!store.sd) return;
+    try { current = await store.sd.status(); } catch { current = undefined; }
+    emit();
+  }, [store]);
+  useEffect(() => {
+    if (!store.sd) return;
+    if (!current) void refresh();
+    const f = () => void refresh();
+    window.addEventListener('focus', f);
+    return () => window.removeEventListener('focus', f);
+  }, [store, refresh]);
+  const teamOn = state.config.serviceDesk?.writes !== false;
+  const ready = !!store.sd && !!status?.connected && status.writesOn && teamOn && !viewAs && !readOnly;
+  return {
+    status,
+    refresh,
+    available: !!store.sd && !!status?.appInstalled && teamOn && !viewAs,
+    ready,
+    /** Can the hub save this ticket's change in Service Desk as me? */
+    canWrite: (item: WorkItem) => ready && !!sdRid(item),
+    api: store.sd,
+  };
+}
+
+/** After taking / picking up a Service Desk ticket in the hub: assign it in Service Desk too. Quiet if not connected. */
+export function useSdPickup() {
+  const sd = useSd();
+  return useCallback(async (item: WorkItem) => {
+    if (!sd.canWrite(item) || !sd.api) return false;
+    try {
+      await sd.api.pickup(sdRid(item)!);
+      toast(`Assigned to you in Service Desk too (#${item.source_id}).`);
+      return true;
+    } catch (e) {
+      toast(`Picked up in the hub, but Service Desk said: ${(e as Error).message}`);
+      return false;
+    }
+  }, [sd]);
+}
+
+export function SdConnectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const sd = useSd();
+  const { role } = useHub();
+  const [busy, setBusy] = useState(false);
+  const st = sd.status;
+  // While the Zoho sign-in tab is open, check every couple of seconds.
+  useEffect(() => {
+    if (!open || !busy) return;
+    const t = setInterval(async () => {
+      await sd.refresh();
+      if (current?.connected) { setBusy(false); toast('Service Desk connected. Updates you post from the hub now show under your name.'); }
+    }, 2000);
+    const stop = setTimeout(() => setBusy(false), 10 * 60 * 1000);
+    return () => { clearInterval(t); clearTimeout(stop); };
+  }, [open, busy, sd]);
+  const connect = async () => {
+    if (!sd.api) return;
+    try {
+      const url = await sd.api.connect();
+      if (url) { window.open(url, '_blank', 'noopener'); setBusy(true); } else { await sd.refresh(); toast('Service Desk connected.'); }
+    } catch (e) { toast((e as Error).message); }
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="Service Desk connection" footer={<button className="btn" onClick={onClose}>Close</button>}>
+      {!sd.api ? (
+        <p style={{ margin: 0 }}>Open the hub from the desktop icon to connect Service Desk.</p>
+      ) : !st?.appInstalled ? (
+        <div className="stack">
+          <p style={{ margin: 0 }}>Service Desk isn’t set up on this PC yet.</p>
+          <p className="small muted" style={{ margin: 0 }}>{role === 'manager' ? 'Run Install-ServiceDeskConnection.ps1 on this PC, signed in as this person (see the Service Desk write setup guide).' : 'Ask your manager to set it up on this PC. It takes a minute.'}</p>
+        </div>
+      ) : st.connected ? (
+        <div className="stack">
+          <div className="sd-state ok"><Icon name="check" size={18} /> <span><strong>Connected</strong>{st.connectedAt ? ` since ${new Date(st.connectedAt).toLocaleDateString()}` : ''}. Updates you post and tickets you take are saved in Service Desk under <strong>your</strong> name.</span></div>
+          {!sd.ready && <p className="small" style={{ margin: 0, color: 'var(--warn)' }}>Saving to Service Desk is turned off for the team right now.</p>}
+          <p className="small muted" style={{ margin: 0 }}>What the hub can do as you: post a note on a ticket, and assign a ticket to you. It can’t delete anything, and it can’t do more than your own Service Desk role allows. Your sign-in stays on this PC only.</p>
+          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={async () => { await sd.api!.disconnect(); await sd.refresh(); toast('Disconnected. The hub can’t change Service Desk as you any more.'); }}>Disconnect</button>
+        </div>
+      ) : (
+        <div className="stack">
+          <p style={{ margin: 0 }}>Connect once, and the updates you post and the tickets you take in the hub are saved straight to Service Desk <strong>under your name</strong>. No more doing it twice.</p>
+          <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
+            <li>Click Connect. A Zoho sign-in tab opens.</li>
+            <li>Sign in with your work account if asked, and click <strong>Accept</strong>.</li>
+            <li>Come back here. It says Connected.</li>
+          </ol>
+          <p className="small muted" style={{ margin: 0 }}>Your sign-in is kept in Windows Credential Manager on this PC only. Never in the shared folder, never visible to anyone else. You can disconnect any time.</p>
+          <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={connect}>{busy ? 'Waiting for you to accept in the Zoho tab…' : 'Connect Service Desk'}</button>
+          {st.error && <p className="small danger-text" style={{ margin: 0 }}>{st.error}</p>}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** One-time prompt on My work when this PC is set up but the person hasn't connected. */
+export function SdConnectNudge() {
+  const sd = useSd();
+  const { me } = useHub();
+  const key = `cwh.sdNudge.${me}`;
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(key) === '1'; } catch { return false; } });
+  const [open, setOpen] = useState(false);
+  if (!sd.available || sd.status?.connected || hidden) return <SdConnectDialog open={open} onClose={() => setOpen(false)} />;
+  return (
+    <div className="sd-nudge" role="region" aria-label="Connect Service Desk">
+      <Icon name="link" size={18} />
+      <span className="grow"><strong>Stop doing things twice.</strong> Connect your Service Desk account and the updates you post and tickets you take here are saved in Service Desk under your name.</span>
+      <button className="btn sm primary" onClick={() => setOpen(true)}>Connect</button>
+      <button className="btn sm ghost" onClick={() => { try { localStorage.setItem(key, '1'); } catch { /* ignore */ } setHidden(true); }}>Not now</button>
+      <SdConnectDialog open={open} onClose={() => setOpen(false)} />
+    </div>
+  );
+}

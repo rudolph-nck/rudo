@@ -63,6 +63,7 @@ function fromTicket(t: SourceTicket, config: HubConfig): WorkItem {
     source: t.source,
     source_id: t.source_id,
     source_url: linkFor(config, t.source, t.source_id, t.source_url),
+    source_rid: t.source_rid,
     title: t.title,
     requester: t.requester,
     source_status: t.source_status,
@@ -538,6 +539,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         else delete config.appearanceDefault;
         break;
       }
+      case 'config.serviceDesk':
+        config.serviceDesk = { ...(config.serviceDesk ?? {}), writes: !!e.data.writes };
+        break;
       case 'config.cab':
         config.cab = { ...(config.cab ?? {}), alsoFrom: (e.data.alsoFrom ?? []).map((x) => String(x).trim()).filter(Boolean) };
         break;

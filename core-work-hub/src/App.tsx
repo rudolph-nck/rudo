@@ -15,6 +15,7 @@ import { CommandPalette, showPalette } from './components/Palette';
 import { WeeklyAutoPost } from './components/Wins';
 import { markSeen, Welcome } from './components/Welcome';
 import { canRestart, restartHelper, RestartButton, RestartOverlay } from './components/Reconnect';
+import { SdConnectDialog } from './components/ServiceDesk';
 import { AppearanceDialog, bootAppearance, ModeToggle, QuickThemes, useAppearanceSync } from './components/Appearance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HubProvider, useHub } from './store/hub';
@@ -165,6 +166,7 @@ function ProfileMenu() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [sdOpen, setSdOpen] = useState(false);
   const lessonsLeft = viewAs ? 0 : lessonsFor(real?.role, false).filter((l) => !state.training?.[realMe]?.[l.id]).length;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -214,6 +216,7 @@ function ProfileMenu() {
           {(realRole === 'manager' || realRole === 'viewer') && (
             <button role="menuitem" className="pm-item" onClick={() => setPage('viewas')}><Icon name="eye" size={16} />View as…<span className="grow" /><span className="muted">›</span></button>
           )}
+          {store.sd && !viewAs && <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); setSdOpen(true); }}><Icon name="link" size={16} />Service Desk connection…</button>}
           {canRestart(store) && !viewAs && <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); void restartHelper(store); }}><Icon name="refresh" size={16} />Restart the connection</button>}
           {!viewAs && <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); setFeedbackOpen(true); }}><Icon name="chat" size={16} />Something annoying? Tell {real?.role === 'manager' ? 'yourself' : cfg.people.find((p) => p.role === 'manager')?.name ?? 'the manager'}</button>}
           <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); go('training'); }}><Icon name="help" size={16} />Help and training{lessonsLeft ? <span className="pm-count" aria-label={`${lessonsLeft} lessons to go`}>{lessonsLeft}</span> : null}</button>
@@ -235,6 +238,7 @@ function ProfileMenu() {
       )}
       <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
       <AppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
+      {sdOpen && <SdConnectDialog open onClose={() => setSdOpen(false)} />}
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </div>
   );

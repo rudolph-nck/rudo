@@ -8,6 +8,7 @@ import { MyTodos, ScratchNotes } from '../components/Todos';
 import { AsksPanel } from '../components/Asks';
 import { ApprovalsPanel } from '../components/Approvals';
 import { UpdatesRing } from '../components/Celebrate';
+import { SdConnectNudge } from '../components/ServiceDesk';
 import { GettingStarted } from '../components/Welcome';
 import { FocusButton, InterruptTally } from '../components/Wellbeing';
 import { isOn } from '../model/features';
@@ -225,6 +226,7 @@ export function MyWork() {
 
       <div className="mw-grid">
         <div className="mw-col-main">
+          {!readOnly && <SdConnectNudge />}
           <ApprovalsPanel />
           <AsksPanel />
           {waiting.length > 0 && (

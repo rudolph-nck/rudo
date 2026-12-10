@@ -1,3 +1,4 @@
+import { SdConnectDialog, useSd } from '../components/ServiceDesk';
 import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { Avatar, download, Icon, toast } from '../components/ui';
@@ -26,6 +27,27 @@ function CabAlsoFrom() {
         <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Matt" />
       </label>
       <button className="btn" disabled={list.join(', ') === saved} onClick={async () => { if (await commit([{ type: 'config.cab', data: { alsoFrom: list } }])) toast('Saved.'); }}>Save</button>
+    </div>
+  );
+}
+
+/** Team switch for saving to Service Desk from the hub (each person still connects their own account). */
+function SdWrites() {
+  const { state, commit } = useHub();
+  const sd = useSd();
+  const on = state.config.serviceDesk?.writes !== false;
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="stack" style={{ gap: 6, marginBottom: 12 }}>
+      <label className="row" style={{ gap: 8 }}>
+        <input type="checkbox" checked={on} onChange={async (e) => { if (await commit([{ type: 'config.serviceDesk', data: { writes: e.target.checked } }])) toast(e.target.checked ? 'People can save to Service Desk from the hub.' : 'Saving to Service Desk is off for everyone. The hub is read-only again.'); }} />
+        <span><strong>Let people save to Service Desk from the hub</strong> <span className="muted">(posting updates and picking up tickets, under their own name)</span></span>
+      </label>
+      <div className="small muted">
+        Your connection: {!sd.api ? 'open the hub from the desktop icon to see it.' : !sd.status?.appInstalled ? 'not set up on this PC yet.' : sd.status.connected ? 'connected.' : 'not connected.'}{' '}
+        {sd.api && <button className="linkish small" onClick={() => setOpen(true)}>Manage</button>}
+      </div>
+      {open && <SdConnectDialog open onClose={() => setOpen(false)} />}
     </div>
   );
 }
@@ -72,6 +94,7 @@ function DataImport() {
           </dd>
         </dl>
         {manager && <CabAlsoFrom />}
+        {manager && <SdWrites />}
         {manager ? (
           <>
             <p className="muted" style={{ margin: 0 }}>

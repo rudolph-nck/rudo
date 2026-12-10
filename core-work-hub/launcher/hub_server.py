@@ -161,6 +161,7 @@ class Hub:
         # How this helper was started, so /api/restart can start a fresh copy the same way.
         self.browser = "edge"
         self.test_user = None
+        self.sd = ServiceDesk(self)
 
     def path(self, name):
         return os.path.join(self.folder, name)
@@ -258,6 +259,8 @@ def make_handler(hub, port):
                     return self.json(200, {"username": hub.user, "folder": hub.folder, "label": os.path.basename(hub.folder.rstrip("\\/")) or hub.folder, "writable": writable})
                 if url.path == "/api/ping":
                     return self.json(200, {"ok": True})
+                if url.path == "/api/sd/status":
+                    return self.json(200, hub.sd.status())
                 if url.path == "/api/teams-status":
                     return self.json(200, {"configured": bool(teams_webhook()), "file": TEAMS_FILE})
                 if url.path == "/api/import":
@@ -368,6 +371,8 @@ def make_handler(hub, port):
                 except Exception as e:  # noqa: BLE001
                     log(f"Teams post failed: {e!r}")
                     return self.json(502, {"error": f"Teams didn't accept the post: {e}"})
+            if url.path.startswith("/api/sd/"):
+                return self.sd_route(url.path[len("/api/sd/"):])
             if url.path != "/api/changes/append":
                 return self.json(404, {"error": "unknown"})
             try:
@@ -394,6 +399,36 @@ def make_handler(hub, port):
             except Exception as e:  # noqa: BLE001
                 log(f"append failed: {e!r}")
                 return self.json(500, {"error": str(e)})
+
+        def sd_route(self, action):
+            # Service Desk, as the person signed in on this PC. Only these actions; nothing else is passed through.
+            try:
+                if action == "connect":
+                    return self.json(200, {"url": hub.sd.start_connect()})
+                if action == "disconnect":
+                    hub.sd.disconnect()
+                    return self.json(200, {"ok": True})
+                req = json.loads(self.body(64 * 1024).decode("utf-8") or "{}")
+                rid = str(req.get("rid") or "")
+                if not SD_RID.match(rid):
+                    return self.json(400, {"error": "This ticket has no Service Desk ID the hub can use."})
+                if action == "note":
+                    text = req.get("text")
+                    if not isinstance(text, str) or not text.strip() or len(text) > 10000:
+                        return self.json(400, {"error": "The update is empty or too long."})
+                    hub.sd.add_note(rid, text.strip(), req.get("toRequester", True) is not False)
+                    log(f"service desk: note added to {rid}")
+                    return self.json(200, {"ok": True})
+                if action == "pickup":
+                    hub.sd.pickup(rid)
+                    log(f"service desk: picked up {rid}")
+                    return self.json(200, {"ok": True})
+                return self.json(404, {"error": "unknown"})
+            except PermissionError as e:
+                return self.json(409, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001
+                log(f"service desk {action} failed: {e!r}")
+                return self.json(502, {"error": str(e)})
 
         def do_HEAD(self):
             return self.do_GET()
@@ -458,6 +493,378 @@ def post_teams(hook, text):
     with urllib.request.urlopen(req, timeout=15) as r:
         if r.status >= 300:
             raise RuntimeError(f"HTTP {r.status}")
+
+
+# ---------------------------------------------------------------- Service Desk: write as the signed-in person
+#
+# Each analyst connects their own Service Desk account once (Zoho OAuth, authorization code). Their refresh
+# token is kept in THEIR Windows Credential Manager on THEIR PC; it never goes in the shared folder or the page.
+# Every change is sent from their PC with their token, so Service Desk records it under their name and applies
+# their own Service Desk permissions. Only a short, fixed list of actions is allowed (no general proxy).
+#
+# The Zoho app's client ID/secret are put on each PC once by Install-ServiceDeskConnection.ps1
+# (Credential Manager "CoreWorkHub-SDP-App"). The Service Desk address and the team on/off switch are in
+# Install-ServiceDeskConnection.ps1 also stores the Service Desk address. The team on/off switch is in hub
+# settings (the page checks it); "serviceDesk": { "writes": false } in hub-config.json also turns it off here.
+
+SD_APP_CRED = "CoreWorkHub-SDP-App"
+SD_USER_CRED = "CoreWorkHub-SDP-User"
+SD_SCOPES = "SDPOnDemand.requests.READ,SDPOnDemand.requests.UPDATE,SDPOnDemand.requests.CREATE"
+SD_CALLBACK_PORT = 47600
+SD_RID = re.compile(r"^\d{1,25}$")
+
+
+def _cred_test_path(target):
+    d = os.environ.get("CWH_TEST_CRED_DIR")
+    return os.path.join(d, target + ".json") if d else None
+
+
+def cred_read(target):
+    """A generic credential's secret (str) from Windows Credential Manager, or None."""
+    tp = _cred_test_path(target)
+    if tp is not None:
+        try:
+            with open(tp, encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            return None
+    if os.name != "nt":
+        return None
+    import ctypes
+    import ctypes.wintypes as wt
+
+    class CREDENTIAL(ctypes.Structure):
+        _fields_ = [("Flags", wt.DWORD), ("Type", wt.DWORD), ("TargetName", wt.LPWSTR), ("Comment", wt.LPWSTR),
+                    ("LastWritten", wt.FILETIME), ("CredentialBlobSize", wt.DWORD), ("CredentialBlob", ctypes.POINTER(ctypes.c_ubyte)),
+                    ("Persist", wt.DWORD), ("AttributeCount", wt.DWORD), ("Attributes", ctypes.c_void_p),
+                    ("TargetAlias", wt.LPWSTR), ("UserName", wt.LPWSTR)]
+
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    pcred = ctypes.POINTER(CREDENTIAL)()
+    if not adv.CredReadW(target, 1, 0, ctypes.byref(pcred)):
+        return None
+    try:
+        c = pcred.contents
+        blob = ctypes.string_at(c.CredentialBlob, c.CredentialBlobSize)
+    finally:
+        adv.CredFree(pcred)
+    # PowerShell writes UTF-16 (Encoding.Unicode); this file writes the same.
+    try:
+        return blob.decode("utf-16-le")
+    except UnicodeDecodeError:
+        return blob.decode("utf-8", "replace")
+
+
+def cred_write(target, user, secret):
+    tp = _cred_test_path(target)
+    if tp is not None:
+        with open(tp, "w", encoding="utf-8") as f:
+            f.write(secret)
+        return
+    if os.name != "nt":
+        raise RuntimeError("Credential Manager is only on Windows")
+    import ctypes
+    import ctypes.wintypes as wt
+
+    class CREDENTIAL(ctypes.Structure):
+        _fields_ = [("Flags", wt.DWORD), ("Type", wt.DWORD), ("TargetName", wt.LPWSTR), ("Comment", wt.LPWSTR),
+                    ("LastWritten", wt.FILETIME), ("CredentialBlobSize", wt.DWORD), ("CredentialBlob", ctypes.POINTER(ctypes.c_ubyte)),
+                    ("Persist", wt.DWORD), ("AttributeCount", wt.DWORD), ("Attributes", ctypes.c_void_p),
+                    ("TargetAlias", wt.LPWSTR), ("UserName", wt.LPWSTR)]
+
+    data = secret.encode("utf-16-le")
+    buf = (ctypes.c_ubyte * len(data)).from_buffer_copy(data)
+    c = CREDENTIAL()
+    c.Type = 1  # generic
+    c.Persist = 2  # local machine: this Windows user on this PC, survives sign-out
+    c.TargetName = target
+    c.UserName = user
+    c.CredentialBlobSize = len(data)
+    c.CredentialBlob = ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte))
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    if not adv.CredWriteW(ctypes.byref(c), 0):
+        raise OSError(ctypes.get_last_error(), "CredWrite failed")
+
+
+def cred_delete(target):
+    tp = _cred_test_path(target)
+    if tp is not None:
+        try:
+            os.remove(tp)
+        except OSError:
+            pass
+        return
+    if os.name == "nt":
+        import ctypes
+        ctypes.WinDLL("advapi32").CredDeleteW(target, 1, 0)
+
+
+def _json_or_none(s):
+    try:
+        v = json.loads(s) if s else None
+        return v if isinstance(v, dict) else None
+    except ValueError:
+        return None
+
+
+class ServiceDesk:
+    """Per-person Service Desk connection for one helper (one Windows user)."""
+
+    def __init__(self, hub):
+        self.hub = hub
+        self.lock = threading.Lock()
+        self.access = None  # (token, expires_at)
+        self.pending = None  # {"state":..., "started":...}
+        self.callback_server = None
+        self.last_error = None
+
+    # -- settings
+    def team(self):
+        try:
+            with open(self.hub.path("hub-config.json"), encoding="utf-8-sig") as f:
+                cfg = json.load(f)
+            sd = cfg.get("serviceDesk") or {}
+            return sd if isinstance(sd, dict) else {}
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def app(self):
+        return _json_or_none(cred_read(SD_APP_CRED))
+
+    def user(self):
+        return _json_or_none(cred_read(SD_USER_CRED))
+
+    def base_url(self):
+        # From this PC's install (Install-ServiceDeskConnection.ps1), never from the page, so a sign-in is only ever
+        # sent to your own Service Desk. hub-config.json serviceDesk.baseUrl is a fallback.
+        app = self.app() or {}
+        base = (app.get("base_url") or self.team().get("baseUrl") or "").rstrip("/")
+        scheme = "https?" if os.environ.get("CWH_TEST_SD") else "https"
+        return base if re.match(rf"^{scheme}://[^/\s]+(/[^\s]*)?$", base) else ""
+
+    def status(self):
+        team, app, user = self.team(), self.app(), self.user()
+        return {
+            "baseUrl": self.base_url(),
+            "writesOn": team.get("writes") is not False,
+            "appInstalled": bool(app and app.get("client_id") and app.get("client_secret")),
+            "connected": bool(user and user.get("refresh_token")),
+            "connectedAt": (user or {}).get("connected_at"),
+            "waiting": bool(self.pending),
+            "error": self.last_error,
+        }
+
+    # -- connecting
+    def redirect_uri(self, app):
+        return app.get("redirect_uri") or f"http://localhost:{SD_CALLBACK_PORT}/callback"
+
+    def start_connect(self):
+        app = self.app()
+        if not app:
+            raise PermissionError("Service Desk isn't set up on this PC yet. Ask your manager to run Install-ServiceDeskConnection.ps1 here.")
+        accounts = (app.get("accounts") or "https://accounts.zoho.com").rstrip("/")
+        state = secrets.token_urlsafe(24)
+        self.pending = {"state": state, "started": time.time()}
+        self.last_error = None
+        self._ensure_callback(app)
+        q = urllib.parse.urlencode({
+            "scope": SD_SCOPES, "client_id": app["client_id"], "response_type": "code", "access_type": "offline",
+            "prompt": "consent", "redirect_uri": self.redirect_uri(app), "state": state,
+        })
+        return f"{accounts}/oauth/v2/auth?{q}"
+
+    def _ensure_callback(self, app):
+        if self.callback_server:
+            return
+        sd = self
+        port = int(urllib.parse.urlparse(self.redirect_uri(app)).port or SD_CALLBACK_PORT)
+
+        class CB(http.server.BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+
+            def do_GET(self):
+                url = urllib.parse.urlparse(self.path)
+                if url.path != "/callback":
+                    self.send_response(404); self.end_headers(); return
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+                ok, msg, done = sd.finish_connect(q)
+                body = ("<!doctype html><meta charset=utf-8><title>Core Work Hub</title>"
+                        "<body style=\"font:16px system-ui;margin:48px;max-width:560px\">"
+                        f"<h2>{'Connected' if ok else 'Not connected'}</h2><p>{msg}</p>"
+                        "<p>You can close this tab and go back to the hub.</p></body>").encode("utf-8")
+                self.send_response(200 if ok else 400)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                if done:  # a stray or forged callback doesn't cancel the real sign-in
+                    threading.Thread(target=sd._stop_callback, daemon=True).start()
+
+        srv = None
+        for _ in range(20):  # a previous sign-in's listener may still be closing
+            try:
+                srv = Server(("127.0.0.1", port), CB)
+                break
+            except OSError as e:
+                err = e
+                time.sleep(0.15)
+        if srv is None:
+            e = err
+            raise RuntimeError(f"Port {port} on this PC is busy, so the sign-in can't finish. Close other hub windows and try again. ({e})")
+        self.callback_server = srv
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True).start()
+
+        def expire():
+            time.sleep(600)
+            if self.callback_server is srv:
+                self.pending = None
+                self._stop_callback()
+
+        threading.Thread(target=expire, daemon=True).start()
+
+    def _stop_callback(self):
+        srv, self.callback_server = self.callback_server, None
+        if srv:
+            try:
+                srv.shutdown(); srv.server_close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def finish_connect(self, q):
+        p = self.pending
+        if not p or not secrets.compare_digest(q.get("state", ""), p["state"]):
+            return False, "This sign-in link is old or wasn't started from your hub. Start again from the hub.", False
+        self.pending = None
+        if q.get("error"):
+            self.last_error = f"Zoho said: {q['error']}"
+            return False, "Zoho didn't give access" + (" (you chose Deny)." if q["error"] == "access_denied" else f": {q['error']}."), True
+        app = self.app() or {}
+        accounts = (q.get("accounts-server") or app.get("accounts") or "https://accounts.zoho.com").rstrip("/")
+        if not re.match(r"^https://accounts\.zoho\.[a-z.]+$", accounts) and not os.environ.get("CWH_TEST_SD"):
+            return False, "Unexpected Zoho accounts server.", True
+        try:
+            tok = self._post_form(f"{accounts}/oauth/v2/token", {
+                "grant_type": "authorization_code", "client_id": app.get("client_id", ""), "client_secret": app.get("client_secret", ""),
+                "redirect_uri": self.redirect_uri(app), "code": q.get("code", ""),
+            })
+        except Exception as e:  # noqa: BLE001
+            self.last_error = f"Token request failed: {e}"
+            return False, "Couldn't finish the sign-in with Zoho. Try again.", True
+        if not tok.get("refresh_token"):
+            self.last_error = f"Zoho returned no refresh token ({tok.get('error') or 'unknown'})"
+            return False, "Zoho didn't return a long-lived sign-in. Try again (and choose Accept).", True
+        cred_write(SD_USER_CRED, self.hub.user, json.dumps({
+            "refresh_token": tok["refresh_token"], "accounts": accounts, "connected_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        }))
+        with self.lock:
+            self.access = (tok["access_token"], time.time() + int(tok.get("expires_in", 3600)) - 120) if tok.get("access_token") else None
+        log("service desk: connected")
+        return True, "Your Service Desk account is connected to the hub on this PC. Changes you make in the hub are saved in Service Desk under your name.", True
+
+    def disconnect(self):
+        user = self.user()
+        app = self.app() or {}
+        if user and user.get("refresh_token"):
+            try:
+                self._post_form(f"{user.get('accounts', 'https://accounts.zoho.com')}/oauth/v2/token/revoke", {"token": user["refresh_token"]})
+            except Exception:  # noqa: BLE001
+                pass
+        cred_delete(SD_USER_CRED)
+        with self.lock:
+            self.access = None
+        log("service desk: disconnected")
+        return bool(app)
+
+    # -- calling Service Desk
+    def _post_form(self, url, fields):
+        import urllib.request
+        req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode("utf-8"), method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode("utf-8") or "{}")
+
+    def token(self, force=False):
+        with self.lock:
+            if self.access and not force and time.time() < self.access[1]:
+                return self.access[0]
+            user, app = self.user(), self.app()
+            if not user or not app:
+                raise PermissionError("Connect your Service Desk account first.")
+            tok = self._post_form(f"{user.get('accounts', 'https://accounts.zoho.com')}/oauth/v2/token", {
+                "grant_type": "refresh_token", "refresh_token": user["refresh_token"],
+                "client_id": app["client_id"], "client_secret": app["client_secret"],
+            })
+            if not tok.get("access_token"):
+                if tok.get("error") in ("invalid_code", "invalid_token", "invalid_client"):
+                    raise PermissionError("Your Service Desk connection has expired or was removed. Connect again.")
+                raise RuntimeError(f"Zoho refused to renew the sign-in ({tok.get('error') or 'unknown'}).")
+            self.access = (tok["access_token"], time.time() + int(tok.get("expires_in", 3600)) - 120)
+            return self.access[0]
+
+    def call(self, method, path, input_data=None):
+        import urllib.error
+        import urllib.request
+        team = self.team()
+        base = self.base_url()
+        if not base:
+            raise PermissionError("The Service Desk address isn't set up on this PC. Run Install-ServiceDeskConnection.ps1 again.")
+        if team.get("writes") is False:
+            raise PermissionError("Saving to Service Desk from the hub is turned off for the team.")
+        url = f"{base}/api/v3/{path}"
+        data = urllib.parse.urlencode({"input_data": json.dumps(input_data)}).encode("utf-8") if input_data is not None else b""
+        for attempt in (0, 1):
+            req = urllib.request.Request(url, data=data if method != "GET" else None, method=method, headers={
+                "Accept": "application/vnd.manageengine.sdp.v3+json",
+                "Authorization": f"Zoho-oauthtoken {self.token(force=attempt == 1)}",
+                "Content-Type": "application/x-www-form-urlencoded",
+            })
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    text = r.read().decode("utf-8")
+                    try:
+                        return json.loads(text)
+                    except ValueError:
+                        raise RuntimeError("Service Desk sent back a web page instead of API data (check serviceDesk.baseUrl).")
+            except urllib.error.HTTPError as e:
+                body = e.read().decode("utf-8", "replace")
+                if e.code == 401 and attempt == 0:
+                    continue
+                raise RuntimeError(sd_error_text(e.code, body))
+        raise RuntimeError("Service Desk didn't accept the sign-in.")
+
+    # -- the allowed actions
+    def add_note(self, rid, text, to_requester=True):
+        html = "<br>".join(_esc(line) for line in text.splitlines()) or _esc(text)
+        return self.call("POST", f"requests/{rid}/notes", {"request_note": {
+            "description": html, "show_to_requester": bool(to_requester), "notify_technician": False,
+            "mark_first_response": False, "add_to_linked_requests": False,
+        }})
+
+    def pickup(self, rid):
+        return self.call("PUT", f"requests/{rid}/pickup")
+
+
+def _esc(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def sd_error_text(code, body):
+    """Service Desk's own message, briefly: e.g. 'You don't have permission' or 'Invalid input'."""
+    msg = ""
+    try:
+        j = json.loads(body)
+        st = j.get("response_status") or {}
+        st = st[0] if isinstance(st, list) and st else st
+        msgs = st.get("messages") or []
+        parts = [m.get("message") or m.get("type") for m in msgs if isinstance(m, dict)]
+        msg = "; ".join(p for p in parts if p) or st.get("status") or ""
+    except Exception:  # noqa: BLE001
+        pass
+    if code in (401, 403):
+        return f"Service Desk said no ({code}){': ' + msg if msg else ''}. Your Service Desk role may not allow this, or the connection needs the update permission: connect again."
+    return f"Service Desk error {code}{': ' + msg if msg else ''}."
 
 
 # ---------------------------------------------------------------- stopping a helper that's stuck

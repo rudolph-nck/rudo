@@ -1,3 +1,4 @@
+import { SdConnectDialog, sdRid, useSd } from './ServiceDesk';
 import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { addBusinessDays, commStatus, commTemplate, fmtBusiness, standardOf, type CommKind, type CommStatus } from '../model/comms';
@@ -60,16 +61,35 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
   const [text, setText] = useState(() => commTemplate(state, item, st?.kind ?? 'update', defaultNext, me));
   const [note, setNote] = useState('');
   const attempts = st?.attempts ?? 0;
+  const sd = useSd();
+  const direct = sd.canWrite(item);
+  const [posting, setPosting] = useState(false);
+  const [showToRequester, setShowToRequester] = useState(true);
+  const [connectOpen, setConnectOpen] = useState(false);
 
-  const save = async () => {
+  const save = async (postedFromHub = false) => {
     const ev: NewEvent[] = [];
     if (kind === 'first' && !item.owner && !item.ownerFromSource) ev.push({ type: 'item.update', item: item.id, data: { owner: me } });
     if (kind === 'first' && (item.owner === me || (!item.owner && !item.ownerFromSource)) && !item.acked) ev.push({ type: 'item.ack', item: item.id, data: {} });
-    ev.push({ type: 'item.reply', item: item.id, data: { via: 'Service Desk', kind, nextUpdate: next, note: note.trim() || undefined } });
+    ev.push({ type: 'item.reply', item: item.id, data: { via: postedFromHub ? 'hub' : 'Service Desk', kind, nextUpdate: next, note: note.trim() || undefined } });
     if (await commit(ev)) {
-      toast(`Logged. Next update due ${new Date(next + 'T12:00:00').toLocaleDateString()}.`);
+      toast(`${postedFromHub ? `Posted on #${item.source_id} in Service Desk as you.` : 'Logged.'} Next update due ${new Date(next + 'T12:00:00').toLocaleDateString()}.`);
       onClose();
     }
+  };
+
+  const postToSd = async () => {
+    if (!sd.api || !text.trim()) return;
+    setPosting(true);
+    try {
+      await sd.api.note(sdRid(item)!, text.trim(), showToRequester);
+    } catch (e) {
+      setPosting(false);
+      toast(`Not posted. Service Desk said: ${(e as Error).message}`);
+      return;
+    }
+    setPosting(false);
+    await save(true);
   };
 
   return (
@@ -77,12 +97,18 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
       open
       onClose={onClose}
       title={`Update the requester · #${item.source_id}`}
-      footer={
+      footer={direct ? (
         <>
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" onClick={save}><Icon name="check" size={16} /> I posted it in Service Desk</button>
+          <button className="btn" onClick={() => save(false)} title="You already put this note on the ticket yourself">I already posted it</button>
+          <button className="btn primary" disabled={posting || !text.trim()} onClick={postToSd}><Icon name="check" size={16} /> {posting ? 'Posting…' : 'Post to Service Desk as you'}</button>
         </>
-      }
+      ) : (
+        <>
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary" onClick={() => save(false)}><Icon name="check" size={16} /> I posted it in Service Desk</button>
+        </>
+      )}
     >
       <p style={{ margin: 0 }}><strong>{item.title}</strong></p>
       {st && (
@@ -110,9 +136,15 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
         <input className="input" type="date" min={todayISO()} value={next} onChange={(e) => { setNext(e.target.value); setText(commTemplate(state, item, kind, e.target.value, me)); }} />
       </label>
       <label className="field">
-        <span>Note for the requester (paste into Service Desk)</span>
+        <span>{direct ? 'Note for the requester' : 'Note for the requester (paste into Service Desk)'}</span>
         <textarea className="input" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
       </label>
+      {direct && (
+        <label className="sd-post-note">
+          <input type="checkbox" checked={showToRequester} onChange={(e) => setShowToRequester(e.target.checked)} />
+          The requester can see this note (and gets the usual Service Desk email)
+        </label>
+      )}
       <div className="row wrap">
         <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch { toast('Copy failed: select the text and copy it.'); } }}>Copy note</button>
         {item.source_url && (
@@ -123,9 +155,19 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
         <span>Hub note (optional, for the team)</span>
         <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Called the requester; vendor ETA Friday" />
       </label>
-      <p className="small muted" style={{ margin: 0 }}>
-        Post the note on the ticket in Service Desk, then click “I posted it”. This logs the update with your name and resets the clock. Once the API sync is on, the hub also sees Service Desk notes on its own.
-      </p>
+      {direct ? (
+        <p className="small muted" style={{ margin: 0 }}>
+          “Post to Service Desk as you” puts this note on #{item.source_id} under your name and logs the update here, in one step. Nothing else on the ticket changes.
+        </p>
+      ) : (
+        <p className="small muted" style={{ margin: 0 }}>
+          Post the note on the ticket in Service Desk, then click “I posted it”. This logs the update with your name and resets the clock.
+          {sd.available && !sd.status?.connected && item.source === 'SD' && (
+            <> <button className="linkish" onClick={() => setConnectOpen(true)}>Connect Service Desk</button> and the hub posts it for you.</>
+          )}
+        </p>
+      )}
+      {connectOpen && <SdConnectDialog open onClose={() => setConnectOpen(false)} />}
     </Modal>
   );
 }
@@ -164,7 +206,7 @@ export function CommSection({ item }: { item: WorkItem }) {
       {(item.commLog ?? []).length > 0 && (
         <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
           {[...(item.commLog ?? [])].reverse().slice(0, 5).map((c) => (
-            <li key={c.ts}>{new Date(c.ts).toLocaleString()} · {name(c.user)} logged a {c.kind === 'first' ? 'first response' : c.kind === 'follow-up' ? 'follow-up' : 'update'}{c.note ? `: ${c.note}` : ''}</li>
+            <li key={c.ts}>{new Date(c.ts).toLocaleString()} · {name(c.user)} logged {c.kind === 'first' ? 'a first response' : c.kind === 'follow-up' ? 'a follow-up' : 'an update'}{c.note ? `: ${c.note}` : ''}</li>
           ))}
         </ul>
       )}

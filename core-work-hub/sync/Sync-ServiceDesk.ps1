@@ -359,6 +359,7 @@ $items = foreach ($r in $rows) {
   $o = [ordered]@{
     source          = 'SD'
     source_id       = $id
+    source_rid      = [string](Get-Val $r 'id')
     source_url      = $TicketUrl.Replace('{rid}', [uri]::EscapeDataString([string](Get-Val $r 'id'))).Replace('{num}', [uri]::EscapeDataString(($id -replace '\D', ''))).Replace('{id}', [uri]::EscapeDataString($id))
     title           = Hide-Numbers ([string](Get-Val $r 'subject'))
     requester       = Get-Name (Get-Val $r 'requester')

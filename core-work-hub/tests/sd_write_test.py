@@ -1,0 +1,152 @@
+"""Launcher: connecting a person's Service Desk account and writing as them, against a fake Zoho + Service Desk.
+
+Run: python3 tests/sd_write_test.py   (no network; Credential Manager is replaced by a temp folder)
+"""
+import http.server
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SERVER = os.path.join(HERE, "..", "launcher", "hub_server.py")
+fails = 0
+
+
+def check(cond, msg):
+    global fails
+    print(("ok   " if cond else "FAIL ") + msg)
+    if not cond:
+        fails += 1
+
+
+def free():
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
+
+
+seen = []
+
+
+class Fake(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+
+    def form(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(n).decode()).items()}
+
+    def do_POST(self):
+        f = self.form()
+        seen.append((self.command, self.path, f, self.headers.get("Authorization")))
+        if self.path == "/oauth/v2/token":
+            if f.get("grant_type") == "authorization_code":
+                return self.reply(200, {"access_token": "AT1", "refresh_token": "RT-wes", "expires_in": 3600} if f.get("code") == "good" else {"error": "invalid_code"})
+            return self.reply(200, {"access_token": "AT2", "expires_in": 3600})
+        if self.path.startswith("/oauth/v2/token/revoke"):
+            return self.reply(200, {"status": "success"})
+        if self.path.startswith("/app/itdesk/api/v3/requests/999/"):
+            return self.reply(403, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"message": "You are not allowed to perform this operation"}]}})
+        if self.path.startswith("/app/itdesk/api/v3/requests/"):
+            return self.reply(200, {"response_status": {"status_code": 2000, "status": "success"}})
+        self.reply(404, {})
+
+    do_PUT = do_POST
+
+
+mock_port, cb_port = free(), free()
+mock = http.server.ThreadingHTTPServer(("127.0.0.1", mock_port), Fake)
+threading.Thread(target=mock.serve_forever, daemon=True).start()
+M = f"http://127.0.0.1:{mock_port}"
+
+folder = tempfile.mkdtemp(); creds = tempfile.mkdtemp()
+open(os.path.join(folder, "index.html"), "w").write("<html></html>")
+cfgp = os.path.join(folder, "hub-config.json")
+json.dump({"people": []}, open(cfgp, "w"))
+json.dump({"client_id": "CID", "client_secret": "CSECRET", "accounts": M, "base_url": M + "/app/itdesk", "redirect_uri": f"http://localhost:{cb_port}/callback"},
+          open(os.path.join(creds, "CoreWorkHub-SDP-App.json"), "w"))
+
+env = dict(os.environ, CWH_TEST_CRED_DIR=creds, CWH_TEST_SD="1", LOCALAPPDATA=tempfile.mkdtemp())
+port = free()
+proc = subprocess.Popen([sys.executable, SERVER, "--folder", folder, "--browser", "none", "--port", str(port), "--user", "wes"], env=env, stdout=subprocess.PIPE, text=True)
+try:
+    line = proc.stdout.readline()
+    key = line.strip().split("#key=")[1]
+    H = f"http://127.0.0.1:{port}"
+
+    def api(method, path, body=None):
+        req = urllib.request.Request(H + path, data=json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None), method=method, headers={"X-Hub-Key": key})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
+    c, st = api("GET", "/api/sd/status")
+    check(c == 200 and st["appInstalled"] and not st["connected"] and st["baseUrl"].endswith("/app/itdesk"), "status: app installed on this PC, not connected yet")
+    c, r = api("POST", "/api/sd/note", {"rid": "123", "text": "hi"})
+    check(c == 409 and "Connect" in r["error"], "writing before connecting asks you to connect")
+
+    c, r = api("POST", "/api/sd/connect")
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(r["url"]).query)
+    check(c == 200 and r["url"].startswith(M + "/oauth/v2/auth") and q["access_type"] == ["offline"] and "SDPOnDemand.requests.UPDATE" in q["scope"][0] and "DELETE" not in q["scope"][0], "connect: Zoho sign-in link with offline access and no delete permission")
+    check("CSECRET" not in r["url"], "the client secret never goes to the page")
+    state = q["state"][0]
+    try:
+        urllib.request.urlopen(f"http://localhost:{cb_port}/callback?code=good&state=wrong&accounts-server={urllib.parse.quote(M)}", timeout=10)
+        bad = 200
+    except urllib.error.HTTPError as e:
+        bad = e.code
+    check(bad == 400, "a callback with the wrong state is refused")
+    c, r = api("POST", "/api/sd/connect")
+    state = urllib.parse.parse_qs(urllib.parse.urlparse(r["url"]).query)["state"][0]
+    with urllib.request.urlopen(f"http://localhost:{cb_port}/callback?code=good&state={state}&accounts-server={urllib.parse.quote(M)}", timeout=10) as r2:
+        page = r2.read().decode()
+    check("Connected" in page, "the sign-in tab says Connected")
+    saved = json.load(open(os.path.join(creds, "CoreWorkHub-SDP-User.json")))
+    check(saved["refresh_token"] == "RT-wes", "the person's sign-in is stored in their own credential, not the hub folder")
+    check(not any("RT-wes" in open(os.path.join(dp, fn), errors="ignore").read() for dp, _, fs in os.walk(folder) for fn in fs), "nothing secret in the shared folder")
+    c, st = api("GET", "/api/sd/status")
+    check(st["connected"], "status: connected")
+
+    seen.clear()
+    c, r = api("POST", "/api/sd/note", {"rid": "160433000056590076", "text": "Still on it.\nNext update Thursday <b>", "toRequester": True})
+    note = [s for s in seen if "/notes" in s[1]]
+    check(c == 200 and note, "Log update posts a note to the ticket in Service Desk")
+    nd = json.loads(note[0][2]["input_data"])["request_note"] if note else {}
+    check(nd.get("show_to_requester") is True and "Still on it.<br>Next update Thursday &lt;b&gt;" == nd.get("description"), "requester-visible, line breaks kept, HTML escaped")
+    check(note and note[0][3] == "Zoho-oauthtoken AT1", "sent with the person's own token (so Service Desk records them)")
+    c, r = api("POST", "/api/sd/pickup", {"rid": "160433000056590076"})
+    check(c == 200 and any(s[0] == "PUT" and s[1].endswith("/requests/160433000056590076/pickup") for s in seen), "Take it / Pick it up assigns them in Service Desk")
+    c, r = api("POST", "/api/sd/note", {"rid": "999", "text": "x"})
+    check(c == 502 and "not allowed" in r["error"], "Service Desk's own refusal is shown: " + r.get("error", "")[:60])
+    c, r = api("POST", "/api/sd/note", {"rid": "../../admin", "text": "x"})
+    check(c == 400, "only real ticket IDs are accepted")
+    c, r = api("POST", "/api/sd/delete", {"rid": "123"})
+    check(c == 404, "nothing outside the allowed actions (no delete, no pass-through)")
+    json.dump({"people": [], "serviceDesk": {"writes": False}}, open(cfgp, "w"))
+    c, r = api("POST", "/api/sd/note", {"rid": "123", "text": "x"})
+    check(c == 409 and "turned off" in r["error"], "the team switch in hub-config.json turns writing off")
+    json.dump({"people": []}, open(cfgp, "w"))
+    c, r = api("POST", "/api/sd/disconnect")
+    c, st = api("GET", "/api/sd/status")
+    check(not st["connected"] and any("revoke" in s[1] for s in seen), "disconnect revokes the sign-in and forgets it")
+    req = urllib.request.Request(H + "/api/sd/note", data=b"{}", method="POST", headers={"X-Hub-Key": "nope"})
+    try:
+        urllib.request.urlopen(req, timeout=5); code = 200
+    except urllib.error.HTTPError as e:
+        code = e.code
+    check(code == 403, "other pages/programs can't use it without the window's key")
+finally:
+    proc.terminate()
+    mock.shutdown()
+sys.exit(1 if fails else 0)

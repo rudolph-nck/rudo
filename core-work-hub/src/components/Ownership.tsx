@@ -1,5 +1,6 @@
 // "Who owns this?" at the top of a ticket: the owner (and whether they've acknowledged it), the Service Desk
 // technician and whether it matches, who knows the system, and who's helping. The owner actions live here too.
+import { useSdPickup } from './ServiceDesk';
 import { useHub } from '../store/hub';
 import { useUi } from './actions';
 import { Avatar, Icon, srcName } from './ui';
@@ -13,6 +14,7 @@ const list = (v?: string | string[]) => (Array.isArray(v) ? v : (v ?? '').split(
 export function OwnershipCard({ item, onClose }: { item: WorkItem; onClose: () => void }) {
   const { state, me, grader, readOnly, commit } = useHub();
   const { pickUp } = useUi();
+  const sdPickup = useSdPickup();
   const cfg = state.config;
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '';
   const mine = item.owner === me;
@@ -50,7 +52,7 @@ export function OwnershipCard({ item, onClose }: { item: WorkItem; onClose: () =
             <button className="btn sm primary" onClick={async () => { if (await pickUp(item)) onClose(); }}>Pick it up</button>
           )}
           {!item.owner && !item.ownerFromSource && !readOnly && !grader && item.column !== 'Ready' && !done && (
-            <button className="btn sm" onClick={() => commit([{ type: 'item.update', item: item.id, data: { owner: me } }])}>Take it</button>
+            <button className="btn sm" onClick={async () => { if (await commit([{ type: 'item.update', item: item.id, data: { owner: me } }]) && item.source === 'SD') await sdPickup(item); }}>Take it</button>
           )}
           {grader && !readOnly && !item.ownerFromSource && (
             <select className="input own-select" aria-label="Owner" value={item.owner ?? ''} onChange={(e) => commit([{ type: 'item.update', item: item.id, data: { owner: e.target.value || null } }])}>

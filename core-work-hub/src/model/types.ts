@@ -38,6 +38,8 @@ export interface SourceTicket {
   source: Source;
   source_id: string;
   source_url?: string;
+  /** Service Desk's long internal ID (the API uses it), e.g. 160433000056590076. */
+  source_rid?: string;
   title: string;
   requester?: string;
   source_status: string;
@@ -348,6 +350,8 @@ export interface HubConfig {
   autoImport?: { enabled?: boolean; file?: string; settleSeconds?: number };
   /** CAB approvals on My work: besides the team, also list changes raised by these people (Service Desk names, e.g. "Matt"). */
   cab?: { alsoFrom?: string[] };
+  /** Saving to Service Desk from the hub (each person's own sign-in). writes: false turns it off for the team. */
+  serviceDesk?: { writes?: boolean };
   /**
    * Service Desk statuses that put a card in a column automatically (case-insensitive; a trailing * matches
    * any ending, e.g. "Waiting*"). Closed statuses always mean Done.
@@ -423,6 +427,7 @@ export type HubEvent = EventBase &
     | { type: 'training.done'; data: { lesson: string } }
     | { type: 'config.fun'; data: Partial<import('./fun').FunConfig> }
     | { type: 'config.cab'; data: { alsoFrom: string[] } }
+    | { type: 'config.serviceDesk'; data: { writes: boolean } }
     | { type: 'config.features'; data: Partial<Record<import('./features').FeatureKey, boolean>> }
     | { type: 'config.appearanceDefault'; data: { appearance: import('./appearance').Appearance | null } }
     | { type: 'config.routine'; data: import('./routines').Routine & { deleted?: boolean } }
@@ -446,6 +451,7 @@ export interface WorkItem {
   id: string;
   source: Source;
   source_id?: string;
+  source_rid?: string;
   source_url?: string;
   title: string;
   description?: string;

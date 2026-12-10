@@ -1491,3 +1491,11 @@ tr.bulk-off td { opacity: 0.45; }
 .pg-name { display: flex; gap: 8px; align-items: center; }
 .pg-targets { display: flex; gap: 6px 16px; flex-wrap: wrap; color: var(--text-2); }
 @media (max-width: 720px) { .pns { grid-template-columns: 1fr; } }
+
+/* Service Desk connection */
+.sd-nudge { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); background: var(--accent-soft); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
+.sd-nudge .grow { min-width: 220px; }
+.sd-state { display: flex; gap: 8px; align-items: flex-start; border-radius: 10px; padding: 10px 12px; }
+.sd-state.ok { background: var(--success-soft); }
+.sd-state.ok svg { color: var(--success); flex: none; margin-top: 2px; }
+.sd-post-note { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-2); }
