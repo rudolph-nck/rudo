@@ -95,7 +95,8 @@ export function useSdAssign() {
         if (!p) return 'skipped';
         const id = techIdFor(state, username);
         how = id ? `matched by Service Desk ID ${id}` : p.email ? `matched by email ${p.email}; no Service Desk ID yet` : `matched by the name “${p.sdName || p.name}”; no Service Desk ID yet`;
-        await sd.api.assign(rid, { id, email: p.email, name: p.sdName || p.name });
+        const group = state.snapshot?.items.find((t) => t.source === 'SD' && t.source_id === item.source_id)?.group;
+        await sd.api.assign(rid, { id, email: p.email, name: p.sdName || p.name, group });
       }
       return 'done';
     } catch (e) {

@@ -61,7 +61,7 @@ export interface ServiceDeskApi {
   /** Assign the request to the signed-in person. */
   pickup(rid: string): Promise<void>;
   /** Set someone else as the technician (by work email, else their Service Desk name). */
-  assign(rid: string, tech: { id?: string; email?: string; name?: string }): Promise<void>;
+  assign(rid: string, tech: { id?: string; email?: string; name?: string; group?: string }): Promise<void>;
 }
 
 const demoFlag = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
@@ -479,7 +479,7 @@ export class LauncherStore implements HubStore {
     disconnect: async () => { await this.call('/api/sd/disconnect', { method: 'POST' }); },
     note: async (rid, text, toRequester = true) => this.sdPost('note', { rid, text, toRequester }),
     pickup: async (rid) => this.sdPost('pickup', { rid }),
-    assign: async (rid, tech) => this.sdPost('assign', { rid, id: tech.id, email: tech.email, name: tech.name }),
+    assign: async (rid, tech) => this.sdPost('assign', { rid, id: tech.id, email: tech.email, name: tech.name, group: tech.group }),
   };
   private async sdPost(action: string, body: object) {
     const r = await this.call('/api/sd/' + action, { method: 'POST', body: JSON.stringify(body) });
