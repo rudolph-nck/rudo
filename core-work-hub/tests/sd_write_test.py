@@ -68,6 +68,12 @@ class Fake(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         seen.append((self.command, self.path, {}, self.headers.get("Authorization")))
+        if "/api/v3/requests?input_data=" in self.path:
+            return self.reply(200, {"requests": [
+                {"id": "5", "technician": {"id": "160433000000257018", "name": "Cathy E. Garcia", "email_id": "cg@corp.example"}},
+                {"id": "6", "technician": {"id": "160433000037182996", "name": "Trey Clements"}},
+                {"id": "7", "technician": {"id": "160433000037199020", "name": "Tabitha Gibbens"}},
+                {"id": "8", "technician": None}], "list_info": {"has_more_rows": False}})
         if "/api/v3/requests/" in self.path:
             return self.reply(200, {"request": {"id": "1", "group": {"id": "77", "name": "Core Team"}, "site": {"id": "88", "name": "Base Site"}}})
         self.reply(404, {})
@@ -155,6 +161,14 @@ try:
     c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590078", "name": "Trey Smith"})
     put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590078/assign")]
     check(c == 200 and put and json.loads(put[-1][2]["input_data"])["request"]["technician"] == {"name": "Trey Smith"}, "Assign falls back to the Service Desk name")
+    c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590082", "name": "Cathy"})
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590082/assign")]
+    check(c == 200 and put and json.loads(put[-1][2]["input_data"])["request"]["technician"] == {"id": "160433000000257018"}, "a first name alone is turned into the technician ID from recent tickets")
+    lists = [s for s in seen if s[0] == "GET" and "requests?input_data=" in s[1]]
+    check(lists and "group.name" in urllib.parse.unquote(lists[0][1]), "the lookup asks for the ticket's group first")
+    c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590083", "name": "Trey Clements"})
+    n_lists = len([s for s in seen if s[0] == "GET" and "requests?input_data=" in s[1]])
+    check(n_lists == len(lists), "the technician list is remembered (no second lookup)")
     c, r = api("POST", "/api/sd/assign", {"rid": "160433000056590080", "id": "4000123", "email": "trey@corp.example", "group": "Core Team"})
     put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590080/assign")]
     check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"technician": {"id": "4000123"}, "group": {"id": "77"}}}, "Assign uses the assign action, technician ID and the ticket's own group")

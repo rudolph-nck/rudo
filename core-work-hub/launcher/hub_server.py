@@ -49,7 +49,21 @@ def windows_username():
     return re.sub(r"[^a-z0-9._-]", "_", name.split("\\")[-1].lower())
 
 
+_log_seen = {}  # message -> [last written, repeats skipped since]
+
+
 def log(msg):
+    # The same line again within a minute (e.g. every save while the I: drive is offline) is counted, not written.
+    now = time.time()
+    seen = _log_seen.get(msg)
+    if seen and now - seen[0] < 60:
+        seen[1] += 1
+        return
+    _log_seen[msg] = [now, 0]
+    if seen and seen[1]:
+        msg += f" (and {seen[1]} more like it in the minute before)"
+    if len(_log_seen) > 500:
+        _log_seen.clear()
     try:
         os.makedirs(STATE_DIR, exist_ok=True)
         with open(os.path.join(STATE_DIR, "launcher.log"), "a", encoding="utf-8") as f:
@@ -748,6 +762,7 @@ class ServiceDesk:
         self.pending = None  # {"state":..., "started":...}
         self.callback_server = None
         self.cb_last = 0.0
+        self.tech_cache = {}  # group -> (time, [technicians seen on recent tickets])
         self.last_error = None
 
     # -- settings
@@ -1001,12 +1016,21 @@ class ServiceDesk:
         # send its own (unchanged) group, and site where the general update needs it. Two routes, in order:
         #   1. PUT requests/{id}/assign  - Service Desk's "assign" action (group + technician)
         #   2. PUT requests/{id}         - general update (site + group + technician)
-        tech = {"id": tid} if tid else {"email_id": email} if email else {"name": name}
         cur = {}
         try:
             cur = (self.call("GET", f"requests/{rid}") or {}).get("request") or {}
         except RuntimeError as e:
             log(f"service desk: assign {rid}: couldn't read the request first ({e})")
+        if not tid:
+            # No ID from the hub: look the person up among the technicians on recent tickets (Service Desk rejects a
+            # bare first name like "Cathy" when it knows her as "Cathy E. Garcia").
+            gname = (cur.get("group") or {}).get("name") if isinstance(cur.get("group"), dict) else None
+            try:
+                tid = match_tech(self.technicians(gname or group), name, email) or ""
+                log(f"service desk: assign {rid}: " + (f"found technician ID {tid} for {name or email!r}" if tid else f"no technician on recent tickets matches {name or email!r}"))
+            except RuntimeError as e:
+                log(f"service desk: assign {rid}: couldn't look up technicians ({e})")
+        tech = {"id": tid} if tid else {"email_id": email} if email else {"name": name}
         ref = lambda o: {"id": str(o["id"])} if isinstance(o, dict) and o.get("id") else ({"name": o["name"]} if isinstance(o, dict) and o.get("name") else None)  # noqa: E731
         g = ref(cur.get("group")) or ({"name": group} if group else None)
         site = ref(cur.get("site"))
@@ -1023,6 +1047,66 @@ class ServiceDesk:
                 errors.append(f"{path} {json.dumps(body)} -> {e}")
                 log(f"service desk: assign {rid} sent {path} {json.dumps(body)} -> {e}")  # IDs and names only, no secrets
         raise RuntimeError(str(errors[-1].split(" -> ", 1)[-1]))
+
+
+    def technicians(self, group=""):
+        """Technicians seen on recent tickets (the group's first, when we know it): [{id, name, email_id}].
+        Uses only the read-requests permission the connection already has. Kept for 30 minutes."""
+        key = (group or "").lower()
+        hit = self.tech_cache.get(key)
+        if hit and time.time() - hit[0] < 1800:
+            return hit[1]
+        found = {}
+        crits = ([{"field": "group.name", "condition": "is", "value": group}] if group else []) + [None]
+        for crit in crits:
+            for page in range(3):
+                li = {"row_count": 100, "start_index": 1 + page * 100, "sort_field": "last_updated_time", "sort_order": "desc", "get_total_count": False}
+                if crit:
+                    li["search_criteria"] = crit
+                try:
+                    res = self.call("GET", "requests?input_data=" + urllib.parse.quote(json.dumps({"list_info": li})))
+                except RuntimeError:
+                    if crit:
+                        break  # this Service Desk doesn't take the group filter: try without it
+                    raise
+                rows = (res or {}).get("requests") or []
+                for r in rows:
+                    t = r.get("technician") if isinstance(r, dict) else None
+                    if isinstance(t, dict) and t.get("id"):
+                        found.setdefault(str(t["id"]), {"id": str(t["id"]), "name": t.get("name") or "", "email_id": t.get("email_id") or ""})
+                if not ((res or {}).get("list_info") or {}).get("has_more_rows"):
+                    break
+            if found:
+                break
+        techs = list(found.values())
+        self.tech_cache[key] = (time.time(), techs)
+        return techs
+
+
+def _norm_name(s):
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", (s or "").lower()).split())
+
+
+def match_tech(techs, name="", email=""):
+    """The technician ID for a hub person: email, then full name, then first + last name (ignoring middle
+    initials: "Cathy Garcia" = "Cathy E. Garcia"), then a first name only one technician has."""
+    e = (email or "").strip().lower()
+    if e:
+        for t in techs:
+            if (t.get("email_id") or "").lower() == e:
+                return t["id"]
+    n = _norm_name(name)
+    if not n:
+        return None
+    for t in techs:
+        if _norm_name(t.get("name")) == n:
+            return t["id"]
+    parts = n.split()
+    if len(parts) > 1:
+        hits = [t for t in techs if (lambda q: q and q[0] == parts[0] and q[-1] == parts[-1])(_norm_name(t.get("name")).split())]
+    else:
+        hits = [t for t in techs if _norm_name(t.get("name")).split()[:1] == parts]
+    return hits[0]["id"] if len(hits) == 1 else None
 
 
 def _esc(s):

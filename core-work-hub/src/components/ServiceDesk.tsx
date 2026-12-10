@@ -107,7 +107,7 @@ export function useSdAssign() {
       if (/Site\/Group\/Technician/i.test(msg)) {
         const who = state.config.people.find((x) => x.username === username)?.name ?? username;
         return how && !how.includes('Service Desk ID')
-          ? `Service Desk didn’t recognise ${who} as a technician (${how}). Wait for the next sync after the sync update, then try again.`
+          ? `Service Desk didn’t recognise ${who} as a technician (${how}). Put their Service Desk ID in hub-config.json ("sdId"), then try again.`
           : `${who} isn’t allowed on this ticket’s group or site in Service Desk (${how || msg}). Add them to the group in Service Desk, or assign it there by hand.`;
       }
       return msg;
