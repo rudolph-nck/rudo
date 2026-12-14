@@ -1,6 +1,6 @@
 import { supportCommsFor } from './takeover';
 import type { CloseOutPolicy } from './closeout';
-import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, ownersFromSource, systemForCategory } from './logic';
+import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, canonicalizeSystems, ownersFromSource, systemForCategory } from './logic';
 import { fillLink } from './csv';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
 import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, Interrupt, PriorityAlert, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
@@ -170,6 +170,7 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
 /** Build the whole hub state from config + snapshot + every event. Pure and deterministic. */
 export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefined, sourced: SourcedEvent[]): HubState {
   const config: HubConfig = structuredClone(baseConfig);
+  canonicalizeSystems(config);
   const items = new Map<string, WorkItem>();
   const audit: AuditEntry[] = [];
   const conflicts: Conflict[] = [];
@@ -825,6 +826,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     a.closed = !w || w.column === 'Done' || !!w.sourceClosed || !!w.stale;
   }
 
+  canonicalizeSystems(config);
   return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, away, kudos, asks, alerts };
 }
 

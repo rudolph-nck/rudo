@@ -129,3 +129,15 @@ describe('dispatcher away: the backup covers', () => {
     expect(supportNow(s, now).analyst).toBe('trey');
   });
 });
+
+describe('ownership map names that are not usernames', () => {
+  it('"noelle" on the map counts her real tickets (username nmartin) and is not recommended at 0', () => {
+    const cfg = defaultConfig();
+    cfg.people = cfg.people.map((p) => (p.username === 'noelle' ? { ...p, username: 'nmartin', name: 'Noelle Martin' } : p));
+    cfg.systems = [...cfg.systems.filter((s) => s.id !== 'sym'), { id: 'sym', name: 'Symitar', primary: 'Cathy', secondary: 'noelle', criticality: 'High' }];
+    const st = replay(cfg, undefined, []);
+    const sys = st.config.systems.find((s) => s.id === 'sym')!;
+    expect(sys.primary).toBe('cathy');
+    expect(sys.secondary).toBe('nmartin');
+  });
+});

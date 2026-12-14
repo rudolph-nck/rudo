@@ -79,6 +79,22 @@ export function findPerson(config: HubConfig, key?: string): Person | undefined 
  * username/name, then a unique first-name match among non-viewers ("Wes" ~ "Wesley"). Undefined when the
  * technician isn't on the hub (e.g. someone on another team).
  */
+/** The ownership map's names as hub usernames. A map that says "noelle" or "Noelle Smith" when her username is
+ *  something else would otherwise never match her tickets (counts of 0, her own work looking off-path). */
+export function canonicalizeSystems(config: HubConfig): void {
+  const canon = (u?: string) => {
+    if (!u?.trim()) return u;
+    return (findPerson(config, u) ?? personForSourceName(config, u))?.username ?? u.trim();
+  };
+  for (const s of config.systems ?? []) {
+    s.primary = canon(s.primary);
+    if (Array.isArray(s.secondary)) s.secondary = s.secondary.map((x) => canon(x)!).filter(Boolean);
+    else s.secondary = canon(s.secondary);
+    if (Array.isArray(s.third)) s.third = s.third.map((x) => canon(x)!).filter(Boolean);
+    else s.third = canon(s.third);
+  }
+}
+
 export function personForSourceName(config: HubConfig, raw?: string): Person | undefined {
   const name = raw?.trim();
   if (!name || /^(not assigned|-|unassigned)$/i.test(name)) return undefined;
