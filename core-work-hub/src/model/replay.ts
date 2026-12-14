@@ -188,7 +188,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   const kudos: NonNullable<HubState['kudos']> = [];
   const asks: Ask[] = [];
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
-  const hubSet = new Map<string, { owner?: { ts: string; user: string }; priority?: { ts: string; user: string } }>();
+  const hubSet = new Map<string, { owner?: { ts: string; user: string; sentToSd?: boolean }; priority?: { ts: string; user: string; sentToSd?: boolean } }>();
   const tickets = new Map<string, SourceTicket>();
   /** Who has acknowledged each item (so an SD-assigned owner's earlier ack still counts). */
   const ackers = new Map<string, Set<string>>();
@@ -210,9 +210,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     w.bumps = (w.bumps ?? 0) + 1;
     w.bumpLog = [...(w.bumpLog ?? []), { ts, by, why }].slice(-10);
   };
-  const markHubSet = (id: string, field: 'owner' | 'priority', ts: string, user: string) => {
+  const markHubSet = (id: string, field: 'owner' | 'priority', ts: string, user: string, sentToSd = false) => {
     const h = hubSet.get(id) ?? {};
-    h[field] = { ts, user };
+    h[field] = { ts, user, sentToSd };
     hubSet.set(id, h);
   };
   const setColumn = (it: WorkItem, column: WorkItem['column'], ts: string, rankKey?: number) => {
@@ -425,7 +425,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         if (d.owner !== undefined && (d.owner || undefined) !== w.owner) {
           w.owner = d.owner || undefined;
           w.acked = !!w.owner && w.owner === file;
-          markHubSet(w.id, 'owner', e.ts, file);
+          markHubSet(w.id, 'owner', e.ts, file, d.sentToSd === true);
         }
         if (d.priority !== undefined) {
           if (w.priority && d.priority !== w.priority) {
@@ -740,6 +740,14 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     // assigns tickets that are unassigned in SD (and reminds you to set the same person there).
     if (t.source_owner && !/^(not assigned|unassigned|-)$/i.test(t.source_owner.trim())) {
       const srcOwner = ownersFromSource(config, t.source_owner).owner;
+      // The hub changed the owner after this snapshot was taken (a reassign sent to Service Desk): keep the hub's
+      // owner until a sync from after that change arrives, instead of snapping back to the old technician.
+      const snapAt = snapshot?.generatedAt ?? '';
+      const pending = !!h?.owner?.sentToSd && !!snapAt && h.owner.ts > snapAt && !(t.changed?.source_owner && t.changed.source_owner > h.owner.ts);
+      if (pending && w.owner) {
+        w.ownerFromSource = true;
+        w.ownerPending = true;
+      } else {
       if (h?.owner && srcOwner !== w.owner)
         conflicts.push({ ts: t.changed?.source_owner ?? snapshot?.generatedAt ?? h.owner.ts, item: id, field: 'owner', hubValue: w.owner, sourceValue: srcOwner ?? t.source_owner, hubUser: h.owner.user });
       if (srcOwner !== w.owner) w.owner = srcOwner;
@@ -750,6 +758,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       const hubAck = ackers.get(id)?.has(srcOwner ?? '') ?? false;
       w.acked = !!srcOwner && (hubAck || sdActive);
       w.ackVia = !srcOwner ? undefined : hubAck ? 'hub' : sdActive ? 'sd' : undefined;
+      }
     } else w.ownerFromSource = false;
     // Settings changes (aliases added later) apply to ungraded tickets too.
     if (!w.graded) w.system = systemForCategory(config, t.subcategory, t.sd_item, t.category) ?? w.system;

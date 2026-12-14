@@ -424,7 +424,7 @@ export type HubEvent = EventBase &
     | { type: 'item.move'; item: string; data: { column: Column; rankKey?: number; override?: string; reason?: string; release?: boolean; checks?: { told?: boolean; docs?: 'done' | 'na' | 'todo' } } }
     | { type: 'item.rank'; item: string; data: { rankKey: number } }
     | { type: 'rank.normalize'; data: { bucket: Bucket; column?: Column; order: string[] } }
-    | { type: 'item.update'; item: string; data: { owner?: string | null; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string } }
+    | { type: 'item.update'; item: string; data: { owner?: string | null; /** The same owner was already set in Service Desk by the hub. */ sentToSd?: boolean; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string } }
     | { type: 'item.ack'; item: string; data: Record<string, never> }
     | { type: 'item.comment'; item: string; data: { text: string } }
     | { type: 'item.reply'; item: string; data: { via: string; kind?: 'first' | 'update' | 'follow-up' | 'internal'; nextUpdate?: string; note?: string } }
@@ -562,6 +562,8 @@ export interface WorkItem {
   sourceResolved?: boolean;
   /** Owner comes from the Service Desk technician (reassign in Service Desk, not here). */
   ownerFromSource?: boolean;
+  /** The hub reassigned it in Service Desk after the last sync; the card shows the new owner until a sync confirms it. */
+  ownerPending?: boolean;
   subcategory?: string;
   /** Service Desk category and item, as the sync last saw them (for mapping tickets to systems). */
   category?: string;

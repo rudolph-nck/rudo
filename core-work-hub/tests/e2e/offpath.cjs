@@ -77,12 +77,32 @@ const SHOTS = process.env.SHOTS;
   await p.waitForSelector('[data-testid="ontarget"]');
   const ot = await p.locator('[data-testid="ontarget"]').innerText();
   check(/Team off-path now/.test(ot) && /After these moves/.test(ot) && /By person/.test(ot), 'Stay within 10% shows the team now, after the moves, and per person');
+  await p.evaluate(() => localStorage.setItem('cwh.demo.sdConnected', '1'));
+  await p.reload(); await p.waitForSelector('[data-testid="ontarget"]');
   const moveBtn = p.locator('[data-testid="ontarget"] .tk-table button', { hasText: /^Move$/ });
+  check(await moveBtn.count() > 0, 'the demo has a ticket to move (Wes on Backup & DR)');
   if (await moveBtn.count()) {
-    await moveBtn.first().click();
-    await p.waitForTimeout(300);
+    const row = p.locator('[data-testid="ontarget"] .tk-table tbody tr').first();
+    const title = (await row.locator('.tk-title').innerText()).trim();
+    const toName = (await row.locator('select option:checked').innerText()).replace(' (recommended)', '').trim();
+    await row.getByRole('button', { name: 'Move' }).click();
+    await p.waitForTimeout(400);
     const log = await p.evaluate(() => window.__cwhDemoSd || []);
     check(log.some((x) => x.action === 'assign'), 'Move reassigns in Service Desk');
+    const left = await p.locator('[data-testid="ontarget"] .tk-table .tk-title', { hasText: title }).count();
+    check(left === 0, 'the moved ticket leaves the plan (it is back on its platform owner)');
+    await p.goto(file + `?demo&as=${toName.toLowerCase()}#/mine`); await p.waitForSelector('h1');
+    const open = p.getByRole('button', { name: title, exact: true }).first();
+    check(await open.count() === 1, `the moved ticket is on ${toName}'s My work`);
+    if (await open.count()) {
+      await open.click(); await p.waitForTimeout(300);
+      const own = await p.locator('.own-head').first().innerText();
+      check(/You own this/.test(own), `${toName} owns the card now (${own.split('\n')[0]})`);
+      check(/next sync confirms it/.test(await p.locator('body').innerText()), 'the card says the next sync confirms the move');
+    }
+    await p.goto(file + '?demo&as=nick#/offpath'); await p.waitForSelector('h1');
+    await p.getByRole('tab', { name: /Stay within/ }).click();
+    await p.waitForSelector('[data-testid="ontarget"]');
   } else check(true, '(nobody over tolerance in the demo)');
   await p.locator('#tol').fill('15');
   await p.locator('[data-testid="ontarget"]').getByRole('button', { name: 'Save' }).click();

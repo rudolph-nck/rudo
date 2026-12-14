@@ -188,17 +188,24 @@ export function OnTargetView() {
     if (hubEv.length && !(await commit(hubEv))) return setBusy(false);
     const next = { ...sent };
     const failed: string[] = [];
+    const confirmed: NewEvent[] = [];
     let sdDone = 0;
     for (const m of rows) {
       if (m.item.source !== 'SD') { next[m.item.id] = 'Moved'; continue; }
       const r = await sdAssign(m.item, to(m), { reassign: true });
-      if (r === 'done') { sdDone++; next[m.item.id] = m.item.ownerFromSource ? 'Moved in Service Desk · the hub updates after the next sync' : 'Moved'; }
+      // Service Desk took it: move the card now too (it holds until the next sync confirms it).
+      if (r === 'done' && m.item.ownerFromSource) confirmed.push({ type: 'item.update', item: m.item.id, data: { owner: to(m), sentToSd: true } });
+      if (r === 'done') { sdDone++; next[m.item.id] = 'Moved'; }
       else if (r === 'skipped') next[m.item.id] = m.item.ownerFromSource ? 'Not moved: connect Service Desk first' : 'Moved in the hub only';
       else failed.push(`#${m.item.source_id}: ${r}`);
     }
+    if (confirmed.length) await commit(confirmed);
     setSent(next);
     setBusy(false);
-    toast(`${rows.length - failed.length === 1 ? 'Moved one ticket' : `Moved ${rows.length - failed.length} tickets`}${sdDone ? ` (${sdDone} in Service Desk)` : ''}.`);
+    const movedN = rows.filter((m) => next[m.item.id] && !next[m.item.id].startsWith('Not moved')).length;
+    const notConnected = rows.length - failed.length - movedN;
+    if (movedN) toast(`${movedN === 1 ? 'Moved one ticket' : `Moved ${movedN} tickets`}${sdDone ? ` (${sdDone} reassigned in Service Desk)` : ''}.`);
+    if (notConnected) toast(`${notConnected === 1 ? 'One ticket wasn’t' : `${notConnected} tickets weren’t`} moved: Service Desk has a technician on ${notConnected === 1 ? 'it' : 'them'}, so connect Service Desk first (your picture → Service Desk connection).`);
     if (failed.length) toast(`Service Desk didn’t take ${failed.length === 1 ? 'one' : failed.length}: ${failed.slice(0, 3).join('; ')}${failed.length > 3 ? '…' : ''}`);
   };
 

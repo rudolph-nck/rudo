@@ -53,6 +53,8 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     ['48118', 'Expand SAN volume for document imaging', 'Monitoring', 'Open', 'Medium', 'Michael', 20],
     ['48102', 'Scan-to-email broken after password change', 'Branch 4', 'Open', 'Low', 'Tabitha', 7],
     ['48093', 'Laptop keyboard replacement: need a time to swap it', 'Branch 2', 'Waiting for requester', 'Low', 'Wes', 12],
+    // Off-path: Wes has a Backup & DR ticket (Noelle and Michael own that platform).
+    ['48088', 'Veeam copy job failing for the file server', 'Operations', 'Open', 'Medium', 'Wes', 4],
     // Closed in Service Desk as "moved to project": they wait in the hub's project backlog until reopened.
     ['48096', 'Replace branch Wi-Fi access points (end of life)', 'Facilities', 'Closed - Moved to Project', 'Medium', '', 26],
     ['48081', 'Automate new-hire account setup', 'HR Operations', 'Closed - Moved to Project', 'Low', '', 34],
@@ -144,6 +146,8 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
   grade('SD:48118', 19, 'Maintenance', 'P3', 3, 2, 2, 'vmware', 'michael');
   move('nick', 'SD:48118', 19, 'To Do');
   grade('SD:48102', 6, 'Support', 'P4', 2, 2, 2, 'print', 'tabitha');
+  grade('SD:48088', 3, 'Support', 'P3', 3, 3, 2, 'backup', 'wes');
+  move('nick', 'SD:48088', 3, 'To Do');
   move('nick', 'SD:48102', 6, 'To Do');
 
   grade('hub-sp-migration', 28, 'Project', 'P2', 4, 3, 5, 'm365', 'wes');

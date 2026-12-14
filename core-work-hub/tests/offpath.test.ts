@@ -141,3 +141,29 @@ describe('ownership map names that are not usernames', () => {
     expect(sys.secondary).toBe('nmartin');
   });
 });
+
+describe('reassigning a ticket Service Desk owns', () => {
+  const old = new Date(now.getTime() - 3600e3);
+  const ticket = (owner: string) => tk('77', { source_owner: owner, category: 'Infrastructure', subcategory: 'Network & firewall' });
+  const moved = [ev('nick', { type: 'item.update', item: 'SD:77', data: { owner: 'trey', sentToSd: true } } as never)];
+  it('the card moves right away and stays moved until a newer sync arrives', () => {
+    const st = replay(defaultConfig(), { ...snap([ticket('Tabitha')]), generatedAt: old.toISOString() }, moved);
+    const w = st.items.get('SD:77')!;
+    expect(w.owner).toBe('trey');
+    expect(w.ownerPending).toBe(true);
+    expect(st.conflicts).toHaveLength(0);
+  });
+  it('a later sync that shows the new technician confirms it with no conflict', () => {
+    const later = new Date(now.getTime() + 60e3).toISOString();
+    const st = replay(defaultConfig(), { ...snap([ticket('Trey')]), generatedAt: later }, moved);
+    expect(st.items.get('SD:77')!.owner).toBe('trey');
+    expect(st.items.get('SD:77')!.ownerPending).toBeFalsy();
+    expect(st.conflicts).toHaveLength(0);
+  });
+  it('if Service Desk still has the old technician after a newer sync, Service Desk wins and it is flagged', () => {
+    const later = new Date(now.getTime() + 60e3).toISOString();
+    const st = replay(defaultConfig(), { ...snap([ticket('Tabitha')]), generatedAt: later }, moved);
+    expect(st.items.get('SD:77')!.owner).toBe('tabitha');
+    expect(st.conflicts.map((c) => c.field)).toEqual(['owner']);
+  });
+});

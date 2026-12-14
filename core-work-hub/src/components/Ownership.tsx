@@ -43,6 +43,7 @@ export function OwnershipCard({ item, onClose }: { item: WorkItem; onClose: () =
             {headline}
             {item.owner && !done && (item.acked ? <span className="chip ok">Acknowledged</span> : <span className="chip warn">Not acknowledged yet</span>)}
           </div>
+          {item.ownerPending && <div className="small muted">Reassigned in Service Desk from the hub. The next sync confirms it.</div>}
           {!item.owner && !done && <div className="small muted">{item.column === 'Ready' ? 'It’s ready: whoever picks it up owns it.' : item.column === 'Intake' ? 'It gets an owner when it’s graded.' : 'Ask the manager or dispatcher to assign it, or take it.'}</div>}
         </div>
         <div className="own-actions">

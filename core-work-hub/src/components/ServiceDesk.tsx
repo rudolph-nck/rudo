@@ -95,7 +95,7 @@ export function useSdAssign() {
       if (username === me && !item.ownerFromSource) await sd.api.pickup(rid);
       else {
         const p = state.config.people.find((x) => x.username === username);
-        if (!p) return 'skipped';
+        if (!p) return `“${username}” isn’t anyone on the team in the hub settings`;
         const id = techIdFor(state, username);
         how = id ? `matched by Service Desk ID ${id}` : p.email ? `matched by email ${p.email}; no Service Desk ID yet` : `matched by the name “${p.sdName || p.name}”; no Service Desk ID yet`;
         const group = state.snapshot?.items.find((t) => t.source === 'SD' && t.source_id === item.source_id)?.group;
