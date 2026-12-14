@@ -36,3 +36,18 @@ describe('on-call hands over at 8 AM on the last day', () => {
     expect(currentDispatch(cfg, at('2026-12-15T00:30:00'))?.analyst).toBe('michael');
   });
 });
+
+import { personForSourceName } from '../src/model/logic';
+describe('Service Desk technician given as a login', () => {
+  it('matches the email name, or first initial + last name', () => {
+    const cfg = defaultConfig();
+    const m = cfg.people.find((p) => p.username === 'michael')!;
+    m.sdName = 'Michael Cariglino';
+    expect(personForSourceName(cfg, 'mcariglino')?.username).toBe('michael');
+    expect(personForSourceName(cfg, 'CORP\\mcariglino')?.username).toBe('michael');
+    delete m.sdName;
+    m.email = 'mcariglino@corp.example';
+    expect(personForSourceName(cfg, 'mcariglino')?.username).toBe('michael');
+    expect(personForSourceName(cfg, 'jdoe')).toBeUndefined();
+  });
+});

@@ -89,6 +89,23 @@ export function personForSourceName(config: HubConfig, raw?: string): Person | u
   if (exact) return exact;
   const direct = findPerson(config, name);
   if (direct) return direct;
+  // 1b. A login instead of a display name ("mcariglino", "DOMAIN\\mcariglino", "mcariglino@corp.com"): the
+  //     person's email name, or first initial + last name of their full name.
+  const login = k.replace(/^.*\\/, '').replace(/@.*$/, '');
+  if (/^[a-z0-9._-]{3,}$/.test(login)) {
+    const logins = (p: Person) => {
+      const out = new Set<string>();
+      const mail = p.email?.trim().toLowerCase().split('@')[0];
+      if (mail) out.add(mail);
+      for (const full of [...known(p), p.name.trim().toLowerCase()]) {
+        const q = full.replace(/[^a-z ]/g, '').split(' ').filter(Boolean);
+        if (q.length > 1) { out.add(q[0][0] + q[q.length - 1]); out.add(q[0] + '.' + q[q.length - 1]); }
+      }
+      return out;
+    };
+    const byLogin = config.people.filter((p) => p.role !== 'viewer' && logins(p).has(login));
+    if (byLogin.length === 1) return byLogin[0];
+  }
   // 2. Same last name and same first three letters as a known full name ("Catherine Garcia" ~ "Cathy E. Garcia").
   const parts = k.split(' ');
   const [first, last] = [parts[0], parts[parts.length - 1]];

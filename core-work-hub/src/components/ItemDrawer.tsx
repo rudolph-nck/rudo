@@ -71,7 +71,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
       {item.source === 'SD' && <SdStatusDialog item={item} open={statusOpen} onClose={() => setStatusOpen(false)} />}
       {conflicts.map((c) => (
         <div key={c.ts + c.field} className="banner warn">
-          Sync conflict on {c.field}: Service Desk changed it to “{String(c.sourceValue ?? '—')}” after {name(c.hubUser)} set “{String(c.hubValue ?? '—')}”. The source value is kept.
+          Sync conflict on {c.field}: Service Desk changed it to “{c.field === 'owner' ? name(String(c.sourceValue ?? '')) || '—' : String(c.sourceValue ?? '—')}” after {name(c.hubUser)} set “{c.field === 'owner' ? name(String(c.hubValue ?? '')) || '—' : String(c.hubValue ?? '—')}”. The source value is kept.
         </div>
       ))}
 
