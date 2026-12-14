@@ -32,6 +32,7 @@ import { Assign } from './views/Assign';
 import { Interruptions } from './views/Interruptions';
 import { Backlog } from './views/Backlog';
 import { PriorityAlerts } from './components/PriorityAlert';
+import { CloseOutAuto } from './components/CloseOut';
 import { MyStats } from './views/MyStats';
 import { Triage } from './views/Triage';
 import { Team } from './views/Team';
@@ -423,6 +424,7 @@ function Shell() {
         <TourHost />
         <Welcome />
         <PriorityAlerts />
+        <CloseOutAuto />
         <RoutineRunner />
         <CommandPalette />
         <WeeklyAutoPost />

@@ -7,7 +7,7 @@ import type { SourceChange, TicketsSnapshot } from '../src/model/types';
 
 const now = new Date();
 const h = (n: number) => new Date(now.getTime() + n * 36e5).toISOString();
-const change = (id: string, approvers: SourceChange['approvers'], extra: Partial<SourceChange> = {}): SourceChange => ({ id, url: `https://sd/ui/changes/${id}/details`, title: id, approvers, ...extra });
+const change = (id: string, approvers: SourceChange['approvers'], extra: Partial<SourceChange> = {}): SourceChange => ({ id, url: `https://sd/ui/changes/${id}/details`, title: id, approvers, requester: 'Wes', ...extra });
 const state = (changes: SourceChange[]) => {
   const cfg = defaultConfig();
   cfg.people.forEach((p) => (p.email = `${p.username}@corp.example`));
@@ -40,17 +40,17 @@ describe('change approvals', () => {
     const s = replay(defaultConfig(), undefined, []);
     expect(approvalsFor(s, 'nick')).toEqual([]);
   });
-  it('only changes raised by the team; other teams\' changes are counted but left off', () => {
+  it('only changes raised by the team; other teams\' (and unnamed) changes are counted but left off', () => {
     const cfg = defaultConfig();
     const nick = cfg.people.find((p) => p.username === 'nick')!;
     const pend = [{ name: nick.name, status: 'Pending Approval' }];
     const s = state([
       change('CH-1', pend, { requester: 'Wes' }),
       change('CH-2', pend, { requester: 'Jordan Outsider' }),
-      change('CH-3', pend),
+      change('CH-3', pend, { requester: undefined }), // Service Desk didn't name who raised it
     ]);
-    expect(approvalsFor(s, 'nick').map((x) => x.change.id)).toEqual(['CH-1', 'CH-3']);
-    expect(otherTeamApprovals(s, 'nick')).toBe(1);
+    expect(approvalsFor(s, 'nick').map((x) => x.change.id)).toEqual(['CH-1']);
+    expect(otherTeamApprovals(s, 'nick')).toBe(2);
   });
   it('the manager can add people outside the team whose changes should show (e.g. Matt)', () => {
     const cfg = defaultConfig();

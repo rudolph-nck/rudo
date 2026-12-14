@@ -52,6 +52,7 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     ['48120', 'MFA re-registration for 6 users', 'Service Desk', 'Closed', 'Medium', 'Cathy', 18],
     ['48118', 'Expand SAN volume for document imaging', 'Monitoring', 'Open', 'Medium', 'Michael', 20],
     ['48102', 'Scan-to-email broken after password change', 'Branch 4', 'Open', 'Low', 'Tabitha', 7],
+    ['48093', 'Laptop keyboard replacement: need a time to swap it', 'Branch 2', 'Waiting for requester', 'Low', 'Wes', 12],
     // Closed in Service Desk as "moved to project": they wait in the hub's project backlog until reopened.
     ['48096', 'Replace branch Wi-Fi access points (end of life)', 'Facilities', 'Closed - Moved to Project', 'Medium', '', 26],
     ['48081', 'Automate new-hire account setup', 'HR Operations', 'Closed - Moved to Project', 'Low', '', 34],
@@ -174,6 +175,9 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
 
   // Trey is on support this week: he replied to two new tickets and assigned one to himself.
   events.push(ev('trey', 0, { type: 'item.reply', item: 'SD:48211', data: { via: 'Service Desk' } } as never));
+  // Two follow-ups with no reply: the close-out policy recommends closing it.
+  events.push(ev('wes', 8, { type: 'item.reply', item: 'SD:48093', data: { via: 'Service Desk', kind: 'follow-up' } } as never));
+  events.push(ev('wes', 5, { type: 'item.reply', item: 'SD:48093', data: { via: 'Service Desk', kind: 'follow-up' } } as never));
   events.push(ev('trey', 0, { type: 'item.reply', item: 'SD:48207', data: { via: 'Service Desk' } } as never));
   events.push(ev('trey', 0, { type: 'item.comment', item: 'SD:48190', data: { text: 'Printer queue restarted; watching it.' } } as never));
 

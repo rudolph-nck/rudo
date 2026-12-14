@@ -69,7 +69,7 @@ export interface SourceTicket {
   created: string;
   closed?: string;
   /** Per-field timestamps of when the *source* last changed that field (set by the sync), used for conflicts. */
-  changed?: { source_owner?: string; source_priority?: string };
+  changed?: { source_owner?: string; source_priority?: string; source_status?: string };
 }
 
 export interface TicketsSnapshot {
@@ -374,6 +374,8 @@ export interface HubConfig {
     /** Status used to move a ticket to the project backlog from the hub. Default "Closed - Moved to Project". */
     projectStatus?: string;
   };
+  /** Close-out policy for tickets waiting on an unresponsive requester (see model/closeout.ts). */
+  closeOut?: Partial<import('./closeout').CloseOutPolicy>;
   /** Priorities whose requester communication the person on support owns (default P1 and P2). */
   supportCommsFor?: Priority[];
   /** Service Desk statuses that put a closed ticket in the project backlog (exact or "Prefix*", case-insensitive). */
@@ -464,6 +466,8 @@ export type HubEvent = EventBase &
     | { type: 'config.fun'; data: Partial<import('./fun').FunConfig> }
     | { type: 'config.cab'; data: { alsoFrom: string[] } }
     | { type: 'config.offPath'; data: { tolerance: number } }
+    | { type: 'config.closeOut'; data: Partial<import('./closeout').CloseOutPolicy> }
+    | { type: 'closeout.skip'; item: string; data: { until: string | null; note?: string } }
     | { type: 'config.serviceDesk'; data: { writes: boolean } }
     | { type: 'config.features'; data: Partial<Record<import('./features').FeatureKey, boolean>> }
     | { type: 'config.appearanceDefault'; data: { appearance: import('./appearance').Appearance | null } }
@@ -576,6 +580,8 @@ export interface WorkItem {
   backlogDropped?: { by: string; ts: string; note?: string };
   /** Position in the backlog (1 = next up). */
   backlogRank?: number;
+  /** Close-out recommendation snoozed until (ISO). */
+  closeOutSkip?: string;
   /** Reopened from the backlog in the hub: when. */
   reopenedAt?: string;
 }

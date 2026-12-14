@@ -27,7 +27,7 @@ export interface PendingApproval {
 
 /** Raised by someone on the team (a person in the hub). Changes from other teams aren't for us, even if we're on their approver list. */
 export function raisedByTeam(cfg: HubConfig, c: SourceChange): boolean {
-  if (!c.requester) return true; // unknown: show it rather than risk missing one
+  if (!c.requester?.trim()) return false; // Service Desk didn't say who raised it: left off with the other teams' changes
   const p = personForSourceName(cfg, c.requester);
   if (p && p.role !== 'viewer') return true;
   return isAlsoFrom(cfg, c.requester);

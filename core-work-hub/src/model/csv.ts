@@ -225,6 +225,7 @@ export function mergeSnapshot(prev: TicketsSnapshot | undefined, fresh: SourceTi
     const changed = { ...(o?.changed ?? {}) };
     if (o && (o.source_owner ?? '') !== (t.source_owner ?? '')) changed.source_owner = now;
     if (o && (o.source_priority ?? '') !== (t.source_priority ?? '')) changed.source_priority = now;
+    if (o && (o.source_status ?? '') !== (t.source_status ?? '')) changed.source_status = now;
     return Object.keys(changed).length ? { ...t, changed } : t;
   });
   const keep = (prev?.items ?? []).filter((t) => t.source !== source);

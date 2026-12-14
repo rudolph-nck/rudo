@@ -12,6 +12,7 @@ import { SdConnectNudge } from '../components/ServiceDesk';
 import { GettingStarted } from '../components/Welcome';
 import { AwayButton, FocusButton, InterruptTally } from '../components/Wellbeing';
 import { PausedToTell } from '../components/PriorityAlert';
+import { MyCloseOuts } from '../components/CloseOut';
 import { isOn } from '../model/features';
 import { LogUpdateDialog } from '../components/Comm';
 import { addDays, capacityFor, findPerson, fmtShiftEnd, fmtShiftStart, fmtShortDate, schedule, shiftAt, shiftEndAt, todayISO } from '../model/logic';
@@ -230,6 +231,7 @@ export function MyWork() {
         <div className="mw-col-main">
           {!readOnly && <SdConnectNudge />}
           <PausedToTell />
+          <MyCloseOuts />
           <ApprovalsPanel />
           <AsksPanel />
           {waiting.length > 0 && (

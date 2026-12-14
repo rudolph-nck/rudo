@@ -1,4 +1,5 @@
 import { supportCommsFor } from './takeover';
+import type { CloseOutPolicy } from './closeout';
 import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, ownersFromSource, systemForCategory } from './logic';
 import { fillLink } from './csv';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
@@ -134,6 +135,8 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
     case 'item.rank':
     case 'rank.normalize':
       return grader ? undefined : 'Only the manager grades and ranks';
+    case 'closeout.skip':
+      return grader || own ? undefined : 'Only the owner, support or the manager snoozes a close-out';
     case 'priority.ack':
       return undefined; // checked against the alert in replay
     case 'priority.followup':
@@ -613,6 +616,22 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         break;
       case 'config.cab':
         config.cab = { ...(config.cab ?? {}), alsoFrom: (e.data.alsoFrom ?? []).map((x) => String(x).trim()).filter(Boolean) };
+        break;
+      case 'config.closeOut': {
+        const d = e.data;
+        const c: Partial<CloseOutPolicy> = { ...(config.closeOut ?? {}) };
+        if (Array.isArray(d.waitingStatuses)) c.waitingStatuses = d.waitingStatuses.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 80)).slice(0, 20);
+        if (Number.isFinite(d.attempts)) c.attempts = Math.max(1, Math.min(10, Math.round(d.attempts!)));
+        if (Number.isFinite(d.waitDays)) c.waitDays = Math.max(0, Math.min(30, Math.round(d.waitDays!)));
+        if (typeof d.closeStatus === 'string' && d.closeStatus.trim()) c.closeStatus = d.closeStatus.trim().slice(0, 60);
+        if (typeof d.resolution === 'string' && d.resolution.trim()) c.resolution = d.resolution.trim().slice(0, 2000);
+        if (typeof d.auto === 'boolean') c.auto = d.auto;
+        config.closeOut = c;
+        break;
+      }
+      case 'closeout.skip':
+        if (e.data.until && !Number.isNaN(Date.parse(e.data.until))) it!.closeOutSkip = e.data.until;
+        else delete it!.closeOutSkip;
         break;
       case 'config.offPath': {
         const t = Number(e.data.tolerance);

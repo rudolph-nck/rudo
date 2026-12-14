@@ -1,5 +1,6 @@
 import { WinsStrip } from '../components/Wins';
 import { TakeoverPanel } from '../components/PriorityAlert';
+import { TeamCloseOuts } from '../components/CloseOut';
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
@@ -235,6 +236,7 @@ export function Overview() {
       </div>
 
       <TakeoverPanel />
+      <TeamCloseOuts />
 
       <section className="panel" aria-labelledby="team-h">
         <div className="viz-head">

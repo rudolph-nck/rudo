@@ -20,7 +20,7 @@ export function ApprovalsPanel() {
   const { state, me, role } = useHub();
   const list = approvalsFor(state, me);
   const otherTeams = otherTeamApprovals(state, me);
-  const otherNote = otherTeams ? ` ${otherTeams} more raised outside the team ${otherTeams === 1 ? 'is' : 'are'} left off.` : '';
+  const otherNote = otherTeams ? ` ${otherTeams} more raised outside the team (or with no name in Service Desk) ${otherTeams === 1 ? 'is' : 'are'} left off.` : '';
   const err = state.snapshot?.changesError;
   if (!list.length) {
     // Managers always see where things stand, so an empty list is never a mystery.

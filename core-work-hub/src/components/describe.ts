@@ -80,6 +80,10 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return `reordered the project backlog (${e.data.order.length})`;
     case 'priority.ack':
       return e.data.as === 'owner' ? `acknowledged a new priority${e.data.paused?.length ? ` and paused ${e.data.paused.length} item${e.data.paused.length === 1 ? '' : 's'}` : ''}` : 'acknowledged owning communication on a priority';
+    case 'config.closeOut':
+      return `changed the close-out policy${e.data.auto !== undefined ? ` (auto-close ${e.data.auto ? 'on' : 'off'})` : ''}`;
+    case 'closeout.skip':
+      return e.data.until ? `held off closing this until ${new Date(e.data.until).toLocaleDateString()}${e.data.note ? `: ${e.data.note}` : ''}` : 'put this back on the close-out list';
     case 'priority.followup':
       return `sorted out paused work after a priority change${e.data.note ? `: ${e.data.note}` : ''}`;
     case 'focus.set':

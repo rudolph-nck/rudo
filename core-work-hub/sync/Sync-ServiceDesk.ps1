@@ -403,13 +403,16 @@ $items = foreach ($r in $rows) {
   $seen[$id] = $true
   $owner = Get-Name (Get-Val $r 'technician')
   $prio = Get-Name (Get-Val $r 'priority')
+  $status = (Get-Name (Get-Val $r 'status')) ?? 'Open'
   $prev = $state[$id]
   $changed = if ($prev -and $prev['changed']) { @{} + $prev['changed'] } else { @{} }
   if ($prev) {
     if ([string]$prev['owner'] -ne [string]$owner) { $changed['source_owner'] = $now }
     if ([string]$prev['priority'] -ne [string]$prio) { $changed['source_priority'] = $now }
+    # When the status last changed (e.g. went to "Waiting for requester"): the close-out policy counts from here.
+    if ($prev.ContainsKey('status') -and [string]$prev['status'] -ne [string]$status) { $changed['source_status'] = $now }
   }
-  $state[$id] = @{ owner = $owner; priority = $prio; changed = $changed }
+  $state[$id] = @{ owner = $owner; priority = $prio; status = $status; changed = $changed }
   $closed = (Get-Time (Get-Val $r 'completed_time')) ?? (Get-Time (Get-Val $r 'resolved_time'))
   $o = [ordered]@{
     source          = 'SD'
@@ -418,7 +421,7 @@ $items = foreach ($r in $rows) {
     source_url      = $TicketUrl.Replace('{rid}', [uri]::EscapeDataString([string](Get-Val $r 'id'))).Replace('{num}', [uri]::EscapeDataString(($id -replace '\D', ''))).Replace('{id}', [uri]::EscapeDataString($id))
     title           = Hide-Numbers ([string](Get-Val $r 'subject'))
     requester       = Get-Name (Get-Val $r 'requester')
-    source_status   = (Get-Name (Get-Val $r 'status')) ?? 'Open'
+    source_status   = $status
     source_priority = $prio
     source_owner    = $owner
     source_owner_id = [string](Get-Val (Get-Val $r 'technician') 'id')
