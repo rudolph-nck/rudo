@@ -209,3 +209,87 @@ export function SdConnectNudge() {
     </div>
   );
 }
+
+export const DEFAULT_REOPEN_STATUS = 'Open';
+export const DEFAULT_PROJECT_STATUS = 'Closed - Moved to Project';
+
+/** Status names to offer: the team's list, then what synced tickets use (most used first), then the basics. */
+export function sdStatusOptions(state: HubState): string[] {
+  const sd = state.config.serviceDesk;
+  const seen = new Map<string, number>();
+  for (const t of state.snapshot?.items ?? []) if (t.source === 'SD' && t.source_status?.trim()) seen.set(t.source_status.trim(), (seen.get(t.source_status.trim()) ?? 0) + 1);
+  const out: string[] = [];
+  const add = (s?: string) => { const v = s?.trim(); if (v && !out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v); };
+  (sd?.statuses ?? []).forEach(add);
+  [...seen.entries()].sort((a, b) => b[1] - a[1]).forEach(([s]) => add(s));
+  [sd?.reopenStatus ?? DEFAULT_REOPEN_STATUS, 'Closed', sd?.projectStatus ?? DEFAULT_PROJECT_STATUS].forEach(add);
+  return out;
+}
+
+/** Does this status close the ticket (so Service Desk will want a resolution)? */
+export const closesTicket = (state: HubState, status: string) => {
+  const s = status.trim().toLowerCase();
+  const m = (list: string[] = []) => list.some((x) => { const k = x.trim().toLowerCase(); return k.endsWith('*') ? s.startsWith(k.slice(0, -1)) : k === s; });
+  return m(state.config.closedStatuses) || m(state.config.projectStatuses) || m(state.config.resolvedStatuses);
+};
+
+/** Change a ticket's status in Service Desk, as me. 'skipped' when it isn't a Service Desk ticket or writing is off. */
+export function useSdStatus() {
+  const sd = useSd();
+  return useCallback(async (item: WorkItem, status: string, resolution?: string): Promise<'done' | 'skipped' | string> => {
+    if (!sd.canWrite(item) || !sd.api) return 'skipped';
+    try {
+      await sd.api.setStatus(sdRid(item)!, status, resolution?.trim() || undefined);
+      return 'done';
+    } catch (e) {
+      return (e as Error).message || 'Service Desk said no';
+    }
+  }, [sd]);
+}
+
+/** Pick a status (and the resolution when closing) and save it in Service Desk. The card follows on the next sync. */
+export function SdStatusDialog({ item, open, onClose, initial, title, onDone }: { item: WorkItem; open: boolean; onClose: () => void; initial?: string; title?: string; onDone?: (status: string) => void | Promise<void> }) {
+  const { state } = useHub();
+  const sd = useSd();
+  const setStatus = useSdStatus();
+  const options = sdStatusOptions(state);
+  const [status, setSt] = useState(initial ?? '');
+  const [resolution, setResolution] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setSt(initial ?? ''); setResolution(''); } }, [open, initial]);
+  const closing = !!status && closesTicket(state, status);
+  const save = async () => {
+    if (!status) return;
+    setBusy(true);
+    const r = await setStatus(item, status, closing ? resolution : undefined);
+    setBusy(false);
+    if (r === 'done') {
+      toast(`#${item.source_id} is now “${status}” in Service Desk. The card follows on the next sync.`);
+      await onDone?.(status);
+      onClose();
+    } else if (r === 'skipped') toast(sd.ready ? 'This ticket has no Service Desk ID the hub can use.' : 'Connect your Service Desk account first (Settings → Service Desk).');
+    else toast(`Service Desk didn’t change it: ${r}`);
+  };
+  return (
+    <Modal open={open} onClose={onClose} title={title ?? `Change status · #${item.source_id ?? ''}`}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!status || busy || !sd.canWrite(item)} onClick={save}>{busy ? 'Saving…' : 'Save in Service Desk'}</button></>}>
+      <div className="stack">
+        {!sd.canWrite(item) && <div className="banner warn">{sd.ready ? 'This ticket has no Service Desk ID the hub can use.' : 'Connect your Service Desk account first (Settings → Service Desk) to change statuses from the hub.'}</div>}
+        <p className="small muted" style={{ margin: 0 }}>Now: “{item.source_status || '—'}”. Saved in Service Desk under your name.</p>
+        <label className="field">
+          <span>New status</span>
+          <select className="input" value={status} onChange={(e) => setSt(e.target.value)} aria-label="New status">
+            <option value="">Choose…</option>
+            {options.filter((o) => o.toLowerCase() !== (item.source_status ?? '').trim().toLowerCase()).map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+        </label>
+        {closing && (
+          <label className="field">
+            <span>Resolution (Service Desk usually needs one to close)</span>
+            <textarea className="input" rows={4} maxLength={10000} value={resolution} onChange={(e) => setResolution(e.target.value)} placeholder="What was done, or why it's closed" />
+          </label>
+        )}
+      </div>
+    </Modal>
+  );
+}

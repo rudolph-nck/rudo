@@ -184,6 +184,21 @@ try:
     check(c == 400, "Categorize needs a category")
     c, r = api("POST", "/api/sd/categorize", {"rid": "160433000056590084", "category": "<b>x</b>"})
     check(c == 400, "Categorize refuses a bad name")
+    c, r = api("POST", "/api/sd/status", {"rid": "160433000056590085", "status": "Open"})
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590085")]
+    check(c == 200 and put and json.loads(put[-1][2]["input_data"]) == {"request": {"status": {"name": "Open"}}}, "Status sends only the status name")
+    c, r = api("POST", "/api/sd/status", {"rid": "160433000056590086", "status": "Closed - Moved to Project", "resolution": "Moved to the project backlog.\nPicked up next quarter."})
+    put = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590086")]
+    body = json.loads(put[-1][2]["input_data"]) if put else {}
+    check(c == 200 and body.get("request", {}).get("status") == {"name": "Closed - Moved to Project"} and "<br>" in body["request"]["resolution"]["content"], "a closing status goes with its resolution in one update")
+    c, r = api("POST", "/api/sd/status", {"rid": "160433000056590087", "status": "Closed", "resolution": "Fixed <now>"})
+    close = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590087/close")]
+    res = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590087")]
+    check(c == 200 and close and res and "&lt;now&gt;" in json.loads(res[-1][2]["input_data"])["request"]["resolution"]["content"], "Closed uses Service Desk's close action, after saving the resolution (escaped)")
+    c, r = api("POST", "/api/sd/status", {"rid": "160433000056590087", "status": "<b>x</b>"})
+    check(c == 400, "Status refuses a bad name")
+    c, r = api("POST", "/api/sd/status", {"rid": "160433000056590087", "status": "Closed", "resolution": "x" * 10001})
+    check(c == 400, "Status refuses an over-long resolution")
     c, r = api("POST", "/api/sd/note", {"rid": "999", "text": "x"})
     check(c == 502 and "not allowed" in r["error"], "Service Desk's own refusal is shown: " + r.get("error", "")[:60])
     c, r = api("POST", "/api/sd/note", {"rid": "../../admin", "text": "x"})

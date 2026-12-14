@@ -11,9 +11,10 @@ import { UpdatesRing } from '../components/Celebrate';
 import { SdConnectNudge } from '../components/ServiceDesk';
 import { GettingStarted } from '../components/Welcome';
 import { AwayButton, FocusButton, InterruptTally } from '../components/Wellbeing';
+import { PausedToTell } from '../components/PriorityAlert';
 import { isOn } from '../model/features';
 import { LogUpdateDialog } from '../components/Comm';
-import { addDays, capacityFor, findPerson, fmtShortDate, schedule, todayISO } from '../model/logic';
+import { addDays, capacityFor, findPerson, fmtShiftEnd, fmtShiftStart, fmtShortDate, schedule, shiftAt, shiftEndAt, todayISO } from '../model/logic';
 import { BUCKET_LABEL, COLUMN_LABEL, LEVEL_LABEL, TIME_BUCKETS, type Bucket, type Column, type TimeBucket, type WorkItem } from '../model/types';
 import { DUE_GROUPS, dueGroup, myWork, type MyItem } from '../model/mywork';
 import { BADGES, leaderboard } from '../model/fun';
@@ -98,9 +99,9 @@ export function MyWork() {
 
   // Context: support week, time off, capacity split
   const shifts = schedule(cfg, 12);
-  const onNow = shifts.find((s) => s.analyst === me && s.from <= today && today <= s.to);
-  const nextShift = shifts.find((s) => s.analyst === me && s.from > today);
-  const supportNow = shifts.find((s) => s.from <= today && today <= s.to);
+  const supportNow = shiftAt(cfg, shifts, now);
+  const onNow = supportNow?.analyst === me ? supportNow : undefined;
+  const nextShift = shifts.find((s) => s.analyst === me && s !== supportNow && shiftEndAt(cfg, s) > now);
   // Teammates out today (not me), so nobody waits on someone who isn't there. Shown here instead of a badge on Team.
   const outNow = (cfg.timeOff ?? []).filter((t) => t.username !== me && t.from <= today && today <= t.to).sort((a, b) => a.to.localeCompare(b.to));
   const myOff = (cfg.timeOff ?? []).filter((t) => t.username === me && t.to >= today).sort((a, b) => a.from.localeCompare(b.from));
@@ -173,15 +174,15 @@ export function MyWork() {
                 : 'Your plate is clear. Pick something up from the Board.'}
           </div>
           <div className="mw-context">
-            {onNow && <span className="chip warn"><Icon name="clock" size={14} /> On support until {fmtShortDate(onNow.to)}: projects pause</span>}
+            {onNow && <span className="chip warn"><Icon name="clock" size={14} /> On support until {fmtShiftEnd(cfg, onNow)}: projects pause</span>}
             {myOff[0] && <span className="chip src"><Icon name="calendar" size={14} /> Off {fmtShortDate(myOff[0].from)}{myOff[0].to !== myOff[0].from ? `–${fmtShortDate(myOff[0].to)}` : ''}</span>}
             {meP?.level && <span className="chip src">{LEVEL_LABEL[meP.level]} · {cap.label === LEVEL_LABEL[meP.level] ? 'normal week' : cap.label}</span>}
             {w.doing > w.wipLimit && isOn(cfg, 'wip') && <span className="chip bad">Over your WIP limit: {w.doing} of {w.wipLimit} in Doing</span>}
           </div>
           {!viewAs && (onNow ? (
-            <div className="focus-fence on-support"><Icon name="inbox" size={16} /> <span>You’re on support until <strong>{fmtShortDate(onNow.to)}</strong>: new requests come to you first, and your projects wait.</span> <button className="linkish" onClick={() => go('triage')}>Open Intake →</button></div>
+            <div className="focus-fence on-support"><Icon name="inbox" size={16} /> <span>You’re on support until <strong>{fmtShiftEnd(cfg, onNow)}</strong>: new requests come to you first, and your projects wait.</span> <button className="linkish" onClick={() => go('triage')}>Open Intake →</button></div>
           ) : supportNow ? (
-            <div className="focus-fence"><Icon name="clock" size={16} /> <span><strong>{findPerson(cfg, supportNow.analyst)?.name ?? supportNow.analyst}</strong> is on support{supportNow.to ? ` until ${fmtShortDate(supportNow.to)}` : ''}. Point Teams pings and walk-ups to them; your time is for your own work.</span></div>
+            <div className="focus-fence"><Icon name="clock" size={16} /> <span><strong>{findPerson(cfg, supportNow.analyst)?.name ?? supportNow.analyst}</strong> is on support{supportNow.to ? ` until ${fmtShiftEnd(cfg, supportNow)}` : ''}. Point Teams pings and walk-ups to them; your time is for your own work.</span></div>
           ) : null)}
           {outNow.length > 0 && (
             <div className="focus-fence out-today" data-testid="out-today">
@@ -228,6 +229,7 @@ export function MyWork() {
       <div className="mw-grid">
         <div className="mw-col-main">
           {!readOnly && <SdConnectNudge />}
+          <PausedToTell />
           <ApprovalsPanel />
           <AsksPanel />
           {waiting.length > 0 && (
@@ -376,8 +378,8 @@ export function MyWork() {
           <section className="panel mw-card">
             <h2>Coming up</h2>
             <ul className="mw-up">
-              {onNow && <li><Icon name="clock" size={16} /><span>On support now, until <strong>{fmtShortDate(onNow.to)}</strong></span></li>}
-              {nextShift && <li><Icon name="clock" size={16} /><span>Next support week from <strong>{fmtShortDate(nextShift.from)}</strong></span></li>}
+              {onNow && <li><Icon name="clock" size={16} /><span>On support now, until <strong>{fmtShiftEnd(cfg, onNow)}</strong></span></li>}
+              {nextShift && <li><Icon name="clock" size={16} /><span>Next support week from <strong>{fmtShiftStart(cfg, nextShift)}</strong></span></li>}
               {myOff.slice(0, 2).map((t) => <li key={t.id}><Icon name="calendar" size={16} /><span>Off <strong>{fmtShortDate(t.from)}{t.to !== t.from ? `–${fmtShortDate(t.to)}` : ''}</strong>{t.cover ? ` · ${findPerson(cfg, t.cover)?.name ?? t.cover} covers` : ''}</span></li>)}
               {w.open.filter((x) => x.dueKind === 'promised' && x.due && x.due >= now).slice(0, 3).map((x) => (
                 <li key={x.item.id}><Icon name="flag" size={16} /><span>Promised <strong>{fmtShortDate(todayISO(x.due!))}</strong>: <button className="linkish" onClick={() => openItem(x.item.id)}>{x.item.title}</button></span></li>

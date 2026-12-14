@@ -278,6 +278,8 @@ export interface Rotation {
   escalation?: string;
   /** People temporarily out of the rotation. No `until` = until further notice. Keep reasons private. */
   out: { username: string; until?: string }[];
+  /** Hour (0-24) the shift hands over on its last day. Default 8: "until Dec 14" ends Dec 14 at 8 AM. */
+  handoverHour?: number;
 }
 
 /** Per-priority communication and resolution targets (the IT Core priority standard). Business time. */
@@ -362,7 +364,20 @@ export interface HubConfig {
   offPathTolerance?: number;
   /** Saving to Service Desk from the hub (each person's own sign-in). writes: false turns it off for the team. */
   /** changeUrl: link pattern for a change, {rid} = its long ID (hub-config.json; overrides the sync's link). */
-  serviceDesk?: { writes?: boolean; changeUrl?: string };
+  serviceDesk?: {
+    writes?: boolean;
+    changeUrl?: string;
+    /** Status names offered when changing a ticket's status from the hub (statuses seen on synced tickets are added). */
+    statuses?: string[];
+    /** Status used to reopen a ticket from the backlog. Default "Open". */
+    reopenStatus?: string;
+    /** Status used to move a ticket to the project backlog from the hub. Default "Closed - Moved to Project". */
+    projectStatus?: string;
+  };
+  /** Priorities whose requester communication the person on support owns (default P1 and P2). */
+  supportCommsFor?: Priority[];
+  /** Service Desk statuses that put a closed ticket in the project backlog (exact or "Prefix*", case-insensitive). */
+  projectStatuses?: string[];
   /**
    * Service Desk statuses that put a card in a column automatically (case-insensitive; a trailing * matches
    * any ending, e.g. "Waiting*"). Closed statuses always mean Done.
@@ -421,6 +436,14 @@ export type HubEvent = EventBase &
     | { type: 'feedback.add'; data: { id: string; text: string; page?: string } }
     | { type: 'interrupt.log'; data: { kind: InterruptKind; id?: string; who?: string; dept?: string; note?: string } }
     | { type: 'away.set'; data: { until: string | null; kind?: AwayKind } }
+    // Project backlog: tickets closed in Service Desk with a "moved to project" status, planned in the hub.
+    | { type: 'backlog.plan'; item: string; data: { priority?: Priority | null; owner?: string | null; target?: string | null; note?: string | null } }
+    | { type: 'backlog.drop'; item: string; data: { note?: string; undo?: boolean } }
+    | { type: 'backlog.reopen'; item: string; data: Record<string, never> }
+    | { type: 'backlog.order'; data: { order: string[] } }
+    // Priority takeover: a new priority bumps someone's work. They (and support, for P1/P2) must acknowledge it.
+    | { type: 'priority.ack'; data: { alert: string; as: 'owner' | 'support'; paused?: string[] } }
+    | { type: 'priority.followup'; data: { alert: string; note?: string } }
     | { type: 'interrupt.note'; data: { id: string; who?: string; dept?: string; note?: string } }
     | { type: 'focus.set'; data: { until: string | null } }
     | { type: 'kudos.add'; data: { id: string; to: string; text: string; item?: string } }
@@ -543,6 +566,18 @@ export interface WorkItem {
   department?: string;
   /** Set when the card's column comes from its Service Desk status (it can't be moved in the hub). */
   statusDriven?: Column;
+  /** In the project backlog: closed in Service Desk with a project status, kept here until it's reopened. */
+  backlog?: boolean;
+  /** When it went to the backlog (Service Desk closed date). */
+  backlogSince?: string;
+  /** The hub's own plan for it while it waits: independent of Service Desk. */
+  backlogPlan?: { priority?: Priority; owner?: string; target?: string; note?: string; by: string; ts: string };
+  /** Taken off the backlog without reopening (no longer planned). */
+  backlogDropped?: { by: string; ts: string; note?: string };
+  /** Position in the backlog (1 = next up). */
+  backlogRank?: number;
+  /** Reopened from the backlog in the hub: when. */
+  reopenedAt?: string;
 }
 
 export interface Conflict { ts: string; item: string; field: string; hubValue: unknown; sourceValue: unknown; hubUser: string }
@@ -582,6 +617,32 @@ export interface HubState {
   kudos?: { id: string; from: string; to: string; text: string; item?: string; ts: string }[];
   /** Teammates asking each other for help, a second look, or to pair on a ticket. */
   asks?: Ask[];
+  /** Priority takeovers: a newly graded or raised priority that the owner (and support) must acknowledge. */
+  alerts?: PriorityAlert[];
+}
+
+/** A priority that takes precedence over what someone is working on. Derived from the grade / priority change. */
+export interface PriorityAlert {
+  /** The id of the event that raised it. */
+  id: string;
+  item: string;
+  /** The key analyst who works it. */
+  owner: string;
+  priority: Priority;
+  by: string;
+  ts: string;
+  /** The owner's Doing work it outranks (when it was raised). */
+  displaced: string[];
+  /** Support owns requester communication on it (P1 / P2). */
+  comms: boolean;
+  ownerAck?: { ts: string };
+  supportAck?: { ts: string; by: string };
+  /** What the owner paused for it when they acknowledged. */
+  paused?: string[];
+  /** The manager has sorted out the paused work with the owner. */
+  followUp?: { ts: string; by: string; note?: string };
+  /** The ticket has since closed (nothing more to acknowledge). */
+  closed?: boolean;
 }
 
 export type AskKind = 'help' | 'review' | 'pair';

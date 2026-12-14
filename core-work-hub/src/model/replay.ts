@@ -1,7 +1,8 @@
+import { supportCommsFor } from './takeover';
 import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, ownersFromSource, systemForCategory } from './logic';
 import { fillLink } from './csv';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
-import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, Interrupt, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
+import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, Interrupt, PriorityAlert, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
 import { AWAY_LABEL, BUCKETS, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
@@ -107,7 +108,7 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
   if (e.type === 'ask.add') return e.data.to === file ? 'You can’t ask yourself' : findPerson(config, e.data.to) ? undefined : `"${e.data.to}" is not in hub-config.json`;
   if (e.type === 'ask.update') return undefined; // checked against the ask itself in replay
   if (role === 'manager') return undefined;
-  const grader = canGrade(config, file, e.ts.slice(0, 10));
+  const grader = canGrade(config, file, new Date(e.ts));
   const own = !!item && (item.owner === file || (!item.owner && e.type === 'item.move'));
   switch (e.type) {
     case 'item.create':
@@ -133,6 +134,15 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
     case 'item.rank':
     case 'rank.normalize':
       return grader ? undefined : 'Only the manager grades and ranks';
+    case 'priority.ack':
+      return undefined; // checked against the alert in replay
+    case 'priority.followup':
+      return 'Only the manager closes out paused work';
+    case 'backlog.plan':
+    case 'backlog.drop':
+    case 'backlog.reopen':
+    case 'backlog.order':
+      return grader ? undefined : 'Only the manager (or the person on support) plans the backlog';
     case 'item.move':
       if (e.data.override && !grader && !item?.expedite) return 'Only the manager can override a WIP limit';
       if (grader) return undefined;
@@ -168,6 +178,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   const interrupts: Interrupt[] = [];
   const focus: Record<string, string> = {};
   const away: NonNullable<HubState['away']> = {};
+  let backlogOrder: string[] = [];
+  const alerts: PriorityAlert[] = [];
+  const TAKEOVER = new Set(['item.grade', 'item.update', 'item.reprioritize', 'item.expedite']);
   const kudos: NonNullable<HubState['kudos']> = [];
   const asks: Ask[] = [];
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
@@ -307,6 +320,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     }
     audit.push({ event: e, file });
     if (it) it.touched = e.ts > it.touched ? e.ts : it.touched;
+    const before = it && TAKEOVER.has(e.type) ? { p: it.priority, o: it.owner, graded: it.graded } : undefined;
 
     switch (e.type) {
       case 'item.create': {
@@ -370,7 +384,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
             if (ahead) bump(y, e.ts, file, `Passed over for ${w.source_id ? '#' + w.source_id : w.title}`);
           }
         }
-        setColumn(w, e.data.column, e.ts, canGrade(config, file, e.ts.slice(0, 10)) ? e.data.rankKey : undefined);
+        setColumn(w, e.data.column, e.ts, canGrade(config, file, new Date(e.ts)) ? e.data.rankKey : undefined);
         // Taking work off someone's plate: keep the reason on the card until it moves on.
         if (e.data.column === 'On Hold' || (e.data.reason && from === 'Doing' && isRanked(e.data.column)))
           w.hold = { reason: e.data.reason ?? '', since: e.ts, user: file, from };
@@ -488,6 +502,48 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         if (x) { delete x.who; delete x.dept; delete x.note; Object.assign(x, interruptRemark(config, e.data)); }
         break;
       }
+      case 'priority.ack': {
+        const a = alerts.find((x) => x.id === e.data.alert);
+        if (!a) break;
+        if (e.data.as === 'owner' && a.owner === file && !a.ownerAck) {
+          a.ownerAck = { ts: e.ts };
+          const mine = (e.data.paused ?? []).filter((id) => items.get(id)?.owner === file);
+          if (mine.length) a.paused = mine;
+        } else if (e.data.as === 'support' && !a.supportAck) a.supportAck = { ts: e.ts, by: file };
+        break;
+      }
+      case 'priority.followup': {
+        const a = alerts.find((x) => x.id === e.data.alert);
+        if (a) a.followUp = { ts: e.ts, by: file, ...(e.data.note?.trim() ? { note: e.data.note.trim().slice(0, 300) } : {}) };
+        break;
+      }
+      case 'backlog.plan': {
+        const w = it!;
+        const d = e.data;
+        const p = { ...(w.backlogPlan ?? {}) } as NonNullable<WorkItem['backlogPlan']>;
+        const put = <K extends 'priority' | 'owner' | 'target' | 'note'>(k: K, v: unknown) => {
+          if (v === undefined) return;
+          if (v === null || v === '') delete p[k];
+          else (p as Record<string, unknown>)[k] = typeof v === 'string' ? v.slice(0, k === 'note' ? 500 : 60) : v;
+        };
+        put('priority', d.priority && ['P1', 'P2', 'P3', 'P4'].includes(d.priority) ? d.priority : d.priority === null ? null : undefined);
+        put('owner', d.owner === null ? null : d.owner && findPerson(config, d.owner) ? d.owner : undefined);
+        put('target', d.target === null ? null : typeof d.target === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(d.target) ? d.target : undefined);
+        put('note', typeof d.note === 'string' ? d.note.trim() : d.note);
+        w.backlogPlan = { ...p, by: file, ts: e.ts };
+        break;
+      }
+      case 'backlog.drop':
+        if (e.data.undo) delete it!.backlogDropped;
+        else it!.backlogDropped = { by: file, ts: e.ts, ...(e.data.note?.trim() ? { note: e.data.note.trim().slice(0, 300) } : {}) };
+        break;
+      case 'backlog.reopen':
+        it!.reopenedAt = e.ts;
+        delete it!.backlogDropped;
+        break;
+      case 'backlog.order':
+        backlogOrder = e.data.order.filter((x) => typeof x === 'string').slice(0, 2000);
+        break;
       case 'away.set':
         if (e.data.until && !Number.isNaN(Date.parse(e.data.until))) away[file] = { until: e.data.until, kind: e.data.kind && e.data.kind in AWAY_LABEL ? e.data.kind : 'away' };
         else delete away[file];
@@ -639,6 +695,21 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         break;
       }
     }
+    // A priority that now outranks the owner's work (or is P1/P2): they, and support, must acknowledge it.
+    if (before && it && !it.stale && it.owner && it.priority && it.column !== 'Done') {
+      const w = it;
+      const pri = w.priority!;
+      const raised = !before.graded || !before.p || PRANK[pri] < PRANK[before.p];
+      if (raised || w.owner !== before.o) {
+        const displaced = [...items.values()].filter((x) => x.id !== w.id && !x.stale && x.owner === w.owner && x.column === 'Doing' && PRANK[x.priority ?? 'P4'] > PRANK[pri]).map((x) => x.id);
+        const comms = supportCommsFor(config).includes(pri);
+        if (comms || displaced.length) {
+          // One live alert per ticket: a newer one replaces an older one nobody has acknowledged yet.
+          for (let n = alerts.length - 1; n >= 0; n--) if (alerts[n].item === w.id && !alerts[n].ownerAck && !alerts[n].supportAck) alerts.splice(n, 1);
+          alerts.push({ id: e.id, item: w.id, owner: w.owner!, priority: pri, by: file, ts: e.ts, displaced, comms, ...(w.owner === file ? { ownerAck: { ts: e.ts } } : {}) });
+        }
+      }
+    }
   }
 
   // ---- Sync rules (source wins on conflicts; closed in source => Done).
@@ -667,7 +738,21 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       conflicts.push({ ts: t.changed.source_priority, item: id, field: 'priority', hubValue: w.priority, sourceValue: srcPri, hubUser: h.priority.user });
       w.priority = srcPri;
     }
-    if (isStatus(config.closedStatuses, t.source_status)) {
+    const inProject = isStatus(config.projectStatuses ?? [], t.source_status);
+    if (inProject) {
+      // Closed in Service Desk as "moved to project": closed for the numbers, parked in the hub's backlog.
+      w.backlog = !w.backlogDropped;
+      w.backlogSince = t.closed ?? t.last_modified ?? w.created;
+    } else if (w.reopenedAt && (!w.columnSince || w.columnSince < w.reopenedAt) && !isStatus(config.closedStatuses, t.source_status)) {
+      // Reopened from the backlog: back into the work, at the top of its bucket's To Do (or Intake if never graded).
+      const col = w.bucket ? 'To Do' : 'Intake';
+      if (w.column !== col) {
+        w.column = col;
+        w.columnSince = w.reopenedAt;
+        w.rankKey = col === 'To Do' ? -1e9 : undefined;
+      }
+    }
+    if (inProject || isStatus(config.closedStatuses, t.source_status)) {
       w.sourceClosed = true;
       w.statusDriven = 'Done';
       if (w.column !== 'Done') {
@@ -707,7 +792,21 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     i.score = computeScore(i.impact, i.urgency, i.effort);
   }
 
-  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, away, kudos, asks };
+  // ---- Backlog order: the planned order first, then the rest oldest first.
+  {
+    const inBacklog = [...items.values()].filter((i) => i.backlog);
+    const pos = new Map(backlogOrder.map((id, i) => [id, i]));
+    inBacklog
+      .sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9) || (a.backlogSince ?? '').localeCompare(b.backlogSince ?? ''))
+      .forEach((i, n) => (i.backlogRank = n + 1));
+  }
+
+  for (const a of alerts) {
+    const w = items.get(a.item);
+    a.closed = !w || w.column === 'Done' || !!w.sourceClosed || !!w.stale;
+  }
+
+  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, away, kudos, asks, alerts };
 }
 
 /** Who / which department / a short note, cleaned: who must be someone on the hub; text is kept short. */

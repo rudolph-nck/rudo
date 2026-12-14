@@ -67,6 +67,21 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return e.data.until ? `stepped away (${e.data.kind ?? 'away'})` : 'came back';
     case 'interrupt.note':
       return 'added a remark to an interruption';
+    case 'backlog.plan': {
+      const d = e.data;
+      const parts = [d.priority !== undefined && `priority ${fmt(d.priority)}`, d.owner !== undefined && `owner ${who(d.owner)}`, d.target !== undefined && `target ${fmt(d.target)}`, d.note !== undefined && 'note'].filter(Boolean);
+      return `updated the backlog plan${parts.length ? ` (${parts.join(', ')})` : ''}`;
+    }
+    case 'backlog.drop':
+      return e.data.undo ? 'put this back on the project backlog' : `took this off the project backlog${e.data.note ? `: ${e.data.note}` : ''}`;
+    case 'backlog.reopen':
+      return 'reopened this from the project backlog';
+    case 'backlog.order':
+      return `reordered the project backlog (${e.data.order.length})`;
+    case 'priority.ack':
+      return e.data.as === 'owner' ? `acknowledged a new priority${e.data.paused?.length ? ` and paused ${e.data.paused.length} item${e.data.paused.length === 1 ? '' : 's'}` : ''}` : 'acknowledged owning communication on a priority';
+    case 'priority.followup':
+      return `sorted out paused work after a priority change${e.data.note ? `: ${e.data.note}` : ''}`;
     case 'focus.set':
       return e.data.until ? `started a focus block until ${new Date(e.data.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'ended their focus block';
     case 'ask.add':

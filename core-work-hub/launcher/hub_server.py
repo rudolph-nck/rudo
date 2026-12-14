@@ -467,6 +467,18 @@ def make_handler(hub, port):
                     hub.sd.categorize(rid, names)
                     log(f"service desk: categorized {rid}")
                     return self.json(200, {"ok": True})
+                if action == "status":
+                    # Change the status (reopen, on hold, resolve, close ...). A status name and, optionally, the
+                    # resolution text Service Desk asks for when closing. Nothing else on the ticket changes.
+                    status = str(req.get("status") or "").strip()
+                    if not (0 < len(status) <= 60 and SD_NAME.match(status)):
+                        return self.json(400, {"error": "That status name isn't one the hub can send."})
+                    resolution = req.get("resolution")
+                    if resolution is not None and (not isinstance(resolution, str) or len(resolution) > 10000):
+                        return self.json(400, {"error": "The resolution is too long."})
+                    hub.sd.set_status(rid, status, (resolution or "").strip())
+                    log(f"service desk: status of {rid} set to {status!r}")
+                    return self.json(200, {"ok": True})
                 return self.json(404, {"error": "unknown"})
             except PermissionError as e:
                 return self.json(409, {"error": str(e)})
@@ -1070,6 +1082,27 @@ class ServiceDesk:
             return self.call("PUT", f"requests/{rid}", {"request": body})
         except RuntimeError as e:
             log(f"service desk: categorize {rid} sent {json.dumps(body)} -> {e}")
+            raise
+
+    def set_status(self, rid, status, resolution=""):
+        # Status by name (Service Desk checks it exists). Closing usually needs a resolution, so it goes in the same
+        # update. Plain "Closed" first tries Service Desk's own close action (which also records closure comments),
+        # then falls back to the general update.
+        body = {"status": {"name": status}}
+        if resolution:
+            body["resolution"] = {"content": "<br>".join(_esc(line) for line in resolution.splitlines()) or _esc(resolution)}
+        if status.lower() == "closed":
+            try:
+                if resolution:
+                    self.call("PUT", f"requests/{rid}", {"request": {"resolution": body["resolution"]}})
+                return self.call("PUT", f"requests/{rid}/close", {"request": {"closure_info": {
+                    "requester_ack_resolution": True, "closure_comments": resolution or "Closed from the Core Work Hub."}}})
+            except RuntimeError as e:
+                log(f"service desk: close {rid} via close action -> {e}; trying the status update")
+        try:
+            return self.call("PUT", f"requests/{rid}", {"request": body})
+        except RuntimeError as e:
+            log(f"service desk: status {rid} sent {json.dumps({'status': status, 'resolution': bool(resolution)})} -> {e}")
             raise
 
     def technicians(self, group=""):

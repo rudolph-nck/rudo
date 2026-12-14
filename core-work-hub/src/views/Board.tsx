@@ -108,7 +108,7 @@ export function Board() {
   };
 
   const visible = useMemo(() => {
-    const all = [...state.items.values()].filter((i) => !i.stale && (i.column !== 'Done' || daysBetween(i.done ?? i.touched) <= DONE_DAYS));
+    const all = [...state.items.values()].filter((i) => !i.stale && !i.backlog && (i.column !== 'Done' || daysBetween(i.done ?? i.touched) <= DONE_DAYS));
     return applyFilters(all, f);
   }, [state.items, f]);
 

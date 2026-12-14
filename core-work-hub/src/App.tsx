@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HubProvider, useHub } from './store/hub';
 import { DemoStore, FolderStore, fsAccessSupported, LauncherStore, launcherKey, launcherMode, loadHandle, loadIdentity, saveHandle, saveIdentity, type HubStore } from './store/storage';
 import { defaultConfig } from './model/config';
-import { currentDispatch, findPerson, nextDispatch, fmtShortDate, offOn, initials, supportNow } from './model/logic';
+import { currentDispatch, findPerson, nextDispatch, fmtShiftEnd, fmtShiftStart, offOn, initials, supportNow } from './model/logic';
 import type { HubConfig } from './model/types';
 import { demoSeed } from './demo';
 import { NavCtx, parseHash, useNav, type View } from './nav';
@@ -30,6 +30,8 @@ import { Avatar, avatarColor, Icon, Toaster, useCopyLinks } from './components/u
 import { Board } from './views/Board';
 import { Assign } from './views/Assign';
 import { Interruptions } from './views/Interruptions';
+import { Backlog } from './views/Backlog';
+import { PriorityAlerts } from './components/PriorityAlert';
 import { MyStats } from './views/MyStats';
 import { Triage } from './views/Triage';
 import { Team } from './views/Team';
@@ -147,12 +149,12 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
               </div>
             ) : offOn(cfg, disp.analyst) ? <div className="chip bad dc-off" style={{ marginBottom: 4 }}>Off today: set a cover</div> : null}
             {sup.backup && <div className="small muted dc-until">Backup: {findPerson(cfg, sup.backup)?.name ?? sup.backup}</div>}
-            <div className="small muted dc-until">Until {fmtShortDate(disp.to)}{disp.escalation ? ` · escalation ${findPerson(cfg, disp.escalation)?.name ?? disp.escalation}` : ''}</div>
+            <div className="small muted dc-until">Until {fmtShiftEnd(cfg, disp)}{disp.escalation ? ` · escalation ${findPerson(cfg, disp.escalation)?.name ?? disp.escalation}` : ''}</div>
           </>
         ) : (
           <div className="small muted dc-until" style={{ marginTop: 6 }}>No one scheduled. Set up the rotation.</div>
         )}
-        {next && <div className="small muted dc-next" style={{ marginTop: 6 }}>Next: {findPerson(cfg, next.analyst)?.name} from {fmtShortDate(next.from)}</div>}
+        {next && <div className="small muted dc-next" style={{ marginTop: 6 }}>Next: {findPerson(cfg, next.analyst)?.name} from {fmtShiftStart(cfg, next)}</div>}
         <button className="btn sm ghost dc-link" style={{ marginTop: 6, paddingLeft: 0 }} onClick={() => go('rotation')}>Schedule →</button>
       </section>
 
@@ -370,7 +372,7 @@ function Shell() {
   }, []);
   useEffect(() => {
     markSeen(route.view);
-    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', assign: 'Assign', mystats: 'My stats', interrupts: 'Interruptions', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
+    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', assign: 'Assign', mystats: 'My stats', interrupts: 'Interruptions', backlog: 'Project backlog', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
     (document.querySelector('main') as HTMLElement | null)?.focus({ preventScroll: true });
   }, [route.view]);
   return (
@@ -410,6 +412,7 @@ function Shell() {
               {route.view === 'assign' && <Assign />}
               {route.view === 'mystats' && <MyStats />}
               {route.view === 'interrupts' && <Interruptions />}
+              {route.view === 'backlog' && <Backlog />}
             </ErrorBoundary>}
           </main>
         </div>
@@ -419,6 +422,7 @@ function Shell() {
         <Celebrations />
         <TourHost />
         <Welcome />
+        <PriorityAlerts />
         <RoutineRunner />
         <CommandPalette />
         <WeeklyAutoPost />

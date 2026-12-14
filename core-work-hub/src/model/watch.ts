@@ -50,7 +50,7 @@ export function watchList(state: HubState, now = new Date()): Watch[] {
   const open = [...state.items.values()].filter((i) => !i.stale && isOpen(cfg, i));
   const loads = analysts(cfg).map((p) => open.filter((i) => i.owner === p.username).length).sort((a, b) => a - b);
   const median = loads.length ? loads[Math.floor(loads.length / 2)] : 0;
-  const disp = currentDispatch(cfg, todayISO(now))?.analyst;
+  const disp = currentDispatch(cfg, now)?.analyst;
   const off = offPath(state, 'open', now).people;
   const weekStart = periodStart('week', now).toISOString();
   const out: Watch[] = [];

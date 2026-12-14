@@ -8,6 +8,7 @@ import { useNav } from '../nav';
 import { DuplicateNote, OutageBanner, SeenBefore } from '../components/Assist';
 import { FocusChip } from '../components/Wellbeing';
 import { GradeForm, draftFrom, effectiveGrade, type Draft } from '../components/GradeForm';
+import { SdStatusDialog, useSd, useSdAssign } from '../components/ServiceDesk';
 import { Avatar, BucketDot, Icon, PriorityChip, SourceBadge, openLink, toast } from '../components/ui';
 import { analysts, computeScore, doingFor, findPerson, fmtAge, fmtShortDate, isOverdue, personWipLimit, rankedList, suggestOwner, suggestPriority, suggestedRankIndex } from '../model/logic';
 import { BUCKETS, BUCKET_LABEL, PRIORITIES, type Bucket, type Priority, type WorkItem } from '../model/types';
@@ -83,6 +84,9 @@ export function Triage() {
   const setDraft = (d: Draft) => sel && setDrafts((x) => ({ ...x, [sel.id]: d }));
   const canAct = grader && !readOnly;
   const selRef = useRef<HTMLLIElement>(null);
+  const sdAssign = useSdAssign();
+  const sd = useSd();
+  const [closing, setClosing] = useState(false);
 
   // Keep a valid selection as items leave the queue.
   useEffect(() => {
@@ -111,8 +115,13 @@ export function Triage() {
     const i = queue.findIndex((q) => q.id === sel.id);
     const ok = await commit([{ type: 'item.grade', item: sel.id, data: grade }, ...pre, { type: 'item.move', item: sel.id, data: { column: 'To Do', rankKey: key } }]);
     if (ok) {
-      toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}.`);
       setSelId(queue[i + 1]?.id ?? queue[i - 1]?.id);
+      // Grading with an owner assigns the ticket in Service Desk too (as me), when it has no technician there yet.
+      const sdr = grade.owner && !sel.ownerFromSource ? await sdAssign(sel, grade.owner) : 'skipped';
+      const who = findPerson(state.config, grade.owner)?.name ?? grade.owner;
+      if (sdr === 'done') toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1} and assigned to ${who} in Service Desk (#${sel.source_id}).`);
+      else if (sdr !== 'skipped') toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}, but Service Desk didn’t take the assignment: ${sdr}`);
+      else toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}.`);
     }
   };
   const reply = async () => {
@@ -131,6 +140,7 @@ export function Triage() {
     if (!sel) return;
     // Tickets close in Service Desk; the card follows on the next sync.
     if (sel.source === 'SD') {
+      if (sd.canWrite(sel)) return setClosing(true);
       openSource();
       return toast(`Close #${sel.source_id} in Service Desk; the card moves to Done on the next sync.`);
     }
@@ -178,6 +188,7 @@ export function Triage() {
 
   return (
     <div className="page">
+      {sel?.source === 'SD' && <SdStatusDialog item={sel} open={closing} onClose={() => setClosing(false)} initial="Closed" title={`Close #${sel.source_id} in Service Desk`} />}
       <div className="page-head">
         <div>
           <h1>Triage and rank</h1>

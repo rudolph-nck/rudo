@@ -104,7 +104,7 @@ export function Standup() {
   const [committing, setCommitting] = useState<WorkItem | null>(null);
   const canAct = grader && !readOnly;
   const name = (u?: string) => (u ? findPerson(cfg, u)?.name ?? u : '');
-  const support = currentDispatch(cfg, todayISO())?.analyst;
+  const support = currentDispatch(cfg)?.analyst;
   const sysName = (id?: string) => cfg.systems.find((x) => x.id === id)?.name;
   const rowProps = { cfg, canAct, onCommit: setCommitting, onRepri: setRepri, openItem };
 

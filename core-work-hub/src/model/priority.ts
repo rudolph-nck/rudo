@@ -301,7 +301,7 @@ export function standupText(state: HubState, s: Standup, now = new Date()): stri
     return c ? ` [${STANDUP_LABEL[c.status]}${c.note ? `: ${c.note}` : ''}]` : '';
   };
   const line = (r: StandupRow) => `• ${r.age.priority}${r.age.raised ? `→${r.age.effective}` : ''} ${r.item.source_id ? `#${r.item.source_id} ` : ''}${r.item.title} (${name(r.item.owner)}) - ${r.why}${check(r)}`;
-  const support = currentDispatch(cfg, todayISO(now))?.analyst;
+  const support = currentDispatch(cfg, now)?.analyst;
   const out = [`IT Core stand-up, ${now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}${support ? ` · on support: ${name(support)}` : ''}`, ''];
   const sec = (title: string, rows: StandupRow[]) => {
     if (!rows.length) return;

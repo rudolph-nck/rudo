@@ -1,4 +1,5 @@
 import { WinsStrip } from '../components/Wins';
+import { TakeoverPanel } from '../components/PriorityAlert';
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
@@ -7,7 +8,7 @@ import { BUCKET_SERIES, ChartCard, GroupedColumns, Meter, RankedBars, StackedCol
 import { overview, shiftStats, STALE_DAYS } from '../model/analytics';
 import { assignStats, closedHistory, funOf, leaderboard, PERIOD_LABEL, type Period } from '../model/fun';
 import { commSummary } from '../model/comms';
-import { addDays, analysts, currentDispatch, findPerson, fmtShortDate, nextDispatch, offOn, supportNow, todayISO } from '../model/logic';
+import { addDays, analysts, currentDispatch, findPerson, fmtShiftEnd, fmtShiftStart, fmtShortDate, nextDispatch, offOn, supportNow, todayISO } from '../model/logic';
 import { AWAY_LABEL } from '../model/types';
 import { itemsCsv, toCsv } from '../model/csv';
 import { BUCKETS, BUCKET_LABEL, COLUMN_LABEL, type Bucket } from '../model/types';
@@ -183,7 +184,7 @@ export function Overview() {
                 <Avatar user={disp.analyst} config={cfg} size="lg" />
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 16 }}>{name(disp.analyst)}</div>
-                  <div className="small muted">until {fmtShortDate(disp.to)}</div>
+                  <div className="small muted">until {fmtShiftEnd(cfg, disp)}</div>
                   {sup.covering && sup.analyst && <div className="small"><span className="strong">{name(sup.analyst)}</span> covering · {sup.away ? `${AWAY_LABEL[sup.away.kind].toLowerCase()} until ${new Date(sup.away.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'off today'}</div>}
                 </div>
               </div>
@@ -200,7 +201,7 @@ export function Overview() {
               <dl className="kv small" style={{ gridTemplateColumns: '84px 1fr', marginTop: 12 }}>
                 <dt>Backup</dt><dd>{sup.backup ? name(sup.backup) : '—'}</dd>
                 <dt>Escalation</dt><dd>{name(disp.escalation)}</dd>
-                <dt>Next up</dt><dd>{next ? `${name(next.analyst)} · ${fmtShortDate(next.from)}` : '—'}</dd>
+                <dt>Next up</dt><dd>{next ? `${name(next.analyst)} · ${fmtShiftStart(cfg, next)}` : '—'}</dd>
               </dl>
             </>
           ) : (
@@ -232,6 +233,8 @@ export function Overview() {
           <StackedRows label="Open items by column, stacked by bucket" series={BUCKET_SERIES} rows={o.byColumn.map((r) => ({ ...r, label: COLUMN_LABEL[r.column] }))} onRow={(l) => (l === 'Intake' ? go('triage') : go('board'))} />
         </ChartCard>
       </div>
+
+      <TakeoverPanel />
 
       <section className="panel" aria-labelledby="team-h">
         <div className="viz-head">

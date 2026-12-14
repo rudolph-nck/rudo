@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useNav } from '../nav';
 import { useUi } from '../components/actions';
+import { useSdAssign } from '../components/ServiceDesk';
 import { Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { bulkCandidates } from '../model/bulkgrade';
 import { assignable, computeScore, fmtAge, rankedList, suggestPriority, suggestedRankIndex } from '../model/logic';
@@ -17,6 +18,7 @@ export function BulkGrade() {
   const { state, grader, readOnly, commit } = useHub();
   const { go } = useNav();
   const { openItem } = useUi();
+  const sdAssign = useSdAssign();
   const cfg = state.config;
   const cands = useMemo(() => bulkCandidates(state), [state]);
   const [edits, setEdits] = useState<Record<string, Row>>({});
@@ -53,12 +55,23 @@ export function BulkGrade() {
     }
     for (const [bucket, list] of lists) if (list.some((i) => selected.some((x) => x.item.id === i.id))) events.push({ type: 'rank.normalize', data: { bucket, column: 'To Do', order: list.map((i) => i.id) } });
     const ok = await commit(events);
-    setBusy(false);
     if (ok) {
-      toast(`Graded ${ordered.length} ticket${ordered.length === 1 ? '' : 's'} into To Do, in priority order.`);
+      // Owners set here are assigned in Service Desk too (as me), one ticket at a time.
+      let done = 0;
+      const failed: string[] = [];
+      for (const { item, s } of ordered) {
+        const owner = rowOf(item.id, s).owner;
+        if (!owner || item.ownerFromSource) continue;
+        const r = await sdAssign(item, owner);
+        if (r === 'done') done++;
+        else if (r !== 'skipped') failed.push(`#${item.source_id ?? item.id}: ${r}`);
+      }
+      const sdNote = done ? ` ${done} assigned in Service Desk.` : '';
+      toast(`Graded ${ordered.length} ticket${ordered.length === 1 ? '' : 's'} into To Do, in priority order.${sdNote}${failed.length ? ` Service Desk refused ${failed.length}: ${failed.slice(0, 2).join('; ')}${failed.length > 2 ? '…' : ''}` : ''}`);
       setEdits({});
       setOff(new Set());
     }
+    setBusy(false);
   };
 
   return (

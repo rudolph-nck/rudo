@@ -137,10 +137,10 @@ export const roleOf = (config: HubConfig, username: string): Role | undefined =>
  * Manager always; analysts when analystsCanGrade; and whoever is on level 1 support on `date` (triage is the
  * support job), unless supportCanTriage is false.
  */
-export const canGrade = (config: HubConfig, username: string, date = todayISO()) => {
+export const canGrade = (config: HubConfig, username: string, at: string | Date = new Date()) => {
   const r = roleOf(config, username);
   if (r === 'manager' || (r === 'analyst' && config.analystsCanGrade)) return true;
-  return r === 'analyst' && config.supportCanTriage !== false && currentDispatch(config, date)?.analyst === username;
+  return r === 'analyst' && config.supportCanTriage !== false && currentDispatch(config, at)?.analyst === username;
 };
 
 /** Time-off entry covering `date` for this person, if any. */
@@ -264,12 +264,68 @@ export function coverageGaps(config: HubConfig, count = 12, today = todayISO()) 
     );
 }
 
-export function currentDispatch(config: HubConfig, today = todayISO()): DispatchShift | undefined {
-  // A cover/swap wins over the rotation for its dates.
+/** Hour the rotation hands over on a shift's last day (8 = the shift "until Dec 14" ends Dec 14 at 8 AM, and the
+ *  next person takes over then). 24 = at the end of the last day. */
+export const DEFAULT_HANDOVER_HOUR = 8;
+export const handoverHour = (config: HubConfig) => {
+  const h = config.rotation?.handoverHour;
+  return typeof h === 'number' && h >= 0 && h <= 24 ? h : DEFAULT_HANDOVER_HOUR;
+};
+
+/** The rotation day a moment falls in. Rotation shifts are stored as whole dates; a shift running `from`..`to`
+ *  really runs from the day before `from` at the handover hour to `to` at the handover hour. Shifting the clock
+ *  forward by (24 - hour) maps that span onto its dates. */
+export function rotationDay(config: HubConfig, at: Date = new Date()): string {
+  const h = handoverHour(config);
+  return todayISO(new Date(at.getTime() + (24 - h) * 3600000));
+}
+
+/** When a shift starts and ends, as moments. Rotation shifts hand over at the handover hour; covers and swaps are
+ *  whole calendar days. */
+export function shiftStartAt(config: HubConfig, s: DispatchShift): Date {
+  if (!s.generated) return new Date(s.from + 'T00:00:00');
+  const h = handoverHour(config);
+  const d = new Date(addDays(s.from, -1) + 'T00:00:00');
+  d.setHours(h);
+  return d;
+}
+export function shiftEndAt(config: HubConfig, s: DispatchShift): Date {
+  if (!s.generated) return new Date(addDays(s.to, 1) + 'T00:00:00');
+  const h = handoverHour(config);
+  const d = new Date(s.to + 'T00:00:00');
+  d.setHours(h);
+  return d;
+}
+const fmtHour = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: d.getMinutes() ? '2-digit' : undefined });
+/** "Dec 14, 8 AM" for a rotation shift's end; "Dec 14" (end of that day) for a cover. */
+export function fmtShiftEnd(config: HubConfig, s: DispatchShift): string {
+  if (!s.generated || handoverHour(config) === 24) return fmtShortDate(s.to);
+  return `${fmtShortDate(s.to)}, ${fmtHour(shiftEndAt(config, s))}`;
+}
+/** "Dec 7, 8 AM" for a rotation shift's start; "Dec 8" for a cover. */
+export function fmtShiftStart(config: HubConfig, s: DispatchShift): string {
+  if (!s.generated || handoverHour(config) === 24) return fmtShortDate(s.from);
+  const d = shiftStartAt(config, s);
+  return `${fmtShortDate(todayISO(d))}, ${fmtHour(d)}`;
+}
+export const fmtShiftRange = (config: HubConfig, s: DispatchShift) => `${fmtShiftStart(config, s)} – ${fmtShiftEnd(config, s)}`;
+
+/** The shift in `shifts` that holds a moment (or a whole date, given a string): covers by calendar date first,
+ *  then rotation shifts by rotation day. */
+export function shiftAt(config: HubConfig, shifts: DispatchShift[], at: string | Date = new Date()): DispatchShift | undefined {
+  const day = typeof at === 'string' ? at : todayISO(at);
+  const rday = typeof at === 'string' ? at : rotationDay(config, at);
   return (
-    config.dispatch.find((s) => s.from <= today && today <= s.to) ??
-    rotationShifts(config, 2).find((s) => s.from <= today && today <= s.to)
+    shifts.find((s) => !s.generated && s.from <= day && day <= s.to) ??
+    shifts.find((s) => s.generated && s.from <= rday && rday <= s.to)
   );
+}
+
+/** Who is on support at a moment (default now). A string date means that whole day, as before. */
+export function currentDispatch(config: HubConfig, at: string | Date = new Date()): DispatchShift | undefined {
+  // A cover/swap wins over the rotation for its dates.
+  const covers = config.dispatch.map((s) => ({ ...s, generated: false }));
+  return shiftAt(config, [...covers, ...rotationShifts(config, 2)], at);
 }
 export interface SupportNow {
   /** Who handles support right now: the dispatcher, or their backup while the dispatcher is away or off. */
@@ -287,9 +343,9 @@ export interface SupportNow {
 export function supportNow(state: Pick<HubState, 'config' | 'away'>, now = new Date()): SupportNow {
   const cfg = state.config;
   const today = todayISO(now);
-  const cur = currentDispatch(cfg, today);
+  const cur = currentDispatch(cfg, now);
   if (!cur) return { covering: false, offToday: false };
-  const backup = cur.backup ?? nextDispatch(cfg, today)?.analyst;
+  const backup = cur.backup ?? nextDispatch(cfg, now)?.analyst;
   const awayOf = (u?: string) => { const a = u ? state.away?.[u] : undefined; return a && new Date(a.until) > now ? a : undefined; };
   const away = awayOf(cur.analyst);
   const offToday = !!offOn(cfg, cur.analyst, today);
@@ -301,9 +357,9 @@ export function supportNow(state: Pick<HubState, 'config' | 'away'>, now = new D
   return { analyst: cur.analyst, dispatcher: cur.analyst, backup, covering: false, away, offToday };
 }
 
-export function nextDispatch(config: HubConfig, today = todayISO()): DispatchShift | undefined {
-  const cur = currentDispatch(config, today);
-  const after = cur ? cur.to : today;
+export function nextDispatch(config: HubConfig, at: string | Date = new Date()): DispatchShift | undefined {
+  const cur = currentDispatch(config, at);
+  const after = cur ? cur.to : typeof at === 'string' ? at : rotationDay(config, at);
   return schedule(config, 3).filter((s) => s.from > after).sort((a, b) => a.from.localeCompare(b.from))[0];
 }
 
@@ -453,7 +509,7 @@ export function checkWip(state: HubState, item: WorkItem, owner: string | undefi
     if (mine.length + 1 > limit) msgs.push(`${p?.name ?? owner} would have ${mine.length + 1} in Doing (limit ${limit}).`);
     // On a support shift, projects pause: support work comes first.
     const shift = currentDispatch(cfg);
-    if (item.bucket === 'Project' && shift?.analyst === owner) msgs.push(`${p?.name ?? owner} is on support until ${fmtShortDate(shift.to)}: projects are paused during a support shift.`);
+    if (item.bucket === 'Project' && shift?.analyst === owner) msgs.push(`${p?.name ?? owner} is on support until ${fmtShiftEnd(cfg, shift)}: projects are paused during a support shift.`);
     const bl = item.bucket ? p?.bucketWip?.[item.bucket] : undefined;
     if (item.bucket && bl !== undefined) {
       const n = mine.filter((i) => i.bucket === item.bucket).length + 1;

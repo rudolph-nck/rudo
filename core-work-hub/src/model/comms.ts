@@ -1,3 +1,4 @@
+import { supportCommsFor } from './takeover';
 import { findPerson, offOn, supportNow, todayISO } from './logic';
 import { isStatus } from './replay';
 import { addBusiness, fmtTarget, priorityStandardOf } from './priority';
@@ -231,10 +232,16 @@ export function commStatus(state: HubState, i: WorkItem, now = new Date()): Comm
     responsible = support ?? manager;
     why = ownerOff ? `${findPerson(cfg, i.owner)?.name ?? i.owner} is off` : 'No owner: support handles it';
   }
+  // P1 / P2: the person on support (or whoever covers for them) owns requester communication, so there's one voice.
+  const supportOwns = !!i.priority && supportCommsFor(cfg).includes(i.priority) && !!support && !offOn(cfg, support, today);
+  if (supportOwns) {
+    responsible = support;
+    why = `${i.priority}: support handles communication`;
+  }
   // Support can't escalate to themselves: if the owner is the person on support (or support is off), go to the manager.
-  if (level === 'support' && (!support || support === i.owner || offOn(cfg, support, today))) {
+  if (level === 'support' && (!support || support === i.owner || supportOwns || offOn(cfg, support, today))) {
     level = 'manager';
-    why = support === i.owner ? 'Owner is on support, so it goes to the manager' : 'Escalated to the manager';
+    why = support === i.owner ? 'Owner is on support, so it goes to the manager' : supportOwns ? 'Support owns it and is late, so it goes to the manager' : 'Escalated to the manager';
   }
   if (level === 'support') {
     responsible = support;
@@ -242,7 +249,7 @@ export function commStatus(state: HubState, i: WorkItem, now = new Date()): Comm
   }
   if (level === 'manager') {
     responsible = manager;
-    if (!why.startsWith('Owner is on support')) why = 'Escalated to the manager';
+    if (!why.startsWith('Owner is on support') && !why.startsWith('Support owns')) why = 'Escalated to the manager';
   }
   const label = kind === 'first' ? 'First response' : kind === 'follow-up' ? `Requester follow-up${attempts !== undefined ? ` (attempt ${Math.min(attempts + 1, std.followUpAttempts)} of ${std.followUpAttempts})` : ''}` : critical ? 'P1 hourly update' : `${i.priority ?? 'P4'} update (${fmtTarget(pt.update, pt.updateUnit)})`;
   return { kind, due, last, level, lateMinutes: late, responsible, why, critical, attempts, label };

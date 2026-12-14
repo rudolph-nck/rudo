@@ -49,6 +49,8 @@ export function defaultConfig(): HubConfig {
     // "Resolution Provided" is closed in Service Desk Cloud.
     closedStatuses: ['Closed*', 'Canceled', 'Cancelled', 'Rejected', 'Completed', ...ALWAYS_CLOSED],
     resolvedStatuses: ['Resolved'],
+    // Closed this way in Service Desk = parked in the hub's project backlog until it's reopened.
+    projectStatuses: ['Closed - Moved to Project', 'Moved to Project', 'Project*'],
     ticketUrls: {
       // {id} = "INC-79744", {num} = "79744". Open a ticket in Service Desk and copy its address to confirm the pattern.
       SD: 'https://servicedesk.example.com/WorkOrder.do?woMode=viewWO&woID={num}',
@@ -79,6 +81,7 @@ export function normalizeConfig(raw: Partial<HubConfig>): HubConfig {
     // Statuses that always mean closed are added to an older config's own list.
     closedStatuses: raw.closedStatuses ? [...raw.closedStatuses, ...ALWAYS_CLOSED.filter((x) => !raw.closedStatuses!.some((y) => y.toLowerCase() === x.toLowerCase()))] : d.closedStatuses,
     resolvedStatuses: raw.resolvedStatuses ?? d.resolvedStatuses,
+    projectStatuses: raw.projectStatuses ?? d.projectStatuses,
     ticketUrls: { ...d.ticketUrls, ...(raw.ticketUrls ?? {}) },
     statusColumns: raw.statusColumns ?? d.statusColumns,
     sourceDrivenColumns: raw.sourceDrivenColumns ?? d.sourceDrivenColumns,

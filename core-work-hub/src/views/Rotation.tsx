@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { Avatar, Icon, toast } from '../components/ui';
-import { addDays, assignable, coverageGaps, currentDispatch, findPerson, fmtShortDate, nextDispatch, offDuring, rotationShifts, schedule, todayISO } from '../model/logic';
+import { addDays, assignable, coverageGaps, currentDispatch, DEFAULT_HANDOVER_HOUR, findPerson, fmtShiftEnd, fmtShiftRange, fmtShiftStart, fmtShortDate, handoverHour, nextDispatch, offDuring, rotationShifts, schedule, shiftAt, shiftEndAt, todayISO } from '../model/logic';
 import { handoffNote } from '../model/assist';
 import { shiftStats } from '../model/analytics';
 import { Modal } from '../components/ui';
@@ -17,7 +17,9 @@ export function Rotation() {
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '—';
   const today = todayISO();
   const cur = currentDispatch(cfg);
-  const shifts = schedule(cfg, 12).filter((s) => s.to >= today);
+  const nowAt = new Date();
+  const shifts = schedule(cfg, 12).filter((s) => shiftEndAt(cfg, s) > nowAt);
+  const onNow = shiftAt(cfg, shifts, nowAt);
   const r = cfg.rotation;
   const gaps = coverageGaps(cfg, 12, today);
   const [override, setOverride] = useState<OverrideInit | null>(null);
@@ -45,8 +47,8 @@ export function Rotation() {
                 <Avatar user={cur.analyst} config={cfg} size="lg" />
                 <div>
                   <div className="big-name">{name(cur.analyst)}</div>
-                  <div className="muted">until {fmtLong(cur.to)}{cur.generated ? '' : ' (cover)'}</div>
-                  <div className="small muted">Shift {fmtShortDate(cur.from)} – {fmtShortDate(cur.to)}{r ? ` · ${LEN[r.shift].toLowerCase()} rotation` : ''}</div>
+                  <div className="muted">until {fmtLong(cur.to)}{cur.generated && handoverHour(cfg) < 24 ? `, ${shiftEndAt(cfg, cur).toLocaleTimeString(undefined, { hour: 'numeric' })}` : ''}{cur.generated ? '' : ' (cover)'}</div>
+                  <div className="small muted">Shift {fmtShiftRange(cfg, cur)}{r ? ` · ${LEN[r.shift].toLowerCase()} rotation` : ''}</div>
                 </div>
               </div>
               <div className="esc-path" aria-label="Escalation path">
@@ -106,12 +108,12 @@ export function Rotation() {
         </div>
         <ol className="timeline-shifts">
           {shifts.map((s, i) => {
-            const now = s.from <= today && today <= s.to;
+            const now = s === onNow;
             const offs = offDuring(cfg, s.analyst, s.from, s.to);
             return (
               <li key={s.from + s.analyst + i} className={now ? 'now' : ''}>
                 <div className="when">
-                  <strong>{fmtShortDate(s.from)}</strong> – {fmtShortDate(s.to)}
+                  <strong>{fmtShiftStart(cfg, s)}</strong> – {fmtShiftEnd(cfg, s)}
                   <div className="small muted">{new Date(s.from + 'T12:00:00').getFullYear()}</div>
                 </div>
                 <span className="track" aria-hidden><i /></span>
@@ -227,10 +229,17 @@ function RotationEditor() {
               </select>
             </label>
             <label className="field">
-              <span>Their last day</span>
+              <span>Hands off on</span>
               <input className="input" type="date" value={r.current.until} onChange={(e) => setR({ ...r, current: { ...r.current, until: e.target.value } })} />
             </label>
           </div>
+          <label className="field" style={{ maxWidth: 260 }}>
+            <span>Handoff time</span>
+            <select className="input" value={r.handoverHour ?? DEFAULT_HANDOVER_HOUR} onChange={(e) => setR({ ...r, handoverHour: Number(e.target.value) })}>
+              {Array.from({ length: 24 }, (_, h) => h).map((h) => <option key={h} value={h}>{new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' })} on the handoff day</option>)}
+              <option value={24}>End of the handoff day</option>
+            </select>
+          </label>
           <label className="field">
             <span>Escalation point</span>
             <select className="input" value={r.escalation ?? ''} onChange={(e) => setR({ ...r, escalation: e.target.value || undefined })}>
@@ -242,7 +251,7 @@ function RotationEditor() {
             <span className="label">Preview</span>
             <ul className="preview">
               {preview.map((s) => (
-                <li key={s.from}><strong>{name(s.analyst)}</strong> <span className="muted">{fmtShortDate(s.from)} – {fmtShortDate(s.to)}</span></li>
+                <li key={s.from}><strong>{name(s.analyst)}</strong> <span className="muted">{fmtShiftRange({ ...cfg, rotation: r }, s)}</span></li>
               ))}
             </ul>
           </div>
@@ -404,6 +413,7 @@ function ShiftHistory() {
   const today = todayISO();
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '—';
   const rows = schedule(cfg, 1, 6).filter((s) => s.from <= today).reverse();
+  const onNow = shiftAt(cfg, rows);
   if (!rows.length) return null;
   return (
     <section className="panel" aria-labelledby="hist-h">
@@ -425,11 +435,11 @@ function ShiftHistory() {
           <tbody>
             {rows.map((s, i) => {
               const st = shiftStats(state, s.analyst, s.from, s.to < today ? s.to : today);
-              const now = s.from <= today && today <= s.to;
+              const now = s === onNow;
               return (
                 <tr key={s.from + s.analyst + i}>
                   <td><div className="row"><Avatar user={s.analyst} config={cfg} /><strong>{name(s.analyst)}</strong>{now && <span className="chip p3">Now</span>}{!s.generated && <span className="chip warn">Cover</span>}</div></td>
-                  <td>{fmtShortDate(s.from)} – {fmtShortDate(s.to)}</td>
+                  <td>{fmtShiftRange(cfg, s)}</td>
                   <td className="num">{st.cameIn}</td>
                   <td className="num"><strong>{st.triaged}</strong>{st.cameIn ? <span className="muted small"> ({Math.round((st.triaged / st.cameIn) * 100)}%)</span> : null}</td>
                   <td className="num">{st.worked}</td>

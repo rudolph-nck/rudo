@@ -16,12 +16,15 @@ import { StatusFlow } from './StatusFlow';
 import { PriorityAndScore } from './PriorityExplain';
 import { AskSection, MentionText } from './Asks';
 import { MentionTextarea } from './MentionInput';
+import { SdStatusDialog, useSd } from './ServiceDesk';
 
 export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
   const { state, me, grader, readOnly, commit, role } = useHub();
   const [forcing, setForcing] = useState(false);
   const [repri, setRepri] = useState(false);
   const [committing, setCommitting] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const sd = useSd();
   const { openNew, openItem } = useUi();
   const cfg = state.config;
   const [draft, setDraft] = useState<Draft>(() => draftFrom(item));
@@ -65,6 +68,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
       }
     >
       <ExpediteBanner item={item} />
+      {item.source === 'SD' && <SdStatusDialog item={item} open={statusOpen} onClose={() => setStatusOpen(false)} />}
       {conflicts.map((c) => (
         <div key={c.ts + c.field} className="banner warn">
           Sync conflict on {c.field}: Service Desk changed it to “{String(c.sourceValue ?? '—')}” after {name(c.hubUser)} set “{String(c.hubValue ?? '—')}”. The source value is kept.
@@ -80,9 +84,10 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
       )}
       {item.statusDriven && (
         <div className="banner info">
-          In {item.statusDriven} because Service Desk says “{item.source_status}”. Change the status in Service Desk to move it.
+          In {item.statusDriven} because Service Desk says “{item.source_status}”. Change the status{sd.canWrite(item) ? ' (Change status below)' : ' in Service Desk'} to move it.
         </div>
       )}
+      {item.backlog && <div className="banner info">In the project backlog (closed in Service Desk as “{item.source_status}”). Reopen it from Board → Backlog when work starts.</div>}
       <StatusFlow item={item} />
       {item.hold && (
         <div className="banner warn">
@@ -104,7 +109,10 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         <dt>Requester</dt>
         <dd>{item.requester ?? '—'}</dd>
         <dt>{item.source === 'SD' ? 'Service Desk status' : item.source === 'Wrike' ? 'Wrike status' : 'Status'}</dt>
-        <dd>{item.source_status}</dd>
+        <dd className="row">
+          {item.source_status}
+          {item.source === 'SD' && sd.canWrite(item) && !readOnly && <button className="btn sm" onClick={() => setStatusOpen(true)}>Change status</button>}
+        </dd>
         <dt>Age</dt>
         <dd>
           {daysBetween(item.created)} days (opened {fmtShortDate(item.created)}){item.started ? ` · started ${fmtShortDate(item.started)}` : ''}

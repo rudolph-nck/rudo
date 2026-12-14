@@ -1540,3 +1540,10 @@ tr.bulk-off td { opacity: 0.45; }
 .ot-ok { font-weight: 700; }
 tr.ot-done td { opacity: .65; }
 .dc-cover { color: var(--text-2); }
+
+/* Priority takeover pop-up */
+.modal.prio-alert { width: min(620px, 94vw); max-width: 94vw; border-top: 4px solid var(--danger); }
+.prio-alert-badge { display: inline-flex; align-items: center; gap: 6px; }
+.prio-alert-item { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.prio-alert-support { padding: 12px 14px; border-radius: var(--radius); background: var(--accent-soft); }
+.plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

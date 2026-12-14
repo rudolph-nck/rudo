@@ -52,6 +52,10 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     ['48120', 'MFA re-registration for 6 users', 'Service Desk', 'Closed', 'Medium', 'Cathy', 18],
     ['48118', 'Expand SAN volume for document imaging', 'Monitoring', 'Open', 'Medium', 'Michael', 20],
     ['48102', 'Scan-to-email broken after password change', 'Branch 4', 'Open', 'Low', 'Tabitha', 7],
+    // Closed in Service Desk as "moved to project": they wait in the hub's project backlog until reopened.
+    ['48096', 'Replace branch Wi-Fi access points (end of life)', 'Facilities', 'Closed - Moved to Project', 'Medium', '', 26],
+    ['48081', 'Automate new-hire account setup', 'HR Operations', 'Closed - Moved to Project', 'Low', '', 34],
+    ['48064', 'Move call recordings to cheaper storage', 'Call Center', 'Closed - Moved to Project', 'Low', '', 41],
   ];
   const tickets: SourceTicket[] = sd.map(([id, title, req, status, pri, tech, age]) => ({
     source: 'SD',
@@ -66,7 +70,7 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     source_owner_id: tech ? `5000${[...tech].reduce((a, c) => a + c.charCodeAt(0), 0)}` : undefined,
     group: 'IT Core',
     created: ago(age, 3),
-    closed: status === 'Closed' ? ago(Math.max(0, age - 3)) : undefined,
+    closed: status.startsWith('Closed') ? ago(Math.max(0, age - 3)) : undefined,
     // Communication standard: most tickets have a first response and a recent note; a few are behind.
     responded: ['48211', '48207', '48190'].includes(id) || age < 1 ? undefined : ago(age, 2),
     last_note: ({ '48174': ago(9), '48151': ago(8), '48118': ago(6) } as Record<string, string>)[id] ?? (age > 2 ? ago(2) : undefined),

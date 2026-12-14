@@ -64,6 +64,8 @@ export interface ServiceDeskApi {
   assign(rid: string, tech: { id?: string; email?: string; name?: string; group?: string }): Promise<void>;
   /** Set the ticket's category / sub-category / item by name. Nothing else on the ticket changes. */
   categorize(rid: string, names: { category: string; subcategory?: string; item?: string }): Promise<void>;
+  /** Change the ticket's status by name (reopen, on hold, close ...), with the resolution when closing. */
+  setStatus(rid: string, status: string, resolution?: string): Promise<void>;
 }
 
 const demoFlag = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
@@ -271,6 +273,7 @@ export class DemoStore implements HubStore {
     pickup: async (rid) => { demoSdLog.push({ action: 'pickup', rid }); },
     assign: async (rid, tech) => { demoSdLog.push({ action: 'assign', rid, text: tech.id || tech.email || tech.name }); },
     categorize: async (rid, n) => { demoSdLog.push({ action: 'categorize', rid, text: [n.category, n.subcategory, n.item].filter(Boolean).join(' › ') }); },
+    setStatus: async (rid, status, resolution) => { demoSdLog.push({ action: 'status', rid, text: resolution ? `${status}: ${resolution}` : status }); },
   };
   constructor(private seed: () => { config: HubConfig; snapshot: TicketsSnapshot; events: HubEvent[] }) {
     if (!localStorage.getItem(DEMO_PREFIX + 'config')) this.reset();
@@ -484,6 +487,7 @@ export class LauncherStore implements HubStore {
     pickup: async (rid) => this.sdPost('pickup', { rid }),
     assign: async (rid, tech) => this.sdPost('assign', { rid, id: tech.id, email: tech.email, name: tech.name, group: tech.group }),
     categorize: async (rid, n) => this.sdPost('categorize', { rid, category: n.category, subcategory: n.subcategory, item: n.item }),
+    setStatus: async (rid, status, resolution) => this.sdPost('status', { rid, status, resolution }),
   };
   private async sdPost(action: string, body: object) {
     const r = await this.call('/api/sd/' + action, { method: 'POST', body: JSON.stringify(body) });

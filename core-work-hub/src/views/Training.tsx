@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { useNav } from '../nav';
 import { Avatar, Icon, toast } from '../components/ui';
-import { analysts, currentDispatch, findPerson, todayISO } from '../model/logic';
+import { analysts, currentDispatch, findPerson } from '../model/logic';
 import { AUDIENCE_LABEL, LESSONS, lessonsFor, type Lesson } from '../training/lessons';
 import { startTour } from '../training/Tour';
 
@@ -22,7 +22,7 @@ export function Training() {
   const { state, me, role, commit, readOnly } = useHub();
   const { param, go } = useNav();
   const cfg = state.config;
-  const onSupport = currentDispatch(cfg, todayISO())?.analyst === me;
+  const onSupport = currentDispatch(cfg)?.analyst === me;
   const mine = lessonsFor(role, onSupport);
   const done = state.training?.[me] ?? {};
   const doneCount = mine.filter((l) => done[l.id]).length;
