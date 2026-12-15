@@ -32,6 +32,8 @@ import { Assign } from './views/Assign';
 import { Interruptions } from './views/Interruptions';
 import { Backlog } from './views/Backlog';
 import { Review } from './views/Review';
+import { Sprint } from './views/Sprint';
+import { Dupes } from './views/Dupes';
 import { PriorityAlerts } from './components/PriorityAlert';
 import { CloseOutAuto } from './components/CloseOut';
 import { MyStats } from './views/MyStats';
@@ -374,7 +376,7 @@ function Shell() {
   }, []);
   useEffect(() => {
     markSeen(route.view);
-    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', assign: 'Assign', mystats: 'My stats', interrupts: 'Interruptions', backlog: 'Project backlog', review: 'Ticket review', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
+    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', assign: 'Assign', mystats: 'My stats', interrupts: 'Interruptions', backlog: 'Project backlog', review: 'Ticket review', sprint: 'Sprint', dupes: 'Duplicate work', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
     (document.querySelector('main') as HTMLElement | null)?.focus({ preventScroll: true });
   }, [route.view]);
   return (
@@ -416,6 +418,8 @@ function Shell() {
               {route.view === 'interrupts' && <Interruptions />}
               {route.view === 'backlog' && <Backlog />}
               {route.view === 'review' && <Review />}
+              {route.view === 'sprint' && <Sprint />}
+              {route.view === 'dupes' && <Dupes />}
             </ErrorBoundary>}
           </main>
         </div>

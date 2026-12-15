@@ -56,6 +56,7 @@ function allSections(role?: Role): Section[] {
           { view: 'trends', label: 'Trends' },
           { view: 'explore', label: 'Ask' },
           { view: 'offpath', label: 'Off-path' },
+          { view: 'dupes', label: 'Duplicates' },
           { view: 'tickets', label: 'All tickets' },
           { view: 'standup', label: 'Stand-up' },
           { view: 'pandahq', label: 'Panda HQ' },
@@ -68,6 +69,7 @@ function allSections(role?: Role): Section[] {
         icon: 'team',
         label: 'Team',
         tabs: [
+          { view: 'sprint', label: 'Sprint' },
           { view: 'team', label: 'People' },
           { view: 'review', label: 'Ticket review' },
           { view: 'teamscore', label: 'Team score' },
@@ -88,6 +90,7 @@ function allSections(role?: Role): Section[] {
       icon: 'team',
       label: 'Team',
       tabs: [
+        { view: 'sprint', label: 'Sprint' },
         { view: 'standup', label: 'Stand-up' },
         { view: 'pandahq', label: 'Panda HQ' },
         { view: 'team', label: 'People' },

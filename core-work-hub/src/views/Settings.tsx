@@ -13,6 +13,8 @@ import { DemoStore } from '../store/storage';
 import { FeedbackInbox } from '../components/Feedback';
 import { TeamsSettings } from '../components/TeamsPost';
 import { FEATURES, PHASES, isOn, phaseOf, type FeatureKey } from '../model/features';
+import { sprintAt, sprintByNumber, sprintEpoch } from '../model/sprints';
+import { fmtSprintDates } from './Sprint';
 
 /** CAB approvals list only changes raised by the team; this adds the odd person from outside it (e.g. Matt). */
 function CabAlsoFrom() {
@@ -560,6 +562,78 @@ function RolloutSettings() {
   );
 }
 
+/** Sprint names: a theme list fills them in; rename any sprint, paste the names you've already used, or move sprint 1. */
+function SprintSettings() {
+  const { state, commit, role } = useHub();
+  const cfg = state.config;
+  const canEdit = role === 'manager';
+  const cur = sprintAt(cfg).n;
+  const [from, setFrom] = useState(cur - 3);
+  const rows = Array.from({ length: 12 }, (_, k) => sprintByNumber(cfg, from + k));
+  const [edits, setEdits] = useState<Record<string, { name: string; theme: string }>>({});
+  const [paste, setPaste] = useState('');
+  const [epoch, setEpoch] = useState(sprintEpoch(cfg));
+  const val = (n: number, k: 'name' | 'theme') => edits[n]?.[k] ?? (k === 'name' ? sprintByNumber(cfg, n).name : sprintByNumber(cfg, n).theme);
+  const dirty = Object.keys(edits).length > 0;
+  const save = async () => {
+    const names: Record<string, { name?: string; theme?: string }> = {};
+    for (const [n, v] of Object.entries(edits)) names[n] = { name: v.name, theme: v.theme };
+    if (await commit([{ type: 'config.sprints', data: { names } }])) { setEdits({}); toast('Sprint names saved.'); }
+  };
+  // "51 Cortado" or "51 - Cortado (Coffee)" per line.
+  const pasted = paste.split(/\n/).map((l) => l.trim().match(/^#?(\d{1,4})\s*[-–:.)]?\s*(.+?)(?:\s*\(([^)]+)\))?$/)).filter((m): m is RegExpMatchArray => !!m);
+  const savePaste = async () => {
+    const names: Record<string, { name?: string; theme?: string }> = {};
+    for (const m of pasted) names[m[1]] = { name: m[2].trim(), ...(m[3] ? { theme: m[3].trim() } : {}) };
+    if (await commit([{ type: 'config.sprints', data: { names } }])) { setPaste(''); toast(`${pasted.length} sprint name${pasted.length === 1 ? '' : 's'} saved.`); }
+  };
+  return (
+    <section className="panel" aria-labelledby="spr-h" data-testid="sprint-settings">
+      <div className="panel-head"><h2 id="spr-h" className="grow">Sprints</h2><span className="small muted">One sprint per on-call shift. Names come from a theme list until you rename them.</span></div>
+      <div className="row" style={{ gap: 8, marginBottom: 8 }}>
+        <button className="btn sm" onClick={() => setFrom(from - 12)}>← Earlier</button>
+        <button className="btn sm" onClick={() => setFrom(cur - 3)}>Now</button>
+        <button className="btn sm" onClick={() => setFrom(from + 12)}>Later →</button>
+      </div>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>#</th><th>Dates</th><th>Name</th><th>Theme</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.n} className={r.n === cur ? 'current' : ''}>
+                <td>{r.n}{r.n === cur && <span className="chip src" style={{ marginLeft: 6 }}>now</span>}</td>
+                <td className="small">{fmtSprintDates(r)}</td>
+                <td><input className="input" aria-label={`Name of sprint ${r.n}`} disabled={!canEdit} value={val(r.n, 'name')} onChange={(e) => setEdits({ ...edits, [r.n]: { name: e.target.value, theme: val(r.n, 'theme') } })} /></td>
+                <td><input className="input" aria-label={`Theme of sprint ${r.n}`} disabled={!canEdit} value={val(r.n, 'theme')} onChange={(e) => setEdits({ ...edits, [r.n]: { name: val(r.n, 'name'), theme: e.target.value } })} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {canEdit && (
+        <>
+          <div className="row" style={{ gap: 8, marginTop: 8 }}>
+            <button className="btn primary" disabled={!dirty} onClick={save}>Save names</button>
+            {dirty && <button className="btn ghost" onClick={() => setEdits({})}>Undo</button>}
+          </div>
+          <label className="field" style={{ marginTop: 12 }}>
+            <span>Paste names you’ve already used, one per line: <span className="muted">“51 Cortado” or “51 - Cortado (Coffee)”</span></span>
+            <textarea className="input" rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'48 Snowbound (Winter)\n49 Frostbite (Winter)'} />
+          </label>
+          {paste.trim() && <button className="btn" disabled={!pasted.length} onClick={savePaste}>Save {pasted.length} name{pasted.length === 1 ? '' : 's'}</button>}
+          <div className="row" style={{ alignItems: 'flex-end', gap: 8, marginTop: 12 }}>
+            <label className="field" style={{ margin: 0 }}>
+              <span>Sprint 1 started <span className="muted">(moves every number; keep it on a shift start)</span></span>
+              <input className="input" type="date" value={epoch} onChange={(e) => setEpoch(e.target.value)} />
+            </label>
+            <button className="btn" disabled={epoch === sprintEpoch(cfg)} onClick={async () => { if (await commit([{ type: 'config.sprints', data: { epoch } }])) toast(`Sprint numbers now count from ${epoch}.`); }}>Save</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Settings() {
   const { role } = useHub();
   return (
@@ -578,6 +652,7 @@ export function Settings() {
       <WipSettings />
       <CapacitySettings />
       <SystemsSettings />
+      <SprintSettings />
       <PeopleSettings />
     </div>
   );

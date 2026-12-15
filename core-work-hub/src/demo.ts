@@ -1,6 +1,7 @@
 import { defaultConfig } from './model/config';
 import { addDays, todayISO } from './model/logic';
 import type { Bucket, Column, HubConfig, HubEvent, Priority, SourceChange, SourceTicket, TicketsSnapshot } from './model/types';
+import { sprintAt } from './model/sprints';
 
 /** Sample board so the hub can be tried without the shared folder. Clearly labelled as demo data in the UI. */
 export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; events: HubEvent[] } {
@@ -61,6 +62,7 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     ['48096', 'Replace branch Wi-Fi access points (end of life)', 'Facilities', 'Closed - Moved to Project', 'Medium', '', 26],
     ['48081', 'Automate new-hire account setup', 'HR Operations', 'Closed - Moved to Project', 'Low', '', 34],
     ['48064', 'Move call recordings to cheaper storage', 'Call Center', 'Closed - Moved to Project', 'Low', '', 41],
+    ['48071', 'Passkeys rollout for branch managers', 'Security', 'Closed - Moved to Project', 'Medium', '', 20],
   ];
   const tickets: SourceTicket[] = sd.map(([id, title, req, status, pri, tech, age]) => ({
     source: 'SD',
@@ -102,6 +104,7 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
   create('noelle', 'hub-ups', 1, 'Hub', 'UPS battery replacement in server room (calendar)', { requester: 'Facilities' });
   create('nick', 'hub-ready-mfa', 4, 'Hub', 'Clean up stale MFA methods for 12 accounts', { requester: 'Security' });
   create('nick', 'hub-ready-patch', 4, 'Hub', 'Push Edge update ring to pilot group', { requester: 'Change board' });
+  create('nick', 'hub-passkeys', 12, 'Wrike', 'Roll out passkeys to branch managers', { source_id: '4411250', source_url: 'https://www.wrike.com/open.htm?id=4411250', requester: 'Security' });
   create('nick', 'hub-wifi', 25, 'Wrike', 'Branch Wi-Fi refresh: survey 3 branches', { source_id: '4409902', source_url: 'https://www.wrike.com/open.htm?id=4409902' });
 
   grade('SD:48188', 5, 'Maintenance', 'P1', 5, 5, 2, 'network', 'trey');
@@ -167,7 +170,19 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
   grade('hub-backup-docs', 20, 'Project', 'P3', 3, 2, 2, 'backup', 'noelle');
   move('nick', 'hub-backup-docs', 20, 'To Do');
   grade('hub-wifi', 24, 'Project', 'P3', 3, 2, 4, 'network', 'trey');
+  grade('hub-passkeys', 10, 'Project', 'P3', 3, 3, 3, 'ad', 'noelle');
+  move('nick', 'hub-passkeys', 10, 'To Do');
   move('nick', 'hub-wifi', 24, 'To Do');
+
+  // Sprint: project work planned at the start of this sprint, plus one item added mid-sprint (scope creep).
+  {
+    const sp = sprintAt(config, new Date(now));
+    const since = (now - sp.start.getTime()) / 86400000;
+    const plan = (item: string, daysAgo: number, n = sp.n) => events.push(ev('nick', daysAgo, { type: 'sprint.plan', item, data: { n } } as never));
+    ['hub-sp-migration', 'hub-sp-2', 'hub-backup-docs', 'hub-wifi'].forEach((i) => plan(i, since + 1));
+    plan('hub-sp-1', since + 15, sp.n - 1);
+    if (since >= 1.5) plan('hub-sp-3', since / 2);
+  }
 
   // Ready to pick up: ranked, nobody owns them yet.
   const ready = (item: string, d: number) => events.push(ev('nick', d, { type: 'item.move', item, data: { column: 'Ready' } } as never));

@@ -14,8 +14,8 @@
 
 ## Your day
 1. **Notifications** (top of the sidebar): tickets where a requester is owed a response or update. Fix the red ones first.
-2. **My work**: everything you own. Acknowledge new assignments.
-3. **Board → Ready to pick up**: when you have a free Doing slot, press **Pick up** on the top card.
+2. **My work → Your focus**: **Now** is what you're doing (up to your limit). **Up next** is what to start when a spot frees up, in the order Nick set: escalations first (Nick, or a P1 from Service Desk), then priority, then rank. Everything else you own is folded underneath; open it when you need it. Acknowledge new assignments.
+3. **Board → Ready to pick up**: when Up next is empty and you have a free spot, press **Pick up** on the top card.
 4. After you comment on a ticket in Service Desk, the hub sees it on the next sync. Need it cleared now, or want the ready-made wording? Use **Log update** on the card.
 5. Log time against the capacity buckets in **My work**.
 
@@ -44,7 +44,8 @@ If an update is missed, it goes to **you**, then to **whoever is on support** af
 - **Overview:** what's held up and everyone's load.
 
 ## Good to know
-- **WIP limit:** Doing is capped (seniors 3, mid 3, juniors 2). Finish or park something first. During your **support week, projects pause**: support work comes first.
+- **WIP limit:** Now (Doing) is capped (seniors 3, mid 3, juniors 2), tickets and projects together. When it's full and something has to come in, pick what goes back to Up next and say why: the reason stays on both cards and Nick sees it. During your **support week, projects pause**: support work comes first.
+- **Sprints:** two weeks, one per on-call shift (8 AM handover to 8 AM handover), each with a themed name. **Team → Sprint** shows the project work planned for it, the burndown (planned work left each day; a jump up is work added mid-sprint), who has room, and how much support and maintenance came in and got closed.
 - **Taking work off your plate** (to On Hold / Ready / To Do) asks for a reason.
 - **On support:** you also grade and rank during your shift; your shift stats are on **Rotation**.
 - **Forced priority** (red **FORCED** tag): leadership asked for it; it goes first.

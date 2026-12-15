@@ -478,7 +478,7 @@ export function effortHours(i: { effort?: number; bucket?: Bucket }): number {
   return TICKET_EFFORT_HOURS[Math.min(5, Math.max(1, i.effort ?? 2)) - 1];
 }
 
-const isWorkday = (cfg: HubConfig, iso: string) => {
+export const isWorkday = (cfg: HubConfig, iso: string) => {
   const dow = new Date(iso + 'T12:00:00').getDay();
   return dow !== 0 && dow !== 6 && !(cfg.commStandard?.holidays ?? []).includes(iso);
 };

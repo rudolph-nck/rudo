@@ -383,6 +383,8 @@ export interface HubConfig {
    * from closing Service Desk tickets graded as projects ("Closed - Moved to Project"), so they aren't sent to Wrike.
    */
   wrike?: { space?: string; folder?: string; handoff?: boolean };
+  /** Sprint numbering and names (see model/sprints.ts). */
+  sprints?: import('./sprints').SprintSettings;
   /** Close-out policy for tickets waiting on an unresponsive requester (see model/closeout.ts). */
   closeOut?: Partial<import('./closeout').CloseOutPolicy>;
   /** Priorities whose requester communication the person on support owns (default P1 and P2). */
@@ -476,6 +478,9 @@ export type HubEvent = EventBase &
     | { type: 'config.cab'; data: { alsoFrom: string[] } }
     | { type: 'config.offPath'; data: { tolerance: number } }
     | { type: 'config.closeOut'; data: Partial<import('./closeout').CloseOutPolicy> }
+    | { type: 'config.sprints'; data: { epoch?: string | null; names?: Record<string, { name?: string; theme?: string } | null> } }
+    | { type: 'sprint.plan'; item: string; data: { n: number | null } }
+    | { type: 'item.dup'; item: string; data: { of?: string | null; notDupOf?: string } }
     | { type: 'closeout.skip'; item: string; data: { until: string | null; note?: string } }
     | { type: 'item.direct'; item: string; data: { action: DirectiveAction | null; note?: string; to?: string; team?: string } }
     | { type: 'item.direct.done'; item: string; data: { note?: string } }
@@ -550,6 +555,12 @@ export interface WorkItem {
   source_space?: string;
   /** Service Desk ticket that became a Wrike project: the Wrike card's id ("Wrike:123456"). */
   movedTo?: string;
+  /** Marked by the manager as the same work as another item (hidden so it counts once). */
+  duplicateOf?: string;
+  /** Items the manager said are NOT the same work as this one. */
+  notDup?: string[];
+  /** The sprint this work is planned into, and when (after the sprint started = scope added mid-sprint). */
+  sprint?: { n: number; ts: string; by: string };
   /** Wrike card created from a Service Desk ticket: that ticket's id ("SD:48093"). */
   movedFrom?: string;
   /** Everyone assigned in the source (Wrike can have several). */

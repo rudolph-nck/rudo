@@ -42,7 +42,7 @@ const SHOTS = process.env.SHOTS;
   // Backlog
   await p.evaluate(() => { location.hash = '#/backlog'; }); await p.waitForSelector('h1');
   const rows = p.locator('.backlog-table tbody tr');
-  check(await rows.count() === 3, 'Backlog lists the 3 tickets closed as "moved to project"');
+  check(await rows.count() === 4, 'Backlog lists the 4 tickets closed as "moved to project"');
   check(/Wi-Fi access points/.test(await rows.nth(2).innerText()), 'until ordered, the oldest parked comes first (the newest is last)');
   await rows.nth(2).getByRole('button', { name: 'Top' }).click(); await p.waitForTimeout(200);
   check(/Wi-Fi access points/.test(await rows.nth(0).innerText()), '"Top" makes it next up');

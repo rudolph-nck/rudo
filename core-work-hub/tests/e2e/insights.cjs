@@ -10,7 +10,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.goto(file + '?demo&as=nick');
   await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.demo.')).forEach((k) => localStorage.removeItem(k)));
   await p.goto(file + '?demo&as=nick#/overview'); await p.reload(); await p.waitForSelector('.section-tabs');
-  check((await p.locator('.section-tabs button').allInnerTexts()).join('|') === 'Dashboard|Trends|Ask|Off-path|All tickets|Stand-up|Panda HQ', 'Overview tabs: Dashboard, Trends, Ask, Off-path, All tickets, Stand-up, Panda HQ');
+  check((await p.locator('.section-tabs button').allInnerTexts()).join('|') === 'Dashboard|Trends|Ask|Off-path|Duplicates|All tickets|Stand-up|Panda HQ', 'Overview tabs: Dashboard, Trends, Ask, Off-path, Duplicates, All tickets, Stand-up, Panda HQ');
 
   // Trends
   await p.locator('.section-tabs').getByRole('button', { name: 'Trends' }).click();

@@ -138,6 +138,10 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
       return grader ? undefined : 'Only the manager grades and ranks';
     case 'closeout.skip':
       return grader || own ? undefined : 'Only the owner, support or the manager snoozes a close-out';
+    case 'sprint.plan':
+      return 'Only Nick plans sprints';
+    case 'item.dup':
+      return grader ? undefined : 'Only Nick (or the person on support) marks duplicate work';
     case 'item.direct':
       return roleOf(config, file) === 'manager' ? undefined : 'Only the manager records review decisions';
     case 'item.direct.done':
@@ -657,6 +661,38 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           it!.directive = { ...it!.directive, done: { by: file, ts: e.ts, ...(note ? { note } : {}) } };
         }
         break;
+      case 'item.dup': {
+        const d = e.data;
+        if (d.of === null) delete it!.duplicateOf;
+        else if (typeof d.of === 'string' && d.of !== it!.id && items.has(d.of)) it!.duplicateOf = d.of;
+        if (typeof d.notDupOf === 'string' && items.has(d.notDupOf)) {
+          it!.notDup = [...new Set([...(it!.notDup ?? []), d.notDupOf])];
+          const o = items.get(d.notDupOf)!;
+          o.notDup = [...new Set([...(o.notDup ?? []), it!.id])];
+        }
+        break;
+      }
+      case 'sprint.plan': {
+        const n = e.data.n;
+        if (n === null || n === undefined) delete it!.sprint;
+        else if (Number.isInteger(n) && n > 0 && n < 10000 && it!.sprint?.n !== n) it!.sprint = { n, ts: e.ts, by: file };
+        break;
+      }
+      case 'config.sprints': {
+        const d = e.data;
+        const c = { ...(config.sprints ?? {}), names: { ...(config.sprints?.names ?? {}) } };
+        if (d.epoch === null) delete c.epoch;
+        else if (typeof d.epoch === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.epoch)) c.epoch = d.epoch;
+        for (const [k, v] of Object.entries(d.names ?? {})) {
+          if (!/^\d{1,4}$/.test(k)) continue;
+          const name = typeof v?.name === 'string' ? v.name.trim().slice(0, 60) : '';
+          const theme = typeof v?.theme === 'string' ? v.theme.trim().slice(0, 60) : '';
+          if (!v || (!name && !theme)) delete c.names[k];
+          else c.names[k] = { ...(name ? { name } : {}), ...(theme ? { theme } : {}) };
+        }
+        config.sprints = c;
+        break;
+      }
       case 'config.offPath': {
         const t = Number(e.data.tolerance);
         if (Number.isFinite(t)) config.offPathTolerance = Math.max(0, Math.min(50, Math.round(t)));
@@ -851,6 +887,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       }
     }
   }
+
+  // ---- Duplicate work counts once: the copy is hidden everywhere (it can be un-marked on the Duplicates page).
+  for (const i of items.values()) if (i.duplicateOf && items.has(i.duplicateOf)) { i.stale = true; i.backlog = false; }
 
   // ---- Forced priorities stay P1 even if re-graded.
   for (const i of items.values()) if (i.expedite && i.column !== 'Done') i.priority = 'P1';

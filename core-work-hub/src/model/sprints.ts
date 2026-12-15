@@ -1,0 +1,173 @@
+// Sprints: the team's two-week cycle, one per on-call shift (it starts and ends at the 8 AM handover). Numbered from
+// when the team started (about two years back unless set), named from a theme list the manager can rename in Settings.
+// Project work is planned into a sprint and burns down; support and maintenance are measured as flow, not planned.
+import { addDays, currentDispatch, DEFAULT_CAPACITY_BY_LEVEL, findPerson, handoverHour, isWorkday, shiftStart, TICKET_EFFORT_HOURS, todayISO } from './logic';
+import type { HubConfig, HubState, TimeBucket, WorkItem } from './types';
+
+export interface SprintSettings {
+  /** First day (rotation day) of sprint 1, YYYY-MM-DD. Default: on the rotation's grid, about two years back. */
+  epoch?: string;
+  /** Names the manager set or pasted in, by sprint number. */
+  names?: Record<string, { name?: string; theme?: string }>;
+}
+
+export interface Sprint {
+  n: number;
+  name: string;
+  theme: string;
+  /** Rotation days, inclusive (the shift "from" and "to"). */
+  from: string;
+  to: string;
+  /** Starts the day before `from` at the handover hour, ends on `to` at the handover hour (like the on-call shift). */
+  start: Date;
+  end: Date;
+}
+
+/** Built-in themes, six sprints each (about a quarter), names A to F. Renamed sprints keep their own name. */
+export const SPRINT_THEMES: { theme: string; names: string[] }[] = [
+  { theme: 'Coffee', names: ['Americano', 'Breve', 'Cortado', 'Doppio', 'Espresso', 'Flat White'] },
+  { theme: 'Weather', names: ['Aurora', 'Blizzard', 'Cyclone', 'Downpour', 'Eclipse', 'Fogbank'] },
+  { theme: 'Gemstones', names: ['Amethyst', 'Beryl', 'Citrine', 'Diamond', 'Emerald', 'Fluorite'] },
+  { theme: 'Constellations', names: ['Andromeda', 'Boötes', 'Cassiopeia', 'Draco', 'Eridanus', 'Fornax'] },
+  { theme: 'Trees', names: ['Aspen', 'Birch', 'Cedar', 'Dogwood', 'Elm', 'Fir'] },
+  { theme: 'Sea creatures', names: ['Anglerfish', 'Barracuda', 'Cuttlefish', 'Dolphin', 'Eel', 'Flounder'] },
+  { theme: 'Mountains', names: ['Aconcagua', 'Blanc', 'Cotopaxi', 'Denali', 'Elbrus', 'Fuji'] },
+  { theme: 'Dinosaurs', names: ['Allosaurus', 'Brachiosaurus', 'Compsognathus', 'Diplodocus', 'Edmontosaurus', 'Gallimimus'] },
+  { theme: 'Cheeses', names: ['Asiago', 'Brie', 'Cheddar', 'Dubliner', 'Emmental', 'Feta'] },
+  { theme: 'Trash pandas', names: ['Alley Cat', 'Bin Diver', 'Curbside', 'Dumpster Dive', 'Eggshell', 'Full Moon'] },
+  { theme: 'Space missions', names: ['Apollo', 'Bluebird', 'Cassini', 'Dawn', 'Explorer', 'Freedom'] },
+  { theme: 'Rivers', names: ['Amazon', 'Brazos', 'Colorado', 'Danube', 'Euphrates', 'Fraser'] },
+];
+
+const DAY = 864e5;
+const dnum = (iso: string) => Math.round(Date.parse(iso + 'T12:00:00Z') / DAY);
+const LEN = 14;
+
+/** A sprint start on the rotation's grid (the current shift's first day), or today's grid if there's no rotation. */
+function gridStart(cfg: HubConfig): string {
+  const r = cfg.rotation;
+  if (r?.current?.until) return shiftStart(r.current.until, '2weeks');
+  return todayISO();
+}
+
+/** Day 1 of sprint 1: set in Settings, or the grid day about two years before the start of next year. */
+export function sprintEpoch(cfg: HubConfig): string {
+  const s = cfg.sprints;
+  if (s?.epoch && /^\d{4}-\d{2}-\d{2}$/.test(s.epoch)) return s.epoch;
+  const g = gridStart(cfg);
+  const target = `${Number(g.slice(0, 4)) - 1}-01-01`;
+  const back = Math.floor((dnum(g) - dnum(target)) / LEN);
+  return addDays(g, -back * LEN);
+}
+
+const at = (cfg: HubConfig, iso: string) => {
+  const d = new Date(iso + 'T00:00:00');
+  d.setHours(Math.min(23, handoverHour(cfg)));
+  return d;
+};
+
+export function sprintByNumber(cfg: HubConfig, n: number): Sprint {
+  const from = addDays(sprintEpoch(cfg), (n - 1) * LEN);
+  const to = addDays(from, LEN - 1);
+  const custom = cfg.sprints?.names?.[String(n)];
+  const t = SPRINT_THEMES[Math.floor((((n - 1) % (SPRINT_THEMES.length * 6)) + SPRINT_THEMES.length * 6) % (SPRINT_THEMES.length * 6) / 6)];
+  const auto = t.names[(((n - 1) % 6) + 6) % 6];
+  return { n, name: custom?.name || auto, theme: custom?.theme || t.theme, from, to, start: at(cfg, addDays(from, -1)), end: at(cfg, to) };
+}
+
+/** The sprint a moment falls in (by rotation day: before the 8 AM handover still counts as the day before). */
+export function sprintAt(cfg: HubConfig, when: Date = new Date()): Sprint {
+  const h = handoverHour(cfg);
+  const day = todayISO(new Date(when.getTime() + (24 - h) * 3600000));
+  return sprintByNumber(cfg, Math.floor((dnum(day) - dnum(sprintEpoch(cfg))) / LEN) + 1);
+}
+
+export const sprintLabel = (s: Sprint) => `Sprint ${s.n} · ${s.name}`;
+
+/** Workdays in a sprint: it runs from the 8 AM handover the day before `from` to the 8 AM handover on `to`. */
+export function sprintDays(cfg: HubConfig, s: Sprint): string[] {
+  const out: string[] = [];
+  for (let d = addDays(s.from, -1); d < s.to; d = addDays(d, 1)) if (isWorkday(cfg, d)) out.push(d);
+  return out;
+}
+
+/** Project hours someone has on a day: none when off, the support split on their support days, else their level's. */
+function projectHoursOn(cfg: HubConfig, u: string, d: string): { hours: number; support: boolean } {
+  const by = { ...DEFAULT_CAPACITY_BY_LEVEL, ...(cfg.capacityByLevel ?? {}) };
+  if (currentDispatch(cfg, d)?.analyst === u) return { hours: by.support.projects / 5, support: true };
+  const lvl = findPerson(cfg, u)?.level;
+  return { hours: (lvl ? by[lvl].projects : cfg.capacityModel.projects) / 5, support: false };
+}
+
+/** Planned hours for a piece of work (effort 1-5 → 0.5, 2.5, 6, 20, 40 h; projects use the same scale). */
+export const planHours = (i: { effort?: number }) => TICKET_EFFORT_HOURS[Math.min(5, Math.max(1, i.effort ?? 3)) - 1];
+
+const doneBy = (i: WorkItem, t: Date) => (i.column === 'Done' || i.sourceClosed) && !!i.done && new Date(i.done) <= t;
+
+export interface BurnPoint { day: string; scope: number; remaining: number | null; ideal: number }
+export interface PersonSprint { user: string; available: number; planned: number; done: number; supportDays: number; offDays: number; logged: Partial<Record<TimeBucket, number>> }
+export interface SprintStats {
+  sprint: Sprint;
+  items: WorkItem[];
+  committed: WorkItem[];
+  added: WorkItem[];
+  committedHours: number;
+  addedHours: number;
+  doneHours: number;
+  remainingHours: number;
+  burn: BurnPoint[];
+  people: PersonSprint[];
+  /** Support and maintenance flow per workday: tickets in and closed. */
+  flow: { day: string; inSupport: number; inMaint: number; closed: number }[];
+  /** Project work done this sprint that wasn't planned into it. */
+  unplannedDone: WorkItem[];
+  /** Planned, not done by the end (past sprints). */
+  carried: WorkItem[];
+}
+
+export function sprintStats(state: HubState, n: number, now = new Date()): SprintStats {
+  const cfg = state.config;
+  const s = sprintByNumber(cfg, n);
+  const all = [...state.items.values()].filter((i) => !i.stale);
+  const items = all.filter((i) => i.sprint?.n === n);
+  const committed = items.filter((i) => new Date(i.sprint!.ts) <= s.start);
+  const added = items.filter((i) => new Date(i.sprint!.ts) > s.start);
+  const sum = (xs: WorkItem[]) => xs.reduce((t, i) => t + planHours(i), 0);
+  const days = sprintDays(cfg, s);
+  const committedHours = sum(committed);
+  // End of a workday = the next morning's handover, so a day's closes count on that day.
+  const endOf = (d: string) => at(cfg, addDays(d, 1));
+  const burn: BurnPoint[] = days.map((d, k) => {
+    const t = endOf(d);
+    const inScope = items.filter((i) => new Date(i.sprint!.ts) <= t);
+    const scope = sum(inScope);
+    const remaining = d > todayISO(now) ? null : sum(inScope.filter((i) => !doneBy(i, t)));
+    return { day: d, scope, remaining, ideal: Math.round(committedHours * (1 - k / Math.max(1, days.length - 1)) * 10) / 10 };
+  });
+  const doneHours = sum(items.filter((i) => doneBy(i, now < s.end ? now : s.end)));
+  const users = cfg.people.filter((p) => p.role === 'analyst' || p.works).map((p) => p.username);
+  const offOn = (u: string, d: string) => (cfg.timeOff ?? []).some((t) => t.username === u && t.kind !== 'partial' && t.from <= d && d <= t.to);
+  const people: PersonSprint[] = users.map((u) => {
+    let available = 0, supportDays = 0, offDays = 0;
+    for (const d of days) {
+      if (offOn(u, d)) { offDays++; continue; }
+      const c = projectHoursOn(cfg, u, d);
+      if (c.support) supportDays++;
+      available += c.hours;
+    }
+    const mine = items.filter((i) => i.owner === u);
+    const logged: Partial<Record<TimeBucket, number>> = {};
+    for (const e of state.time) if (e.user === u && e.date >= addDays(s.from, -1) && e.date <= s.to) logged[e.bucket] = (logged[e.bucket] ?? 0) + e.hours;
+    return { user: u, available: Math.round(available * 10) / 10, planned: sum(mine), done: sum(mine.filter((i) => doneBy(i, now))), supportDays, offDays, logged };
+  });
+  const flowItems = all.filter((i) => i.bucket !== 'Project' && i.source !== 'Wrike');
+  const flow = days.map((d) => ({
+    day: d,
+    inSupport: flowItems.filter((i) => i.created.slice(0, 10) === d && i.bucket !== 'Maintenance').length,
+    inMaint: flowItems.filter((i) => i.created.slice(0, 10) === d && i.bucket === 'Maintenance').length,
+    closed: flowItems.filter((i) => (i.column === 'Done' || i.sourceClosed) && (i.done ?? '').slice(0, 10) === d).length,
+  }));
+  const unplannedDone = all.filter((i) => i.bucket === 'Project' && !i.sprint && i.done && new Date(i.done) > s.start && new Date(i.done) <= s.end);
+  const carried = now > s.end ? items.filter((i) => !doneBy(i, s.end)) : [];
+  return { sprint: s, items, committed, added, committedHours, addedHours: sum(added), doneHours, remainingHours: sum(items) - doneHours, burn, people, flow, unplannedDone, carried };
+}

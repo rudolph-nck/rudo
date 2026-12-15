@@ -23,6 +23,7 @@ import { BADGES, leaderboard } from '../model/fun';
 import { useNow } from './Notifications';
 import { noticesFor } from '../model/comms';
 import { useNav } from '../nav';
+import { SprintChip } from './Sprint';
 
 type Mode = 'lineup' | 'board' | 'due' | 'table';
 type Filter = 'all' | 'focus' | 'week' | 'ack';
@@ -181,6 +182,7 @@ export function MyWork() {
                 : 'Your plate is clear. Pick something up from the Board.'}
           </div>
           <div className="mw-context">
+            <SprintChip />
             {onNow && <span className="chip warn"><Icon name="clock" size={14} /> On support until {fmtShiftEnd(cfg, onNow)}: projects pause</span>}
             {myOff[0] && <span className="chip src"><Icon name="calendar" size={14} /> Off {fmtShortDate(myOff[0].from)}{myOff[0].to !== myOff[0].from ? `–${fmtShortDate(myOff[0].to)}` : ''}</span>}
             {meP?.level && <span className="chip src">{LEVEL_LABEL[meP.level]} · {cap.label === LEVEL_LABEL[meP.level] ? 'normal week' : cap.label}</span>}

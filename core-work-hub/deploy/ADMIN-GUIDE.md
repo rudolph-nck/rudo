@@ -280,6 +280,10 @@ New-Item -ItemType File C:\CoreWorkHub\Sync\wrike-writes-on   # then turn writes
 
 Until then the sync only reads (steps 1 and 4), and the log says so. The sync only adds to Wrike: it never deletes, renames or reassigns. If Wrike can't be reached, Service Desk still syncs and the last Wrike items are kept. `-SkipWrike` turns the Wrike part off.
 
+**Sprints (Team → Sprint).** One sprint per on-call shift, numbered from about two years back (change where sprint 1 started, rename sprints, or paste the names you've already used in **Settings → Sprints**). Plan project work into a sprint with **Add project work**: each person's hours come from their level's weekly project time, minus support days and time off. Work added after the sprint started counts as scope creep. Support and maintenance aren't planned, only measured (tickets in and closed per day). Hours per item come from its effort grade (1–5 → 0.5, 2.5, 6, 20, 40 h).
+
+**Duplicate work (Overview → Duplicates).** Pairs of open work with near-identical wording across Service Desk, the project backlog and Wrike. **Same work** hides the copy everywhere so it counts once (and offers to close the ticket in Service Desk); **Different work** stops the pair coming back.
+
 ## 9. Teams
 
 - **Message in Teams / Nudge** buttons open a Teams chat with the message already typed; the sender presses Send. Needs `email` for each person.

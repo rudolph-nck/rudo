@@ -20,6 +20,12 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       const was = e.before && e.before.bucket ? ` (was ${fmt(b('bucket'))}, ${fmt(b('priority'))}, owner ${who(b('owner'))})` : '';
       return `graded: ${parts.join(' · ')}${was}`;
     }
+    case 'item.dup':
+      return e.data.of ? `marked as the same work as ${e.data.of}` : e.data.notDupOf ? `marked as not the same work as ${e.data.notDupOf}` : 'un-marked as duplicate work';
+    case 'sprint.plan':
+      return e.data.n ? `planned into sprint ${e.data.n}` : 'taken out of its sprint';
+    case 'config.sprints':
+      return 'changed sprint names';
     case 'item.move':
       return `moved ${fmt(b('column'))} → ${e.data.column}${e.data.release ? ' and released the owner' : ''}${e.data.reason ? ` — reason: “${e.data.reason}”` : ''}${e.data.override ? ` — WIP override: “${e.data.override}”` : ''}${e.data.swapOut ? ` — swapped in, taking ${e.data.swapOut.replace(/^SD:/, "#")} out of Doing` : ''}`;
     case 'item.rank':
