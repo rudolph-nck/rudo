@@ -761,7 +761,11 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     const h = hubSet.get(id);
     // Service Desk assigns the work: when SD has a technician, that person owns the card. The hub only
     // assigns tickets that are unassigned in SD (and reminds you to set the same person there).
-    if (t.source_owner && !/^(not assigned|unassigned|-)$/i.test(t.source_owner.trim())) {
+    if (t.source === 'Wrike' && h?.owner) {
+      // Wrike work: the hub assigns it (grading a team request to someone). The hub's choice stands; the sync
+      // doesn't change Wrike's assignee, so it isn't snapped back to whoever Wrike shows.
+      w.ownerFromSource = false;
+    } else if (t.source_owner && !/^(not assigned|unassigned|-)$/i.test(t.source_owner.trim())) {
       const srcOwner = ownersFromSource(config, t.source_owner).owner;
       // The hub changed the owner after this snapshot was taken (a reassign sent to Service Desk): keep the hub's
       // owner until a sync from after that change arrives, instead of snapping back to the old technician.
@@ -792,7 +796,25 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     }
     const inProject = isStatus(config.projectStatuses ?? [], t.source_status);
     w.source_space = t.source_space;
-    if (inProject) {
+    const moved = t.moved_to ? items.get(t.moved_to) : undefined;
+    if (moved) {
+      // Became a Wrike project (the sync made it in the team's Projects folder): the Wrike card is the live one.
+      // The ticket stays closed for the numbers but leaves the backlog; its grade, owner and requester carry over.
+      w.movedTo = moved.id;
+      w.backlog = false;
+      moved.movedFrom = w.id;
+      moved.requester = w.requester ?? moved.requester;
+      if (!moved.graded && w.graded) {
+        Object.assign(moved, { bucket: w.bucket, priority: w.priority, impact: w.impact, urgency: w.urgency, effort: w.effort, system: w.system, graded: w.graded });
+        if (!moved.owner && w.owner) moved.owner = w.owner;
+        if (moved.column === 'Intake') {
+          moved.column = 'To Do';
+          moved.columnSince = w.graded;
+          moved.rankKey = maxKey(moved.bucket, 'To Do') + 1;
+        }
+      }
+    }
+    if (inProject && !moved) {
       // Closed in Service Desk as "moved to project": closed for the numbers, parked in the hub's backlog.
       w.backlog = !w.backlogDropped;
       w.backlogSince = t.closed ?? t.last_modified ?? w.created;

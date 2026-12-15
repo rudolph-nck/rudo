@@ -67,7 +67,19 @@ param(
   # many tickets they have. Use it to check how a person appears in Service Desk. Writes nothing.
   [switch] $ListTechnicians,
   # Prints one ticket's group, site and technician (give the ticket number, e.g. 159101). Writes nothing.
-  [string] $Ticket
+  [string] $Ticket,
+  # Wrike (project work): runs when WrikeSync.ps1 is beside this script and the CoreWorkHub-Wrike credential exists
+  # (Save-WrikeToken.ps1). Reads the team folder (-WrikeSpace / -WrikeFolder), files work assigned to the team in other
+  # spaces into it, and makes a Wrike project there from each ticket moved to project. -WrikeReadOnly only reads and
+  # logs what it would do. A Wrike failure never stops the ticket sync: the last Wrike items are kept.
+  [switch] $SkipWrike,
+  [string] $WrikeCredential = 'CoreWorkHub-Wrike',
+  [string] $WrikeSpace = 'IT Core',
+  [string] $WrikeFolder = 'Projects',
+  [string] $WrikeFolderId = '',
+  # Wrike user groups that stand for the team: work assigned to them (no person yet) comes into Intake.
+  [string[]] $WrikeTeamGroups = @(),
+  [switch] $WrikeReadOnly
 )
 
 Set-StrictMode -Version Latest
@@ -457,6 +469,34 @@ if (Test-Path $ticketsPath) {
     $keep = @($prevFile['items'] | Where-Object { $_['source'] -ne 'SD' })
     if ($prevFile.ContainsKey('changes')) { $prevChanges = $prevFile['changes'] }
   } catch { Write-Log "WARN: could not read existing tickets.json: $($_.Exception.Message)" }
+}
+
+# --- Wrike: the team's project folder. Replaces the Wrike rows kept above; on failure the last ones stay.
+$wrikeFile = Join-Path $PSScriptRoot 'WrikeSync.ps1'
+if (-not $SkipWrike -and (Test-Path $wrikeFile)) {
+  $wrikeToken = [CoreWorkHub.Cred]::Read($WrikeCredential)
+  if (-not $wrikeToken) { Write-Log "Wrike: no '$WrikeCredential' credential (run Save-WrikeToken.ps1); skipped." }
+  else {
+    try {
+      . $wrikeFile
+      # Changes to Wrike (filing tasks, making projects) start once the file 'wrike-writes-on' is beside this script,
+      # after Nick has seen the preview (Get-WrikePreview). Until then it only reads.
+      $wrikeWrites = -not $WrikeReadOnly -and (Test-Path (Join-Path $PSScriptRoot 'wrike-writes-on'))
+      $wr = Invoke-WrikeSync -Token $wrikeToken -HubFolder $HubFolder -SdItems @($items) -State $state -Space $WrikeSpace -Folder $WrikeFolder -FolderId $WrikeFolderId -TeamGroups $WrikeTeamGroups -ReadOnly:(-not $wrikeWrites)
+      if (-not $wrikeWrites) { $wr.Log = @($wr.Log | Where-Object { $_ -notlike 'Wrike (read-only): would*' }) + "Wrike: reading only (no 'wrike-writes-on' file), nothing changed in Wrike" }
+      $wr.Log | ForEach-Object { Write-Log $_ }
+      $keep = @($keep | Where-Object { $_['source'] -ne 'Wrike' }) + @($wr.Rows)
+    } catch {
+      Write-Log "WARN: Wrike sync failed, keeping the last Wrike items: $($_.Exception.Message)"
+    }
+  }
+}
+# Tickets already made into Wrike projects stay linked even when this run couldn't reach Wrike.
+if ($state.ContainsKey('_wrike') -and $state['_wrike']['map']) {
+  foreach ($row in $items) {
+    $m = $state['_wrike']['map'][[string]$row.source_id]
+    if ($m -and -not $row.PSObject.Properties['moved_to']) { $row | Add-Member -NotePropertyName moved_to -NotePropertyValue "Wrike:$($m['num'])" }
+  }
 }
 
 # --- change approvals (CAB). A failure here never stops the ticket sync: the last good list is kept.

@@ -116,6 +116,30 @@ export function useSdAssign() {
   }, [sd, me, state.config.people]);
 }
 
+/** Where project work goes in Wrike, for messages ("IT Core → Projects"). */
+export const wrikeHome = (state: HubState) => `${state.config.wrike?.space || 'IT Core'} → ${state.config.wrike?.folder || 'Projects'}`;
+
+/**
+ * A Service Desk ticket graded as a project leaves Service Desk: close it there as "moved to project", and the sync
+ * makes a Wrike project from it in the team's Projects folder. 'skipped' when it isn't an open SD ticket graded
+ * Project, the handoff is off, or Service Desk writing is off.
+ */
+export function useProjectHandoff() {
+  const sd = useSd();
+  const { state } = useHub();
+  return useCallback(async (item: WorkItem, bucket: string | undefined): Promise<'done' | 'skipped' | string> => {
+    if (bucket !== 'Project' || item.source !== 'SD' || item.sourceClosed || state.config.wrike?.handoff === false) return 'skipped';
+    if (!sd.canWrite(item) || !sd.api) return 'skipped';
+    try {
+      const status = state.config.serviceDesk?.projectStatus ?? DEFAULT_PROJECT_STATUS;
+      await sd.api.setStatus(sdRid(item)!, status, `Moved to a project in Wrike (${wrikeHome(state)}). The work continues there.`);
+      return 'done';
+    } catch (e) {
+      return (e as Error).message || 'Service Desk said no';
+    }
+  }, [sd, state]);
+}
+
 /** Set a ticket's Service Desk category path. 'skipped' when it isn't a Service Desk ticket or writing is off. */
 export function useSdCategorize() {
   const sd = useSd();

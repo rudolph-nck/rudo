@@ -79,3 +79,29 @@ describe('Wrike work created by other teams', () => {
     expect(done.column).toBe('Done');
   });
 });
+
+describe('Service Desk ticket that became a Wrike project', () => {
+  const items = (moved = true) => [
+    tk('77', { source_status: 'Closed - Moved to Project', closed: '2026-12-14T12:00:00Z', requester: 'Pat Lee', ...(moved ? { moved_to: 'Wrike:4401' } : {}) }),
+    { source: 'Wrike', source_id: '4401', title: 'Ticket 77', source_status: 'Active', created: '2026-12-14T13:00:00Z', source_space: 'IT Core' } as SourceTicket,
+  ];
+  const grade = ev('nick', { type: 'item.grade', item: 'SD:77', data: { bucket: 'Project', priority: 'P2', impact: 4, urgency: 3, effort: 4, system: undefined, owner: 'wes' } });
+  it('leaves the backlog; the Wrike card takes its grade, owner and requester and skips Intake', () => {
+    const s = replay(defaultConfig(), snap(items()), [grade]);
+    const sd = s.items.get('SD:77')!;
+    const wk = s.items.get('Wrike:4401')!;
+    expect(sd.backlog).toBe(false);
+    expect(sd.movedTo).toBe('Wrike:4401');
+    expect(sd.column).toBe('Done');
+    expect(wk.movedFrom).toBe('SD:77');
+    expect(wk).toMatchObject({ bucket: 'Project', priority: 'P2', owner: 'wes', requester: 'Pat Lee', column: 'To Do' });
+  });
+  it('not yet made in Wrike: waits in the backlog as before', () => {
+    expect(replay(defaultConfig(), snap(items(false)), [grade]).items.get('SD:77')!.backlog).toBe(true);
+  });
+  it('a team request graded to someone in the hub keeps that owner, whatever Wrike shows', () => {
+    const t = { source: 'Wrike', source_id: '5', title: 'Help with a report', source_status: 'Active', source_owner: 'Nick Rudolph', created: '2026-12-14T13:00:00Z' } as SourceTicket;
+    const s = replay(defaultConfig(), snap([t]), [ev('nick', { type: 'item.grade', item: 'Wrike:5', data: { bucket: 'Support', priority: 'P3', impact: 3, urgency: 3, effort: 2, owner: 'wes' } })]);
+    expect(s.items.get('Wrike:5')!.owner).toBe('wes');
+  });
+});

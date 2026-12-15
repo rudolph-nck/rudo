@@ -8,7 +8,7 @@ import { useNav } from '../nav';
 import { DuplicateNote, OutageBanner, SeenBefore } from '../components/Assist';
 import { FocusChip } from '../components/Wellbeing';
 import { GradeForm, draftFrom, effectiveGrade, type Draft } from '../components/GradeForm';
-import { SdStatusDialog, useSd, useSdAssign } from '../components/ServiceDesk';
+import { SdStatusDialog, useProjectHandoff, useSd, useSdAssign, wrikeHome } from '../components/ServiceDesk';
 import { Avatar, BucketDot, Icon, PriorityChip, SourceBadge, openLink, toast } from '../components/ui';
 import { analysts, computeScore, doingFor, findPerson, fmtAge, fmtShortDate, isOverdue, personWipLimit, rankedList, suggestOwner, suggestPriority, suggestedRankIndex } from '../model/logic';
 import { BUCKETS, BUCKET_LABEL, PRIORITIES, type Bucket, type Priority, type WorkItem } from '../model/types';
@@ -85,6 +85,7 @@ export function Triage() {
   const canAct = grader && !readOnly;
   const selRef = useRef<HTMLLIElement>(null);
   const sdAssign = useSdAssign();
+  const handoff = useProjectHandoff();
   const sd = useSd();
   const [closing, setClosing] = useState(false);
 
@@ -119,9 +120,12 @@ export function Triage() {
       // Grading with an owner assigns the ticket in Service Desk too (as me), when it has no technician there yet.
       const sdr = grade.owner && !sel.ownerFromSource ? await sdAssign(sel, grade.owner) : 'skipped';
       const who = findPerson(state.config, grade.owner)?.name ?? grade.owner;
-      if (sdr === 'done') toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1} and assigned to ${who} in Service Desk (#${sel.source_id}).`);
-      else if (sdr !== 'skipped') toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}, but Service Desk didn’t take the assignment: ${sdr}`);
-      else toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}.`);
+      // A project leaves Service Desk: closed there as moved to project; the sync makes it a Wrike project.
+      const ho = await handoff(sel, grade.bucket);
+      const tail = ho === 'done' ? ` Closed #${sel.source_id} in Service Desk as moved to project; the next sync makes it a Wrike project in ${wrikeHome(state)}.` : ho !== 'skipped' ? ` Service Desk didn’t take the move to project: ${ho}` : '';
+      if (sdr === 'done') toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1} and assigned to ${who} in Service Desk (#${sel.source_id}).${tail}`);
+      else if (sdr !== 'skipped') toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}, but Service Desk didn’t take the assignment: ${sdr}${tail}`);
+      else toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}.${tail}`);
     }
   };
   const reply = async () => {

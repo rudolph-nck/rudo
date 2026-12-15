@@ -72,6 +72,8 @@ export interface SourceTicket {
   changed?: { source_owner?: string; source_priority?: string; source_status?: string };
   /** Wrike: the space it came from ("IT Core", "IT - Projects"). */
   source_space?: string;
+  /** Service Desk: the Wrike project the sync created from this ticket ("Wrike:123456"). */
+  moved_to?: string;
 }
 
 export interface TicketsSnapshot {
@@ -376,6 +378,11 @@ export interface HubConfig {
     /** Status used to move a ticket to the project backlog from the hub. Default "Closed - Moved to Project". */
     projectStatus?: string;
   };
+  /**
+   * Wrike: where the team's project work lives (the sync reads and files work there). handoff: false stops the hub
+   * from closing Service Desk tickets graded as projects ("Closed - Moved to Project"), so they aren't sent to Wrike.
+   */
+  wrike?: { space?: string; folder?: string; handoff?: boolean };
   /** Close-out policy for tickets waiting on an unresponsive requester (see model/closeout.ts). */
   closeOut?: Partial<import('./closeout').CloseOutPolicy>;
   /** Priorities whose requester communication the person on support owns (default P1 and P2). */
@@ -541,6 +548,10 @@ export interface WorkItem {
   suggested_bucket?: Bucket;
   /** Wrike: the space it came from. */
   source_space?: string;
+  /** Service Desk ticket that became a Wrike project: the Wrike card's id ("Wrike:123456"). */
+  movedTo?: string;
+  /** Wrike card created from a Service Desk ticket: that ticket's id ("SD:48093"). */
+  movedFrom?: string;
   /** Everyone assigned in the source (Wrike can have several). */
   source_owners?: string[];
   /** Forced priority: "drop everything" from leadership. Wins over grades, ranks and team scores. */

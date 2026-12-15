@@ -27,6 +27,8 @@ CoreWorkHub-v1.x/
     sync/Copy-ExportToHub.ps1, Register-ExportCopyTask.ps1   interim: hourly export from SharePoint → hub
     sync/Save-WrikeToken.ps1   saves the Wrike token in Credential Manager (hidden prompt), then runs the check
     sync/Test-WrikeAccess.ps1  checks whether the Wrike license allows API access
+    sync/WrikeSync.ps1         the Wrike part of the sync (loaded by Sync-ServiceDesk.ps1 when it's beside it)
+    sync/Get-WrikePreview.ps1  shows what the Wrike sync would change, without changing anything
 ```
 
 **How it works:** the desktop icon runs `app\hub_server.py` from the shared folder with the PC's Python. It listens only on `127.0.0.1` (the PC itself, not the network), opens the hub in Edge, and does the file work: it reads `tickets.json` (written by the sync) and every file in `changes/` every 20 seconds, and appends the person's changes to `changes\<Windows username>.jsonl`. The **Windows sign-in** decides who you are, so nobody picks a name. No database, no shared server; the helper stops by itself after 30 minutes with no hub tab open.
@@ -261,6 +263,22 @@ pwsh -File .\Save-WrikeToken.ps1    # hidden prompt for the permanent token, the
 ```
 
 If any check fails, the license limits the API: Wrike items are entered by hand in the hub (**New work → Wrike task**).
+
+**Wrike in the sync (project work).** Service Desk is where requests start; Wrike holds the team's projects, in one folder: **IT Core → Projects** (`-WrikeSpace` / `-WrikeFolder` on the sync, and `"wrike": { "space", "folder" }` in hub-config.json for the hub's wording). With `WrikeSync.ps1` beside `Sync-ServiceDesk.ps1` and the token saved, every sync:
+
+1. **Finds the team's work in every Wrike space**: tasks assigned to anyone on the team, to Nick (a request for the team), or to a Wrike user group given with `-WrikeTeamGroups`. All of it shows in the hub, under its person, with the space it came from. Work assigned only to Nick, or only to the group, comes in with no owner: it lands in **Intake** and is graded to someone like a ticket. **Tell other teams: "assign it to Nick."** The person you grade it to owns it in the hub; Wrike's assignee isn't changed.
+2. **Files that work into IT Core → Projects** as well (Wrike lets a task sit in two folders, so the team that made it still sees it where they made it).
+3. **Makes a Wrike project in IT Core → Projects from each Service Desk ticket moved to project** (status "Closed - Moved to Project", which the hub sets when a ticket is graded **Project**: Triage, bulk grading or the ticket's Grade tab). Only tickets moved after the Wrike sync first ran; each one once. The hub then hides the ticket from the backlog and shows the Wrike card with the ticket's grade, owner and requester, linked both ways. To stop the hub closing project tickets, set `"wrike": { "handoff": false }`.
+4. **Reads everything in IT Core → Projects** (open, plus finished in the last 90 days) into `tickets.json`.
+
+Steps 2 and 3 change Wrike, so they stay off until you turn them on. First see what they'd do:
+
+```powershell
+pwsh -File C:\CoreWorkHub\Sync\Get-WrikePreview.ps1      # nothing is changed
+New-Item -ItemType File C:\CoreWorkHub\Sync\wrike-writes-on   # then turn writes on
+```
+
+Until then the sync only reads (steps 1 and 4), and the log says so. The sync only adds to Wrike: it never deletes, renames or reassigns. If Wrike can't be reached, Service Desk still syncs and the last Wrike items are kept. `-SkipWrike` turns the Wrike part off.
 
 ## 9. Teams
 

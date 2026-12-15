@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useNav } from '../nav';
 import { useUi } from '../components/actions';
-import { useSdAssign } from '../components/ServiceDesk';
+import { useProjectHandoff, useSdAssign } from '../components/ServiceDesk';
 import { Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { bulkCandidates } from '../model/bulkgrade';
 import { assignable, computeScore, fmtAge, rankedList, suggestPriority, suggestedRankIndex } from '../model/logic';
@@ -19,6 +19,7 @@ export function BulkGrade() {
   const { go } = useNav();
   const { openItem } = useUi();
   const sdAssign = useSdAssign();
+  const handoff = useProjectHandoff();
   const cfg = state.config;
   const cands = useMemo(() => bulkCandidates(state), [state]);
   const [edits, setEdits] = useState<Record<string, Row>>({});
@@ -58,15 +59,21 @@ export function BulkGrade() {
     if (ok) {
       // Owners set here are assigned in Service Desk too (as me), one ticket at a time.
       let done = 0;
+      let moved = 0;
       const failed: string[] = [];
       for (const { item, s } of ordered) {
-        const owner = rowOf(item.id, s).owner;
-        if (!owner || item.ownerFromSource) continue;
-        const r = await sdAssign(item, owner);
-        if (r === 'done') done++;
-        else if (r !== 'skipped') failed.push(`#${item.source_id ?? item.id}: ${r}`);
+        const { owner, bucket } = rowOf(item.id, s);
+        if (owner && !item.ownerFromSource) {
+          const r = await sdAssign(item, owner);
+          if (r === 'done') done++;
+          else if (r !== 'skipped') failed.push(`#${item.source_id ?? item.id}: ${r}`);
+        }
+        // Projects leave Service Desk (closed as moved to project); the sync makes them Wrike projects.
+        const h = await handoff(item, bucket);
+        if (h === 'done') moved++;
+        else if (h !== 'skipped') failed.push(`#${item.source_id ?? item.id}: ${h}`);
       }
-      const sdNote = done ? ` ${done} assigned in Service Desk.` : '';
+      const sdNote = (done ? ` ${done} assigned in Service Desk.` : '') + (moved ? ` ${moved} closed in Service Desk as moved to project; the next sync makes them Wrike projects.` : '');
       toast(`Graded ${ordered.length} ticket${ordered.length === 1 ? '' : 's'} into To Do, in priority order.${sdNote}${failed.length ? ` Service Desk refused ${failed.length}: ${failed.slice(0, 2).join('; ')}${failed.length > 2 ? '…' : ''}` : ''}`);
       setEdits({});
       setOff(new Set());

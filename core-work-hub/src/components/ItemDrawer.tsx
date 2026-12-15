@@ -17,10 +17,11 @@ import { StatusFlow } from './StatusFlow';
 import { PriorityAndScore } from './PriorityExplain';
 import { AskSection, MentionText } from './Asks';
 import { MentionTextarea } from './MentionInput';
-import { SdStatusDialog, useSd } from './ServiceDesk';
+import { SdStatusDialog, useProjectHandoff, useSd, wrikeHome } from './ServiceDesk';
 
 export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
   const { state, me, grader, readOnly, commit, role } = useHub();
+  const handoff = useProjectHandoff();
   const [forcing, setForcing] = useState(false);
   const [repri, setRepri] = useState(false);
   const [committing, setCommitting] = useState(false);
@@ -41,11 +42,13 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
   const conflicts = state.conflicts.filter((c) => c.item === item.id);
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '—';
 
+  const handoffNote = (r: string) =>
+    r === 'done' ? ` Closed #${item.source_id} in Service Desk as moved to project; the next sync makes it a Wrike project in ${wrikeHome(state)}.` : r !== 'skipped' ? ` Service Desk didn’t take the move to project: ${r}` : '';
   const saveGrade = async () => {
     const g = effectiveGrade(draft);
     if (!g) return toast('Pick a bucket and all three scores first.');
     if (await commit([{ type: 'item.grade', item: item.id, data: g }])) {
-      toast('Grade saved.');
+      toast(`Grade saved.${handoffNote(await handoff(item, g.bucket))}`);
       setGradeOpen(false);
     }
   };
@@ -115,6 +118,24 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
           {item.source_status}
           {item.source === 'SD' && sd.canWrite(item) && !readOnly && <button className="btn sm" onClick={() => setStatusOpen(true)}>Change status</button>}
         </dd>
+        {item.source === 'Wrike' && item.source_space && (
+          <>
+            <dt>Wrike space</dt>
+            <dd>{item.source_space}</dd>
+          </>
+        )}
+        {(item.movedTo || item.movedFrom) && (
+          <>
+            <dt>{item.movedTo ? 'Now a Wrike project' : 'From Service Desk'}</dt>
+            <dd className="row">
+              {(() => {
+                const other = state.items.get((item.movedTo ?? item.movedFrom)!);
+                const label = item.movedTo ? `Wrike ${other?.source_id ?? item.movedTo.replace(/^Wrike:/, '')}` : `#${other?.source_id ?? item.movedFrom!.replace(/^SD:/, '')}`;
+                return other?.source_url ? <a href={other.source_url} target="_blank" rel="noreferrer">{label}</a> : <span>{label}</span>;
+              })()}
+            </dd>
+          </>
+        )}
         <dt>Age</dt>
         <dd>
           {daysBetween(item.created)} days (opened {fmtShortDate(item.created)}){item.started ? ` · started ${fmtShortDate(item.started)}` : ''}
@@ -184,8 +205,8 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
                     onClick={async () => {
                       const g = effectiveGrade(draft);
                       if (!g) return toast('Pick a bucket and all three scores first.');
-                      await commit([{ type: 'item.grade', item: item.id, data: g }, { type: 'item.move', item: item.id, data: { column: 'To Do' } }]);
-                      toast('Graded and sent to To Do.');
+                      if (!(await commit([{ type: 'item.grade', item: item.id, data: g }, { type: 'item.move', item: item.id, data: { column: 'To Do' } }]))) return;
+                      toast(`Graded and sent to To Do.${handoffNote(await handoff(item, g.bucket))}`);
                       onClose();
                     }}
                   >
