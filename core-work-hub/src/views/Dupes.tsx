@@ -50,7 +50,7 @@ export function Dupes() {
         </div>
       </div>
 
-      <section className="panel" aria-labelledby="dup-h" data-testid="dup-pairs">
+      <section className="panel mw-panel" aria-labelledby="dup-h" data-testid="dup-pairs">
         <div className="mw-panel-head"><h2 id="dup-h">Possible duplicates</h2><span className="muted small">{pairs.length ? `${pairs.length} pair${pairs.length === 1 ? '' : 's'}, most alike first` : 'none found'}</span></div>
         {pairs.length === 0 && <div className="mw-empty muted">Nothing looks duplicated right now.</div>}
         <ul className="dup-list">
@@ -74,7 +74,7 @@ export function Dupes() {
       </section>
 
       {marked.length > 0 && (
-        <section className="panel" aria-labelledby="dup-m-h">
+        <section className="panel mw-panel" aria-labelledby="dup-m-h">
           <div className="mw-panel-head"><h2 id="dup-m-h">Marked as the same work</h2><span className="muted small">hidden everywhere else</span></div>
           <ul className="sp-items">
             {marked.map((i) => {

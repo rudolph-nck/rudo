@@ -152,7 +152,7 @@ export function Sprint() {
           )}
         </ChartCard>
 
-        <section className="panel sprint-people" aria-labelledby="sp-people-h">
+        <section className="panel mw-panel sprint-people" aria-labelledby="sp-people-h">
           <h2 id="sp-people-h">Who has room</h2>
           <div className="small muted">Project hours this sprint (level, support days and time off) against the project work planned for them.</div>
           <ul className="sp-people">
@@ -188,7 +188,7 @@ export function Sprint() {
         </ChartCard>
       </div>
 
-      <section className="panel sprint-work" aria-labelledby="sp-work-h">
+      <section className="panel mw-panel sprint-work" aria-labelledby="sp-work-h">
         <div className="mw-panel-head wrap">
           <h2 id="sp-work-h">Sprint work</h2>
           <span className="muted small">{st.items.length} item{st.items.length === 1 ? '' : 's'} · grouped by person</span>
