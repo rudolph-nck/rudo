@@ -792,15 +792,6 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     }
     const inProject = isStatus(config.projectStatuses ?? [], t.source_status);
     w.source_space = t.source_space;
-    if (t.backlog_intake && !w.reopenedAt && !isStatus(config.closedStatuses, t.source_status)) {
-      // Wrike work assigned to the team from another space (IT - Projects): open, but parked in the backlog until
-      // someone takes it on (backlog.reopen), so it doesn't land on the board unplanned.
-      // Taken off the backlog: still not on the board (it's not planned work for us); the Backlog page lists it as taken off.
-      w.backlog = true;
-      w.backlogSince = w.backlogSince ?? t.created;
-      // Hidden from every working list (board, Intake, My work, Assign, counts) until it's taken on.
-      w.stale = true;
-    } else if (t.backlog_intake && !w.reopenedAt) w.backlog = false;
     if (inProject) {
       // Closed in Service Desk as "moved to project": closed for the numbers, parked in the hub's backlog.
       w.backlog = !w.backlogDropped;

@@ -224,6 +224,7 @@ export function Triage() {
                       <span style={{ fontWeight: 700, display: 'block' }}>{it.title}</span>
                       <span className="row small muted" style={{ gap: 6 }}>
                         <SourceBadge item={it} />
+                        {it.source === 'Wrike' && it.source_space && <span className="chip" title="Wrike space it was created in">{it.source_space}</span>}
                         {it.source_status && <span className="chip src q-status" title="Status in the source system">{it.source_status}</span>}
                         {it.requester && <span>{it.requester}</span>}
                         <span>· {fmtAge(it.created)}</span>

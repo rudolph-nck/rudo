@@ -60,7 +60,6 @@ export function Backlog() {
           <h1>Project backlog</h1>
           <div className="sub">
             Tickets closed in Service Desk as {(cfg.projectStatuses ?? []).map((s) => `“${s}”`).join(' / ') || 'a project status'}. They stay closed there and wait here in your order.
-            Wrike tasks assigned to the team from other spaces wait here too.
             Plan them here; when work starts, reopen the ticket (or take on the Wrike task) and it goes to the top of its To Do list.
           </div>
         </div>

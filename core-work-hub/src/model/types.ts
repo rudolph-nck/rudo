@@ -72,8 +72,6 @@ export interface SourceTicket {
   changed?: { source_owner?: string; source_priority?: string; source_status?: string };
   /** Wrike: the space it came from ("IT Core", "IT - Projects"). */
   source_space?: string;
-  /** Wrike: work assigned to the team from another space. It waits in the hub's backlog until someone takes it on. */
-  backlog_intake?: boolean;
 }
 
 export interface TicketsSnapshot {
@@ -563,7 +561,7 @@ export interface WorkItem {
   /** Last time anything happened to the item (any event or source change). */
   touched: string;
   comments: Comment[];
-  /** Left out of the working lists: the snapshot no longer lists it, or it's Wrike work parked in the backlog. */
+  /** Snapshot no longer lists the item (e.g. aged out after 90 days closed). */
   stale?: boolean;
   /** Source says closed (auto-Done). */
   sourceClosed?: boolean;
