@@ -491,9 +491,30 @@ if ($null -ne $changes) {
 if ($changesError) { $snapshot['changesError'] = $changesError }
 
 # Write to a temp file beside the target, then swap it in, so the page never reads half a file.
+# Windows refuses the swap while anyone has tickets.json open (a hub reading it over the share, Explorer's preview,
+# antivirus), so retry for a few seconds, then write it in place. The temp file is always removed.
+# Leftovers from older runs (before this retry existed, or a run that was killed) are cleared after 10 minutes.
+Get-ChildItem -Path $HubFolder -Filter 'tickets.json.tmp-*' -File -ErrorAction SilentlyContinue |
+  Where-Object { $_.LastWriteTime -lt (Get-Date).AddMinutes(-10) } |
+  Remove-Item -Force -ErrorAction SilentlyContinue
 $tmp = Join-Path $HubFolder ('tickets.json.tmp-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-$snapshot | ConvertTo-Json -Depth 8 | Set-Content -Path $tmp -Encoding utf8NoBOM
-Move-Item -Path $tmp -Destination $ticketsPath -Force
+try {
+  $snapshot | ConvertTo-Json -Depth 8 | Set-Content -Path $tmp -Encoding utf8NoBOM
+  $swapped = $false
+  for ($i = 1; $i -le 15 -and -not $swapped; $i++) {
+    try { Move-Item -Path $tmp -Destination $ticketsPath -Force; $swapped = $true }
+    catch { Start-Sleep -Milliseconds ([Math]::Min(200 * $i, 500)) }
+  }
+  if (-not $swapped) {
+    # Still locked: write the same bytes into tickets.json (open for writing with others still allowed to read).
+    $bytes = [IO.File]::ReadAllBytes($tmp)
+    $fs = [IO.File]::Open($ticketsPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+    try { $fs.Write($bytes, 0, $bytes.Length); $fs.SetLength($bytes.Length); $fs.Flush($true) } finally { $fs.Dispose() }
+    Write-Log "tickets.json was in use, so it was written in place"
+  }
+} finally {
+  if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+}
 
 $stateDir = Split-Path $StateFile
 if (-not (Test-Path $stateDir)) { New-Item -ItemType Directory -Path $stateDir -Force | Out-Null }
