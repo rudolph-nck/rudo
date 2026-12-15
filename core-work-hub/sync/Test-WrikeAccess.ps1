@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
   Day-one check: does our Wrike license let the API read the tasks we need? Read-only; writes nothing.
-  Store the permanent token once with:  cmdkey /generic:CoreWorkHub-Wrike /user:token /pass:<token>
+  Store the permanent token once with:  pwsh -File .\Save-WrikeToken.ps1  (hidden prompt; nothing in history)
   If any check fails, v1 ships with Service Desk only and Wrike items are entered by hand in the hub.
 #>
 param([string] $CredentialName = 'CoreWorkHub-Wrike', [string] $Host_ = 'https://www.wrike.com')
@@ -16,11 +16,14 @@ public struct CREDENTIAL { public int Flags; public int Type; public string Targ
 [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool CredRead(string t, int type, int f, out IntPtr c);
 [DllImport("advapi32.dll")] public static extern void CredFree(IntPtr b);
 public static string Read(string t) { IntPtr p; if (!CredRead(t, 1, 0, out p)) return null;
-  try { var c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL)); return Marshal.PtrToStringUni(c.CredentialBlob, c.CredentialBlobSize / 2); } finally { CredFree(p); } }
+  try { var c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL));
+    if (c.CredentialBlob == IntPtr.Zero || c.CredentialBlobSize == 0) return "";
+    return Marshal.PtrToStringUni(c.CredentialBlob, c.CredentialBlobSize / 2); } finally { CredFree(p); } }
 '@
 
 $token = [CoreWorkHub.WCred]::Read($CredentialName)
-if (-not $token) { throw "No credential '$CredentialName'. Run: cmdkey /generic:$CredentialName /user:token /pass:<token>" }
+if ($null -eq $token) { throw "No credential '$CredentialName'. Run: pwsh -File `"$PSScriptRoot\Save-WrikeToken.ps1`"" }
+if (-not $token.Trim()) { throw "The saved '$CredentialName' credential is empty. Run: pwsh -File `"$PSScriptRoot\Save-WrikeToken.ps1`" and paste the token at the prompt." }
 $h = @{ Authorization = "bearer $token" }
 $checks = [ordered]@{
   'Account / token valid'     = '/api/v4/contacts?me=true'

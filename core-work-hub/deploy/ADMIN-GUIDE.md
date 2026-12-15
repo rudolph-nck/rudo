@@ -25,6 +25,7 @@ CoreWorkHub-v1.x/
     sync/Connect-ZohoServiceDesk.ps1  one-time Zoho sign-in (Service Desk Plus Cloud only)
     sync/Register-SyncTask.ps1 schedules it in Task Scheduler
     sync/Copy-ExportToHub.ps1, Register-ExportCopyTask.ps1   interim: hourly export from SharePoint → hub
+    sync/Save-WrikeToken.ps1   saves the Wrike token in Credential Manager (hidden prompt), then runs the check
     sync/Test-WrikeAccess.ps1  checks whether the Wrike license allows API access
 ```
 
@@ -256,8 +257,7 @@ If Service Desk says a technician "doesn't have permission", that person's Servi
 **API check:**
 
 ```powershell
-cmdkey /generic:CoreWorkHub-Wrike /user:token /pass:<permanent token>
-pwsh -File .\Test-WrikeAccess.ps1
+pwsh -File .\Save-WrikeToken.ps1    # hidden prompt for the permanent token, then runs Test-WrikeAccess.ps1
 ```
 
 If any check fails, the license limits the API: Wrike items are entered by hand in the hub (**New work → Wrike task**).
