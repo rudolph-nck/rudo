@@ -468,20 +468,143 @@ function suggestOwnerRaw(state: HubState, systemId?: string, excludeItem?: strin
     : { username: secondary, slot: 'secondary', reason: `${nameOf(secondary)} ${sc} vs ${nameOf(primary)} ${pc} on ${sys.name}` };
 }
 
-/** Owner suggestion from the map, skipping anyone who's off today (falls to the other owner, then the third backup). */
-export function suggestOwner(state: HubState, systemId?: string, excludeItem?: string): OwnerSuggestion | undefined {
-  const s = suggestOwnerRaw(state, systemId, excludeItem);
-  if (!s || !offOn(state.config, s.username)) return s;
-  const sys = state.config.systems.find((x) => x.id === systemId)!;
-  const name = (u: string) => findPerson(state.config, u)?.name ?? u;
-  const off = offOn(state.config, s.username)!;
-  const alts: [string | undefined, OwnerSuggestion['slot']][] = [
-    [sys.primary, 'primary'],
+// ---------------------------------------------------------------- when could someone get to it
+
+/** Hands-on hours for a ticket effort grade 1..5 (midpoints of "<1 hr", "1–4 hrs", "~1 day", "2–3 days", "1 wk+"). */
+export const TICKET_EFFORT_HOURS = [0.5, 2.5, 6, 20, 40];
+/** Hours a piece of ticket work takes. Projects run on their own weekly time slice, so they don't queue here. */
+export function effortHours(i: { effort?: number; bucket?: Bucket }): number {
+  if (i.bucket === 'Project') return 0;
+  return TICKET_EFFORT_HOURS[Math.min(5, Math.max(1, i.effort ?? 2)) - 1];
+}
+
+const isWorkday = (cfg: HubConfig, iso: string) => {
+  const dow = new Date(iso + 'T12:00:00').getDay();
+  return dow !== 0 && dow !== 6 && !(cfg.commStandard?.holidays ?? []).includes(iso);
+};
+
+/** Someone's time off that starts today or within the next `days` workdays (for "out tomorrow for 3 weeks"). */
+export function outSoon(cfg: HubConfig, username: string, today = todayISO(), days = 1) {
+  let d = today;
+  for (let k = 0; k <= days; ) {
+    const off = offOn(cfg, username, d);
+    if (off && off.kind !== 'partial') return off;
+    d = addDays(d, 1);
+    if (isWorkday(cfg, d)) k++;
+    if (d > addDays(today, 14)) break;
+  }
+  return undefined;
+}
+
+export interface Fit {
+  username: string;
+  /** Hours of equal-or-higher priority ticket work already on their plate (To Do and Doing). */
+  ahead: number;
+  /** This ticket's hours. */
+  hours: number;
+  /** Ticket hours they have in a working day (less on their support week). */
+  perDay: number;
+  /** First workday they could start it, and the workday they'd finish it. */
+  start: string;
+  finish: string;
+  /** Time off that interrupts the work (or starts before they'd get to it). */
+  off?: ReturnType<typeof offOn>;
+  supportWeek: boolean;
+}
+
+/**
+ * When `username` could finish a ticket of this size and priority: the work already ahead of it on their list
+ * (same or higher priority), their daily ticket hours (lower on a support week), and their time off.
+ */
+export function fitFor(state: HubState, username: string, t: { priority?: Priority; effort?: number; bucket?: Bucket; excludeItem?: string }, today = todayISO()): Fit {
+  const cfg = state.config;
+  const rank = (p?: Priority) => PRIORITY_ORDER[p ?? 'P4'];
+  const mine = rank(t.priority);
+  const ahead = [...state.items.values()]
+    .filter((i) => i.owner === username && i.id !== t.excludeItem && !i.stale && (i.column === 'To Do' || i.column === 'Doing') && rank(i.priority) <= mine)
+    .reduce((h, i) => h + effortHours(i), 0);
+  const hours = effortHours({ effort: t.effort, bucket: t.bucket === 'Project' ? 'Support' : t.bucket });
+  let need = ahead + hours;
+  let d = today;
+  let start = '';
+  let off: Fit['off'];
+  let supportWeek = false;
+  let perDay = 0;
+  for (let guard = 0; guard < 120; guard++, d = addDays(d, 1)) {
+    if (!isWorkday(cfg, d)) continue;
+    const o = offOn(cfg, username, d);
+    const cap = capacityFor(cfg, username, d);
+    const day = Math.max(0.5, (cap.hours.owner_tickets + cap.hours.maintenance) / 5) * (o?.kind === 'partial' ? 0.5 : 1);
+    if (d === today || !perDay) { perDay = day; supportWeek = cap.label === 'Support week'; }
+    if (o && o.kind !== 'partial') { off = off ?? o; continue; }
+    if (!start && need - hours <= day) start = d;
+    need -= day;
+    if (need <= 0) return { username, ahead, hours, perDay, start: start || d, finish: d, off, supportWeek };
+  }
+  return { username, ahead, hours, perDay, start: start || d, finish: d, off, supportWeek };
+}
+
+const workdaysBetween = (cfg: HubConfig, from: string, to: string) => {
+  let n = 0;
+  for (let d = from; d < to; d = addDays(d, 1)) if (isWorkday(cfg, d)) n++;
+  return n;
+};
+const fmtWhen = (cfg: HubConfig, iso: string, today: string) => {
+  if (iso === today) return 'today';
+  const n = workdaysBetween(cfg, today, iso);
+  if (n <= 1) return 'tomorrow';
+  return n < 5 ? new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' }) : fmtShortDate(iso);
+};
+
+/** The reason line for a fit: "can finish it today (2.5 h ahead)" / "out Dec 16 – Jan 5". */
+export function fitReason(cfg: HubConfig, f: Fit, today = todayISO()): string {
+  const who = findPerson(cfg, f.username)?.name ?? f.username;
+  const ahead = f.ahead ? `${Math.round(f.ahead * 2) / 2} h ahead of it` : 'nothing ahead of it';
+  const bits = [`${who} could finish it ${fmtWhen(cfg, f.finish, today)} (${ahead})`];
+  if (f.supportWeek) bits.push('on support');
+  return bits.join(', ');
+}
+
+export interface SuggestOpts { priority?: Priority; effort?: number; bucket?: Bucket; today?: string }
+
+/**
+ * Owner suggestion from the ownership map. Everyone listed for the system (primary, secondary, then third) is
+ * checked for when they could actually finish it: work already ahead of it on their list, their ticket hours per
+ * day (less on a support week), and time off. Anyone off today or out from tomorrow is skipped. The earliest
+ * finish wins; on the same day the primary/secondary order and the usual alternation decide.
+ */
+export function suggestOwner(state: HubState, systemId?: string, excludeItem?: string, opts: SuggestOpts = {}): OwnerSuggestion | undefined {
+  const base = suggestOwnerRaw(state, systemId, excludeItem);
+  const sys = state.config.systems.find((x) => x.id === systemId);
+  if (!base || !sys) return base;
+  const cfg = state.config;
+  const today = opts.today ?? todayISO();
+  const item = excludeItem ? state.items.get(excludeItem) : undefined;
+  const t = { priority: opts.priority ?? item?.priority, effort: opts.effort ?? item?.effort, bucket: opts.bucket ?? item?.bucket, excludeItem };
+  const name = (u: string) => findPerson(cfg, u)?.name ?? u;
+  const slots: [string, OwnerSuggestion['slot']][] = [
+    ...(sys.primary ? [[sys.primary, 'primary'] as [string, OwnerSuggestion['slot']]] : []),
     ...ownerList(sys.secondary).map((u): [string, OwnerSuggestion['slot']] => [u, 'secondary']),
     ...ownerList(sys.third).map((u): [string, OwnerSuggestion['slot']] => [u, 'third']),
-  ];
-  const alt = alts.find(([u]) => u && u !== s.username && !offOn(state.config, u));
-  return alt ? { username: alt[0]!, slot: alt[1], reason: `${name(s.username)} is off until ${fmtShortDate(off.to)}` } : s;
+  ].filter(([u], i, a) => a.findIndex(([x]) => x === u) === i);
+  const outNote = (u: string) => {
+    const o = outSoon(cfg, u, today);
+    return o ? `${name(u)} is out ${o.from <= today ? 'until' : `${fmtShortDate(o.from)} –`} ${fmtShortDate(o.to)}` : undefined;
+  };
+  const skipped = slots.map(([u]) => outNote(u)).filter(Boolean) as string[];
+  const avail = slots.filter(([u]) => !outSoon(cfg, u, today));
+  // Third backups only when nobody on primary/secondary can take it.
+  const front = avail.filter(([, s]) => s !== 'third');
+  const pool = front.length ? front : avail;
+  if (!pool.length) return { ...base, reason: `Everyone listed for ${sys.name} is out (${skipped.join('; ')})` };
+  const fits = pool.map(([u, slot]) => ({ u, slot, f: fitFor(state, u, t, today) }));
+  const order = (u: string) => (u === base.username ? 0 : 1);
+  const listed = (u: string) => slots.findIndex(([x]) => x === u);
+  fits.sort((a, b) => a.f.finish.localeCompare(b.f.finish) || order(a.u) - order(b.u) || listed(a.u) - listed(b.u));
+  const best = fits[0];
+  const others = fits.slice(1).map((x) => `${name(x.u)} ${fmtWhen(cfg, x.f.finish, today)}`);
+  const reason = [fitReason(cfg, best.f, today), others.length ? `vs ${others.join(', ')}` : '', ...skipped].filter(Boolean).join(' · ');
+  return { username: best.u, slot: best.slot, reason };
 }
 
 /** A map slot as a list: "wes", ["trey", "noelle"] or nothing. */

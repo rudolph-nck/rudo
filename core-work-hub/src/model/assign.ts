@@ -2,7 +2,7 @@
 // Recommendation: the system's ownership map first (its own primary/secondary rotation), otherwise a team round robin:
 // whoever has the least open work, then whoever was given something longest ago. People who are off today are skipped.
 // The whole queue is planned in one pass, so "Assign all" spreads the work instead of giving everything to one person.
-import { analysts, findPerson, fmtShortDate, offOn, suggestOwner } from './logic';
+import { analysts, findPerson, fmtShortDate, outSoon, suggestOwner } from './logic';
 import { PRIORITIES, type HubState, type WorkItem } from './types';
 import { guessSystem } from './offpath';
 
@@ -54,7 +54,8 @@ export function teamLoad(state: HubState, today?: string): PersonLoad[] {
   for (const i of state.items.values()) if (i.owner && OPEN.has(i.column)) open.set(i.owner, (open.get(i.owner) ?? 0) + 1);
   // The round robin is for the analysts; a manager who also takes tickets is assigned by hand (or by the system map).
   return analysts(state.config).filter((p) => p.role === 'analyst').map((p) => {
-    const off = offOn(state.config, p.username, today);
+    // Off today, or out from the next workday (no point handing them work the day before a long absence).
+    const off = outSoon(state.config, p.username, today);
     return { username: p.username, name: p.name, open: open.get(p.username) ?? 0, off: off ? fmtShortDate(off.to) : undefined, lastAssigned: last.get(p.username) };
   });
 }
@@ -73,7 +74,7 @@ export function planAssignments(state: HubState, queue: WorkItem[], today?: stri
     const sysId = known ?? guess?.id;
     const sysName = state.config.systems.find((s) => s.id === sysId)?.name ?? 'this system';
     const mapPick = sysId ? suggestOwner(state, sysId, item.id) : undefined;
-    if (mapPick && !offOn(state.config, mapPick.username, today)) {
+    if (mapPick && !outSoon(state.config, mapPick.username, today)) {
       out.set(item.id, { username: mapPick.username, how: 'map', system: sysId, guessed: guess?.why, reason: `${guess ? `Looks like ${sysName} (${guess.why})` : `Owns ${sysName}`} · ${mapPick.reason}` });
     } else {
       const avail = load.filter((p) => !p.off);

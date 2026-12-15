@@ -468,6 +468,8 @@ export type HubEvent = EventBase &
     | { type: 'config.offPath'; data: { tolerance: number } }
     | { type: 'config.closeOut'; data: Partial<import('./closeout').CloseOutPolicy> }
     | { type: 'closeout.skip'; item: string; data: { until: string | null; note?: string } }
+    | { type: 'item.direct'; item: string; data: { action: DirectiveAction | null; note?: string; to?: string; team?: string } }
+    | { type: 'item.direct.done'; item: string; data: { note?: string } }
     | { type: 'config.serviceDesk'; data: { writes: boolean } }
     | { type: 'config.features'; data: Partial<Record<import('./features').FeatureKey, boolean>> }
     | { type: 'config.appearanceDefault'; data: { appearance: import('./appearance').Appearance | null } }
@@ -584,6 +586,8 @@ export interface WorkItem {
   backlogRank?: number;
   /** Close-out recommendation snoozed until (ISO). */
   closeOutSkip?: string;
+  /** The manager's decision from a ticket review (close it, send it to another team, a note...), until it's done. */
+  directive?: Directive;
   /** Reopened from the backlog in the hub: when. */
   reopenedAt?: string;
 }
@@ -669,6 +673,30 @@ export interface Ask {
   /** Latest reply from the helper (or why it was withdrawn). */
   reply?: string;
   updated?: string;
+}
+
+/** What the manager decided for a ticket in a review (often a 1:1 before someone is out). */
+export type DirectiveAction = 'close' | 'reassign' | 'other-team' | 'hold' | 'keep' | 'note';
+export const DIRECTIVE_LABEL: Record<DirectiveAction, string> = {
+  close: 'Close it',
+  reassign: 'Reassign',
+  'other-team': 'Send to another team',
+  hold: 'Put on hold',
+  keep: 'Keep working it',
+  note: 'Just a note',
+};
+export interface Directive {
+  action: DirectiveAction;
+  note?: string;
+  /** Reassign: who it went to. */
+  to?: string;
+  /** Send to another team: which team (done by hand in Service Desk). */
+  team?: string;
+  by: string;
+  ts: string;
+  /** Whose ticket it was when the decision was made (the review it came from). */
+  reviewOf?: string;
+  done?: { by: string; ts: string; note?: string };
 }
 
 export interface Todo {

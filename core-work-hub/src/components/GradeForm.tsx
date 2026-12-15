@@ -47,7 +47,7 @@ export function GradeForm({ item, draft, onChange, disabled }: { item: WorkItem;
   const score = computeScore(draft.impact, draft.urgency, draft.effort);
   const sugPri = suggestPriority(score);
   const priority = draft.priorityTouched ? draft.priority : sugPri ?? draft.priority;
-  const sug = useMemo(() => suggestOwner(state, draft.system, item.id), [state, draft.system, item.id]);
+  const sug = useMemo(() => suggestOwner(state, draft.system, item.id, { priority, effort: draft.effort, bucket: draft.bucket }), [state, draft.system, item.id, priority, draft.effort, draft.bucket]);
   const owner = draft.ownerTouched ? draft.owner : draft.owner ?? sug?.username;
   const set = (p: Partial<Draft>) => onChange({ ...draft, ...p });
   const ownerName = (u?: string) => findPerson(cfg, u)?.name ?? u;

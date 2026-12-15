@@ -1,7 +1,7 @@
 // Off-path work: tickets owned by someone who isn't listed on that system's ownership map (primary, secondary or
 // third). Shows, per person, how much of their work is outside their platforms, and lists every such ticket.
 import type { HubState, SystemOwnership, WorkItem } from './types';
-import { analysts, offOn, ownerList, suggestOwner, systemForCategory } from './logic';
+import { analysts, outSoon, ownerList, suggestOwner, systemForCategory } from './logic';
 import { closedAtOf, isClosedItem } from './trends';
 
 export type OffScope = 'open' | '90d' | 'year';
@@ -157,7 +157,7 @@ export function onTargetPlan(state: HubState, tolerancePct = toleranceOf(state),
     const picked = theirs.slice(0, need);
     for (const x of picked) {
       const s = suggestOwner(state, x.system.id, x.item.id);
-      const to = s && s.username !== p.user && !offOn(state.config, s.username, today) ? s.username : x.listed.find((u) => u !== p.user && !offOn(state.config, u, today));
+      const to = s && s.username !== p.user && !outSoon(state.config, s.username, today) ? s.username : x.listed.find((u) => u !== p.user && !outSoon(state.config, u, today));
       if (to) gained.set(to, (gained.get(to) ?? 0) + 1);
       moves.push({ item: x.item, from: p.user, system: x.system, to, why: to ? (s?.username === to ? `Owns ${x.system.name} · ${s.reason}` : `Listed for ${x.system.name}`) : `Everyone listed for ${x.system.name} is off`, inProgress: x.item.column === 'Doing' });
     }

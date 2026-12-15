@@ -212,6 +212,7 @@ export function SdConnectNudge() {
 
 export const DEFAULT_REOPEN_STATUS = 'Open';
 export const DEFAULT_PROJECT_STATUS = 'Closed - Moved to Project';
+export const DEFAULT_CLOSE_STATUS = 'Closed';
 
 /** Status names to offer: the team's list, then what synced tickets use (most used first), then the basics. */
 export function sdStatusOptions(state: HubState): string[] {

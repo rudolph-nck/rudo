@@ -24,11 +24,14 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(await p.locator('.assign-load .assign-person').count() >= 3, 'shows open work per person');
   // Override one row, assign it alone.
   const firstTitle = await rows.first().locator('.tk-title').innerText();
-  await rows.first().locator('select').selectOption('wes');
+  const recVal = await rows.first().locator('select').inputValue();
+  const other = await rows.first().locator('select option').evaluateAll((o, r) => o.map((x) => x.value).find((v) => v && v !== r), recVal);
+  await rows.first().locator('select').selectOption(other);
+  const otherName = (await rows.first().locator('select option:checked').innerText()).replace(/ \(.*$/, '').trim();
   check(/You changed it/.test(await rows.first().locator('.assign-why').innerText()), 'an override is called out');
   await rows.first().getByRole('button', { name: 'Assign' }).click();
   await p.waitForTimeout(300);
-  check(/Assigned to Wes/.test(await p.locator('.toast').last().innerText()), 'assigning one confirms who got it');
+  check((await p.locator('.toast').last().innerText()).includes(`Assigned to ${otherName}`), `assigning one confirms who got it (${otherName})`);
   check(!(await p.locator('.assign-table .tk-title').allInnerTexts()).includes(firstTitle), 'the assigned ticket leaves the queue');
   // Assign the rest: Service Desk tickets get their technician set in Service Desk too.
   const sdLeft = await p.locator('.assign-table tbody tr', { hasText: 'SD #' }).count();

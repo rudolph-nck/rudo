@@ -4,7 +4,7 @@ import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, canonica
 import { fillLink } from './csv';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
 import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, Interrupt, PriorityAlert, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
-import { AWAY_LABEL, BUCKETS, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
+import { AWAY_LABEL, BUCKETS, DIRECTIVE_LABEL, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
 
@@ -137,6 +137,10 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
       return grader ? undefined : 'Only the manager grades and ranks';
     case 'closeout.skip':
       return grader || own ? undefined : 'Only the owner, support or the manager snoozes a close-out';
+    case 'item.direct':
+      return roleOf(config, file) === 'manager' ? undefined : 'Only the manager records review decisions';
+    case 'item.direct.done':
+      return own || roleOf(config, file) === 'manager' ? undefined : 'Only the owner or the manager marks a review decision done';
     case 'priority.ack':
       return undefined; // checked against the alert in replay
     case 'priority.followup':
@@ -633,6 +637,24 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       case 'closeout.skip':
         if (e.data.until && !Number.isNaN(Date.parse(e.data.until))) it!.closeOutSkip = e.data.until;
         else delete it!.closeOutSkip;
+        break;
+      case 'item.direct': {
+        const d = e.data;
+        if (!d.action || !(d.action in DIRECTIVE_LABEL)) { delete it!.directive; break; }
+        const note = typeof d.note === 'string' ? d.note.trim().slice(0, 2000) : '';
+        it!.directive = {
+          action: d.action, by: file, ts: e.ts, reviewOf: it!.owner,
+          ...(note ? { note } : {}),
+          ...(d.action === 'reassign' && typeof d.to === 'string' && d.to ? { to: d.to } : {}),
+          ...(d.action === 'other-team' && typeof d.team === 'string' && d.team.trim() ? { team: d.team.trim().slice(0, 80) } : {}),
+        };
+        break;
+      }
+      case 'item.direct.done':
+        if (it!.directive && !it!.directive.done) {
+          const note = typeof e.data.note === 'string' ? e.data.note.trim().slice(0, 500) : '';
+          it!.directive = { ...it!.directive, done: { by: file, ts: e.ts, ...(note ? { note } : {}) } };
+        }
         break;
       case 'config.offPath': {
         const t = Number(e.data.tolerance);

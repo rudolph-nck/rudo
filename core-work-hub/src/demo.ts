@@ -14,6 +14,8 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     { id: 'off-1', username: 'noelle', from: addDays(today, -1), to: addDays(today, 2), kind: 'pto', cover: 'michael' },
     { id: 'off-2', username: 'tabitha', from: addDays(monday, 9), to: addDays(monday, 10), kind: 'training' },
     { id: 'off-3', username: 'wes', from: addDays(monday, 18), to: addDays(monday, 22), kind: 'holiday', cover: 'cathy' },
+    // Cathy is out from tomorrow for three weeks: recommendations skip her, and Nick reviews her tickets with her today.
+    { id: 'off-4', username: 'cathy', from: addDays(today, 1), to: addDays(today, 21), kind: 'out' },
   ];
   config.bucketWip = { Project: 4 };
   // Demo routine work and expiries (none come due yet, so they don't add tickets on their own).

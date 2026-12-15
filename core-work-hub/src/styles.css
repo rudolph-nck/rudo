@@ -1547,3 +1547,23 @@ tr.ot-done td { opacity: .65; }
 .prio-alert-item { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
 .prio-alert-support { padding: 12px 14px; border-radius: var(--radius); background: var(--accent-soft); }
 .plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+
+/* Ticket review */
+.review-list { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; }
+.review-item { margin: 0; }
+.review-item.decided { border-left: 4px solid var(--ok, #2f9e6e); }
+.review-item.moved { opacity: .75; }
+.review-item .tk-title { display: block; text-align: left; margin-top: 4px; }
+.review-decision { display: grid; gap: 4px; justify-items: end; max-width: 46%; text-align: right; }
+.review-edit { margin-top: 10px; gap: 8px; }
+.review-edit .seg { max-width: 100%; }
+@media (max-width: 640px) { .review-decision { max-width: 100%; justify-items: start; text-align: left; } }
+.dir-group + .dir-group { margin-top: 10px; }
+.dir-row { padding: 8px 0; border-top: 1px solid var(--border); }
+.dir-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--accent, #3b5bdb); }
+.dir-note.done { border-left-color: var(--border); opacity: .8; }
+.review-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.review-bar .review-count { flex: 1 1 auto; }
+.review-item { padding: 14px 16px; }
+.review-edit label > .small { min-width: 20px; }
+.review-bar { padding: 4px 6px; }

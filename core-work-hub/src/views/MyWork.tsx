@@ -13,6 +13,7 @@ import { GettingStarted } from '../components/Welcome';
 import { AwayButton, FocusButton, InterruptTally } from '../components/Wellbeing';
 import { PausedToTell } from '../components/PriorityAlert';
 import { MyCloseOuts } from '../components/CloseOut';
+import { MyDirectives } from '../components/Directives';
 import { isOn } from '../model/features';
 import { LogUpdateDialog } from '../components/Comm';
 import { addDays, capacityFor, findPerson, fmtShiftEnd, fmtShiftStart, fmtShortDate, schedule, shiftAt, shiftEndAt, todayISO } from '../model/logic';
@@ -231,6 +232,7 @@ export function MyWork() {
         <div className="mw-col-main">
           {!readOnly && <SdConnectNudge />}
           <PausedToTell />
+          <MyDirectives />
           <MyCloseOuts />
           <ApprovalsPanel />
           <AsksPanel />

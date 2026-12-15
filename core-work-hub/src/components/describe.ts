@@ -1,5 +1,5 @@
 import { AVATAR_COLORS } from '../model/avatar';
-import { STANDUP_LABEL } from '../model/types';
+import { DIRECTIVE_LABEL, STANDUP_LABEL } from '../model/types';
 import { findPerson, systemName } from '../model/logic';
 import type { HubConfig, HubEvent } from '../model/types';
 
@@ -82,6 +82,10 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return e.data.as === 'owner' ? `acknowledged a new priority${e.data.paused?.length ? ` and paused ${e.data.paused.length} item${e.data.paused.length === 1 ? '' : 's'}` : ''}` : 'acknowledged owning communication on a priority';
     case 'config.closeOut':
       return `changed the close-out policy${e.data.auto !== undefined ? ` (auto-close ${e.data.auto ? 'on' : 'off'})` : ''}`;
+    case 'item.direct':
+      return e.data.action ? `review decision: ${DIRECTIVE_LABEL[e.data.action].toLowerCase()}${e.data.team ? ` (${e.data.team})` : ''}${e.data.note ? `: ${e.data.note}` : ''}` : 'cleared the review decision';
+    case 'item.direct.done':
+      return `marked the review decision done${e.data.note ? `: ${e.data.note}` : ''}`;
     case 'closeout.skip':
       return e.data.until ? `held off closing this until ${new Date(e.data.until).toLocaleDateString()}${e.data.note ? `: ${e.data.note}` : ''}` : 'put this back on the close-out list';
     case 'priority.followup':

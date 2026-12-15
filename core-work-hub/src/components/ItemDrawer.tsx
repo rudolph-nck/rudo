@@ -4,6 +4,7 @@ import { useUi } from './actions';
 import { daysBetween, findPerson, fmtShortDate, isOverdue, systemName, todayISO } from '../model/logic';
 import { TIME_BUCKETS, type TimeBucket, type WorkItem } from '../model/types';
 import { Avatar, BucketDot, Icon, Modal, PriorityChip, SourceBadge, toast } from './ui';
+import { DirectiveNote } from './Directives';
 import { GradeForm, draftFrom, effectiveGrade, type Draft } from './GradeForm';
 import { describeEvent } from './describe';
 import { CommSection } from './Comm';
@@ -75,6 +76,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         </div>
       ))}
 
+      <DirectiveNote item={item} />
       <OwnershipCard item={item} onClose={onClose} />
 
       {item.source_url && (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultConfig } from '../src/model/config';
 import { replay, type SourcedEvent } from '../src/model/replay';
-import { analysts, checkWip, computeScore, coverageGaps, currentDispatch, nextDispatch, offOn, rotationShifts, schedule, rankKeyAt, rankedList, suggestOwner, suggestPriority, mapSourcePriority, personForSourceName } from '../src/model/logic';
+import { addDays, analysts, checkWip, computeScore, coverageGaps, currentDispatch, nextDispatch, offOn, rotationShifts, schedule, rankKeyAt, rankedList, suggestOwner, suggestPriority, mapSourcePriority, personForSourceName } from '../src/model/logic';
 import { importTicketsCsv, maskNumbers, mergeSnapshot, parseCsv } from '../src/model/csv';
 import type { HubEvent, TicketsSnapshot, WorkItem } from '../src/model/types';
 import { heldUp, overview, priorityConflicts, shiftStats } from '../src/model/analytics';
@@ -795,8 +795,18 @@ describe('ownership map with several people per role', () => {
     const c = defaultConfig();
     c.systems = [{ id: 'opcon', name: 'OpCon', primary: 'wes', secondary: 'noelle', third: ['michael', 'trey', 'cathy'], criticality: 'Critical' }];
     c.timeOff = off.map((u, i) => ({ id: `t${i}`, username: u, from: today, to: today, kind: 'pto' }) as never);
+    // Nobody from this list on support, so the order alone decides (support week is tested on its own below).
+    c.rotation = undefined;
+    c.dispatch = [{ analyst: 'tabitha', from: addDays(today, -30), to: addDays(today, 30) }];
     return c;
   };
+  it('someone on their support week has fewer ticket hours, so a free backup gets it first', () => {
+    const c = cfgWith(['wes', 'noelle']);
+    c.dispatch = [{ analyst: 'michael', from: addDays(today, -1), to: addDays(today, 10) }];
+    const s = replay(c, undefined, []);
+    const sug = suggestOwner(s, 'opcon', undefined, { priority: 'P3', effort: 3 })!;
+    expect(sug.username).toBe('trey');
+  });
   it('suggests primary first', () => {
     expect(suggestOwner(replay(cfgWith([]), undefined, []), 'opcon')!.username).toBe('wes');
   });

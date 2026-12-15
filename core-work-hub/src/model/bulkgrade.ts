@@ -59,7 +59,7 @@ export function suggestGrade(state: HubState, i: WorkItem, now = new Date()): Su
   let priority: Priority = suggestPriority(score) ?? 'P4';
   // Never quietly lower a P1 from Service Desk; only a person does that.
   if (sdPriority === 'P1' && priority !== 'P1') priority = 'P1';
-  const owner = i.owner ?? suggestOwner(state, i.system, i.id)?.username;
+  const owner = i.owner ?? suggestOwner(state, i.system, i.id, { priority, effort, bucket })?.username;
   return { bucket, impact, urgency, effort, priority, system: i.system, owner, score, sdPriority, why };
 }
 

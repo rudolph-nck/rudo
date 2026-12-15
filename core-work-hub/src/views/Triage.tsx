@@ -101,9 +101,9 @@ export function Triage() {
 
   const list = rankedList(state, listBucket, listCol);
   const score = draft ? computeScore(draft.impact, draft.urgency, draft.effort) : undefined;
-  const sugOwner = draft ? suggestOwner(state, draft.system, sel?.id)?.username : undefined;
-  const grade = draft ? effectiveGrade(draft, sugOwner) : undefined;
   const pri: Priority | undefined = draft ? (draft.priorityTouched ? draft.priority : suggestPriority(score) ?? draft.priority) : undefined;
+  const sugOwner = draft ? suggestOwner(state, draft.system, sel?.id, { priority: pri, effort: draft.effort, bucket: draft.bucket })?.username : undefined;
+  const grade = draft ? effectiveGrade(draft, sugOwner) : undefined;
   const insertAt = grade && grade.bucket === listBucket && listCol === 'To Do' ? suggestedRankIndex(list, grade.priority, score) : undefined;
 
   const send = async () => {
