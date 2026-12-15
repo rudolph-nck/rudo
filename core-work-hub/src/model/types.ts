@@ -430,7 +430,7 @@ export type HubEvent = EventBase &
   (
     | { type: 'item.create'; item: string; data: { source: Source; source_id?: string; source_url?: string; title: string; description?: string; requester?: string; bucket?: Bucket; parent_id?: string; owner?: string; column?: Column; due_by?: string; system?: string } }
     | { type: 'item.grade'; item: string; data: Grade }
-    | { type: 'item.move'; item: string; data: { column: Column; rankKey?: number; override?: string; reason?: string; release?: boolean; checks?: { told?: boolean; docs?: 'done' | 'na' | 'todo' } } }
+    | { type: 'item.move'; item: string; data: { column: Column; rankKey?: number; override?: string; reason?: string; release?: boolean; /** Swapped in: the item taken out of Doing to make room. */ swapOut?: string; checks?: { told?: boolean; docs?: 'done' | 'na' | 'todo' } } }
     | { type: 'item.rank'; item: string; data: { rankKey: number } }
     | { type: 'rank.normalize'; data: { bucket: Bucket; column?: Column; order: string[] } }
     | { type: 'item.update'; item: string; data: { owner?: string | null; /** The same owner was already set in Service Desk by the hub. */ sentToSd?: boolean; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string } }

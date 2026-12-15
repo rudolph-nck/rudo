@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultConfig } from '../src/model/config';
 import { replay } from '../src/model/replay';
-import { dueGroup, myWork } from '../src/model/mywork';
+import { dueGroup, focusPlan, myWork } from '../src/model/mywork';
 import { canOpen, homeFor, sectionOf, sectionsFor } from '../src/sections';
 import type { HubConfig, TicketsSnapshot } from '../src/model/types';
 
@@ -76,5 +76,43 @@ describe('Service Desk statuses', () => {
     const it = [...s.items.values()].find((i) => i.source_id === 'RP1')!;
     expect(it.column).toBe('Done');
     expect(myWork(s, 'wes', local(11, 20, 10)).open.some((x) => x.item.source_id === 'RP1')).toBe(false);
+  });
+});
+
+describe('Focus plan: Now / Up next / the rest', () => {
+  const now = local(11, 20, 10);
+  const items = [
+    t({ source_id: 'F1', title: 'doing one', source_priority: 'Medium' }),
+    t({ source_id: 'F2', title: 'doing two', source_priority: 'Medium' }),
+    t({ source_id: 'F3', title: 'low', source_priority: 'Low' }),
+    t({ source_id: 'F4', title: 'high', source_priority: 'High' }),
+    t({ source_id: 'F5', title: 'medium', source_priority: 'Medium' }),
+    t({ source_id: 'F6', title: 'fire', source_priority: 'Critical' }),
+  ];
+  let k = 0;
+  const ev = (type: string, item: string, data: Record<string, unknown>) => ({ file: 'nick', event: { id: `f${String(++k).padStart(3, '0')}`, ts: new Date(local(11, 20, 9).getTime() + k * 1000).toISOString(), user: 'nick', type, item, data } as never });
+  const g = (id: string, pri: string, bucket = 'Support') => [ev('item.grade', `SD:${id}`, { bucket, priority: pri, impact: 3, urgency: 3, effort: 2 }), ev('item.move', `SD:${id}`, { column: 'To Do' })];
+  const events = [...g('F1', 'P3'), ...g('F2', 'P3', 'Project'), ...g('F3', 'P4'), ...g('F4', 'P2', 'Maintenance'), ...g('F5', 'P3'), ...g('F6', 'P1'), ev('item.move', 'SD:F1', { column: 'Doing' }), ev('item.move', 'SD:F2', { column: 'Doing' })];
+  const s = replay(cfgWith(), snapOf(items), events);
+
+  it('Now is Doing; with the limit full, Up next is one item plus anything escalated (the P1 first)', () => {
+    const p = focusPlan(s, 'wes', now); // default limit 2, both slots taken
+    expect(p.now.map((x) => x.item.source_id).sort()).toEqual(['F1', 'F2']);
+    expect(p.free).toBe(0);
+    expect(p.next.map((x) => x.item.source_id)).toEqual(['F6']);
+    expect(p.later.map((x) => x.item.source_id)).toEqual(['F4', 'F5', 'F3']);
+  });
+  it('room for more: Up next fills the free slots in priority then rank order (at most 3)', () => {
+    const c = cfgWith();
+    c.people.forEach((p) => { if (p.username === 'wes') p.wipLimit = 5; });
+    const p = focusPlan(replay(c, snapOf(items), events), 'wes', now);
+    expect(p.free).toBe(3);
+    expect(p.next.map((x) => x.item.source_id)).toEqual(['F6', 'F4', 'F5']);
+  });
+  it('load says where the plate is going, by kind', () => {
+    const p = focusPlan(s, 'wes', now);
+    expect(p.load.Support).toEqual({ open: 4, doing: 1 });
+    expect(p.load.Project).toEqual({ open: 1, doing: 1 });
+    expect(p.load.Maintenance).toEqual({ open: 1, doing: 0 });
   });
 });

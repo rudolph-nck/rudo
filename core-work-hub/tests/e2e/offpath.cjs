@@ -92,6 +92,7 @@ const SHOTS = process.env.SHOTS;
     const left = await p.locator('[data-testid="ontarget"] .tk-table .tk-title', { hasText: title }).count();
     check(left === 0, 'the moved ticket leaves the plan (it is back on its platform owner)');
     await p.goto(file + `?demo&as=${toName.toLowerCase()}#/mine`); await p.waitForSelector('h1');
+    await p.getByRole('button', { name: /Everything else you own/ }).click(); 
     const open = p.getByRole('button', { name: title, exact: true }).first();
     check(await open.count() === 1, `the moved ticket is on ${toName}'s My work`);
     if (await open.count()) {

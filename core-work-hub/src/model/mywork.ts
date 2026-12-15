@@ -107,3 +107,64 @@ export function dueGroup(x: MyItem, now = new Date()): DueGroup {
   if (d < addDays(monday, 14)) return 'Next week';
   return 'Later';
 }
+
+// ---------------------------------------------------------------- Focus: Now / Up next / everything else
+
+export type WorkKind = 'Support' | 'Maintenance' | 'Project' | 'Ungraded';
+export const KIND_LABEL: Record<WorkKind, string> = { Support: 'Support', Maintenance: 'Maintenance', Project: 'Projects', Ungraded: 'Not graded yet' };
+export const kindOf = (i: WorkItem): WorkKind => (i.bucket ?? (i.source === 'Wrike' ? 'Project' : 'Ungraded')) as WorkKind;
+
+export interface FocusPlan {
+  /** In progress (Doing), most urgent first. */
+  now: MyItem[];
+  /** What to pick up next: enough to fill the free slots (1–3), plus anything escalated. */
+  next: MyItem[];
+  /** Everything else they own and could work on (folded away). */
+  later: MyItem[];
+  /** Waiting on someone else or on hold. */
+  parked: MyItem[];
+  limit: number;
+  free: number;
+  /** Open work by kind (all of it), and in progress by kind: where the plate is going. */
+  load: Record<WorkKind, { open: number; doing: number }>;
+}
+
+const PRI_RANK: Record<string, number> = { P1: 0, P2: 1, P3: 2, P4: 3 };
+const PICKABLE = new Set(['To Do', 'Ready', 'Intake']);
+
+/** Escalated by Nick (forced priority, a review decision) or by Service Desk (a P1). Late updates show in "Requesters waiting". */
+export const isEscalated = (x: MyItem) => !!x.item.expedite || x.item.priority === 'P1' || (!!x.item.directive && !x.item.directive.done);
+
+/**
+ * The short list a person works from. Now = Doing. Up next = the system's order (escalations first, then priority,
+ * then the manager's rank in each bucket), only as many as fit their free slots (at least 1, at most 3). The rest waits.
+ */
+export function focusPlan(state: HubState, me: string, now = new Date()): FocusPlan {
+  const w = myWork(state, me, now);
+  const limit = w.wipLimit;
+  const nowItems = w.open.filter((x) => x.item.column === 'Doing');
+  const parked = w.open.filter((x) => x.item.column === 'Waiting' || x.item.column === 'On Hold');
+  const pick = w.open
+    .filter((x) => PICKABLE.has(x.item.column))
+    .sort(
+      (a, b) =>
+        Number(isEscalated(b)) - Number(isEscalated(a)) ||
+        Number(!!b.item.expedite) - Number(!!a.item.expedite) ||
+        (PRI_RANK[a.item.priority ?? 'P4'] ?? 3) - (PRI_RANK[b.item.priority ?? 'P4'] ?? 3) ||
+        Number(a.item.column === 'Intake') - Number(b.item.column === 'Intake') ||
+        (a.item.rank ?? 999) - (b.item.rank ?? 999) ||
+        b.urgency - a.urgency,
+    );
+  const free = Math.max(0, limit - nowItems.length);
+  const slots = Math.min(3, Math.max(1, free));
+  const escalated = pick.filter(isEscalated);
+  const next = [...escalated, ...pick.filter((x) => !isEscalated(x))].slice(0, Math.max(slots, escalated.length));
+  const later = pick.filter((x) => !next.includes(x));
+  const load = { Support: { open: 0, doing: 0 }, Maintenance: { open: 0, doing: 0 }, Project: { open: 0, doing: 0 }, Ungraded: { open: 0, doing: 0 } } as FocusPlan['load'];
+  for (const x of w.open) {
+    const k = kindOf(x.item);
+    load[k].open++;
+    if (x.item.column === 'Doing') load[k].doing++;
+  }
+  return { now: nowItems, next, later, parked, limit, free, load };
+}

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { useHub } from '../store/hub';
-import { addDays, checkWip, rankKeyAt, rankedList, todayISO, findPerson } from '../model/logic';
+import { addDays, checkWip, doingFor, personWipLimit, rankKeyAt, rankedList, todayISO, findPerson } from '../model/logic';
 import { BUCKETS, BUCKET_LABEL, COLUMN_LABEL, isRanked, type Bucket, type Column, type NewEvent, type Source, type WorkItem } from '../model/types';
 import { Icon, Modal, toast } from './ui';
 import { ItemDrawer } from './ItemDrawer';
@@ -54,6 +54,9 @@ interface PendingOverride {
   messages: string[];
   events: NewEvent[];
   resolve: (ok: boolean) => void;
+  /** The person's Now is full: one of these comes out to make room (with a reason). */
+  owner?: string;
+  full?: WorkItem[];
 }
 
 export function UiProvider({ children }: { children: ReactNode }) {
@@ -65,6 +68,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [override, setOverride] = useState<PendingOverride | null>(null);
   const [blocked, setBlocked] = useState<{ item: WorkItem; messages: string[] } | null>(null);
   const [reason, setReason] = useState('');
+  const [swapOut, setSwapOut] = useState<string>('');
   const [hold, setHold] = useState<PendingHold | null>(null);
   const [sdOwned, setSdOwned] = useState<{ item: WorkItem; to: Column } | null>(null);
   const [holdTo, setHoldTo] = useState<Column>('On Hold');
@@ -164,13 +168,19 @@ export function UiProvider({ children }: { children: ReactNode }) {
       });
       const wip = checkWip(state, item, owner, to);
       if (!wip.ok) {
-        if (!grader) {
+        // A full Now: something comes out to make room, with a reason (the manager pushing work in, or the person
+        // swapping their own). Other limits (team bucket, support shift) are a manager override as before.
+        const full = owner ? doingFor(state, owner).filter((i) => i.id !== item.id) : [];
+        const personFull = !!owner && full.length + 1 > personWipLimit(state.config, owner);
+        const onlyPerson = personFull && wip.messages.length === 1;
+        if (!grader && !(onlyPerson && owner === me)) {
           setBlocked({ item, messages: wip.messages });
           return false;
         }
         return new Promise<boolean>((resolve) => {
           setReason('');
-          setOverride({ item, messages: wip.messages, events, resolve });
+          setSwapOut('');
+          setOverride({ item, messages: wip.messages, events, resolve, ...(personFull ? { owner, full } : {}) });
         });
       }
       return commit([...events, mv()]);
@@ -207,11 +217,21 @@ export function UiProvider({ children }: { children: ReactNode }) {
 
   const confirmOverride = async () => {
     if (!override || !reason.trim()) return;
-    const { item, events, resolve } = override;
-    const ok = await commit([...events, { type: 'item.move', item: item.id, data: { column: 'Doing', override: reason.trim() } }]);
+    const { item, events, resolve, full } = override;
+    const out = full?.find((i) => i.id === swapOut);
+    if (full?.length && !out) return;
+    const why = reason.trim();
+    const ok = out
+      ? await commit([
+          ...events,
+          // Back to the top of their Up next, keeping the owner; the reason stays on the card.
+          { type: 'item.move', item: out.id, data: { column: 'To Do', rankKey: -1e9, reason: `Swapped out for “${item.title}”: ${why}` } },
+          { type: 'item.move', item: item.id, data: { column: 'Doing', swapOut: out.id, reason: why } },
+        ])
+      : await commit([...events, { type: 'item.move', item: item.id, data: { column: 'Doing', override: why } }]);
     setOverride(null);
     resolve(ok);
-    if (ok) toast('Moved. Override logged with your reason.');
+    if (ok) toast(out ? `Swapped. “${out.title}” is back at the top of Up next, with your reason.` : 'Moved. Override logged with your reason.');
   };
 
   const item = itemId ? state.items.get(itemId) : undefined;
@@ -227,18 +247,39 @@ export function UiProvider({ children }: { children: ReactNode }) {
           override?.resolve(false);
           setOverride(null);
         }}
-        title="WIP limit exceeded"
+        title={override?.full?.length ? `${findPerson(state.config, override.owner)?.name ?? override.owner}’s Now is full` : 'WIP limit exceeded'}
         footer={
           <>
             <button className="btn" onClick={() => { override?.resolve(false); setOverride(null); }}>
               Cancel
             </button>
-            <button className="btn primary" disabled={!reason.trim()} onClick={confirmOverride}>
-              Override and move
+            <button className="btn primary" disabled={!reason.trim() || (!!override?.full?.length && !swapOut)} onClick={confirmOverride}>
+              {override?.full?.length ? 'Swap it in' : 'Override and move'}
             </button>
           </>
         }
       >
+        {override?.full?.length ? (
+          <>
+            <p style={{ margin: 0 }}>
+              <strong>{override.item.title}</strong> needs a spot. Pick what comes out of Now: it goes back to the top of Up next, still theirs, with your reason on it.
+            </p>
+            <fieldset className="field swap-list" data-testid="swap-list">
+              <legend>Take out</legend>
+              {override.full.map((i) => (
+                <label key={i.id} className="swap-opt">
+                  <input type="radio" name="swap-out" value={i.id} checked={swapOut === i.id} onChange={() => setSwapOut(i.id)} />
+                  <span>{i.priority && <span className={`chip ${i.priority.toLowerCase()}`}>{i.priority}</span>} {i.title}{i.source_id ? <span className="muted small"> · #{i.source_id}</span> : null}</span>
+                </label>
+              ))}
+            </fieldset>
+            {override.messages.length > 1 && <div className="banner warn" role="alert"><div>{override.messages.slice(1).map((m) => <div key={m}>{m}</div>)}</div></div>}
+            <label className="field">
+              <span>Why (required, saved on both cards)</span>
+              <textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Core upgrade cutover is Friday; the report can wait a few days" autoFocus />
+            </label>
+          </>
+        ) : (<>
         <div className="banner warn" role="alert">
           <div>
             {override?.messages.map((m) => (
@@ -253,6 +294,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           <span>Reason for the override (required)</span>
           <textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. P1 outage, Trey pausing the cert renewal" autoFocus />
         </label>
+        </>)}
       </Modal>
       <Modal
         open={!!hold}
@@ -392,7 +434,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
             ))}
           </div>
         </div>
-        <p style={{ margin: 0 }}>Finish or park something in Doing first, or ask Nick to override the limit for this card.</p>
+        <p style={{ margin: 0 }}>Finish something in Now first, or put one back in Up next. Nick can swap work in for you.</p>
       </Modal>
     </Ctx.Provider>
   );

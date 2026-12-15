@@ -25,6 +25,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check((await p.locator('.cele').count()) === 0, 'click dismisses it');
 
   // Finish something: a smaller "Done!" pop.
+  await p.getByRole('button', { name: /Everything else you own/ }).click(); 
   const t = p.locator('section[aria-labelledby="mw-all-h"] .mw-title').first();
   await t.click(); await p.waitForSelector('dialog[open]');
   await p.locator('dialog[open]').getByLabel('Move to').selectOption('Done');

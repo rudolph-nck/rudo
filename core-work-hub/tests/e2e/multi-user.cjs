@@ -91,19 +91,23 @@ const check = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1
   await nick.getByLabel('Owner', { exact: true }).selectOption('wes');
   await nick.waitForTimeout(200);
   await nick.locator('dialog[open]').getByLabel('Move to').selectOption('Doing');
-  await nick.getByRole('heading', { name: 'WIP limit exceeded' }).waitFor();
-  check(true, 'WIP limit warning shown');
-  check(await nick.getByRole('button', { name: 'Override and move' }).isDisabled(), 'override requires a reason');
-  await nick.getByLabel(/Reason for the override/).fill('P1 outage');
-  await nick.getByRole('button', { name: 'Override and move' }).click();
+  await nick.getByRole('heading', { name: /Now is full/ }).waitFor();
+  check(true, 'full Now: the swap dialog opens');
+  const swapBtn = nick.getByRole('button', { name: 'Swap it in' });
+  await nick.getByLabel(/^Why/).fill('P1 outage');
+  check(await swapBtn.isDisabled(), 'a swap needs something picked to come out');
+  await nick.locator('[data-testid="swap-list"] input[type=radio]').first().check();
+  check(!(await swapBtn.isDisabled()), '...and a reason');
+  await swapBtn.click();
   await nick.waitForTimeout(300);
+  check(/Swapped/.test(await nick.locator('.toast').last().innerText()), 'swapped: the other item goes back to Up next');
   await nick.keyboard.press('Escape');
 
   // Drag-and-drop with the mouse. Waiting is driven by Service Desk status for tickets, so that drop is refused.
   await wes.locator('button[aria-label="Refresh now"]').click();
   await wes.waitForTimeout(500);
-  const drag = async (cellLabel) => {
-    const card = wes.locator('article.card', { hasText: 'Bravo' });
+  const drag = async (cellLabel, name = 'Bravo') => {
+    const card = wes.locator('article.card', { hasText: name });
     const target = wes.locator(`.cell[aria-label="${cellLabel}"]`);
     const cb = await card.boundingBox(), tb = await target.boundingBox();
     await wes.mouse.move(cb.x + 40, cb.y + 20); await wes.mouse.down();
@@ -115,12 +119,13 @@ const check = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1
   await wes.getByRole('heading', { name: 'Service Desk controls this one' }).waitFor();
   check(await wes.getByRole('link', { name: /Open #1002 in Service Desk/ }).count() === 1, 'drop on Waiting -> "Service Desk controls this one" with a link to #1002');
   await wes.getByRole('button', { name: 'Cancel' }).click();
-  await drag('On Hold, Support');
+  // Bravo went back to Up next in the swap; Alpha is the one in Doing now.
+  await drag('On Hold, Support', 'Alpha');
   await wes.waitForTimeout(400);
   await wes.getByLabel(/Why is it coming off the plate/).fill('Waiting on change window');
   await wes.getByRole('button', { name: 'Move to On Hold' }).click();
   await wes.waitForTimeout(500);
-  check(await wes.locator('.cell[aria-label="On Hold, Support"] .card', { hasText: 'Bravo' }).count() === 1, 'Wes dragged Bravo to On Hold with a reason');
+  check(await wes.locator('.cell[aria-label="On Hold, Support"] .card', { hasText: 'Alpha' }).count() === 1, 'Wes dragged Alpha to On Hold with a reason');
 
   // Wes cannot move Alpha? Alpha owned by wes now. Try Cathy-owned? Check analyst can't move someone else's card: Charlie (ungraded) drag blocked.
   // Read change files
@@ -132,8 +137,9 @@ const check = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1
     return out;
   });
   check(Object.keys(files).sort().join() === 'nick.jsonl,wes.jsonl', 'one change file per person: ' + Object.keys(files));
-  const ov = files['nick.jsonl'].find(e => e.type === 'item.move' && e.data.override);
-  check(ov && ov.data.override === 'P1 outage' && ov.before && ov.before.column === 'To Do', 'override logged with reason and before value');
+  const sw = files['nick.jsonl'].find(e => e.type === 'item.move' && e.data.swapOut);
+  const out = sw && files['nick.jsonl'].find(e => e.type === 'item.move' && e.item === sw.data.swapOut && e.data.column === 'To Do' && e.data.reason);
+  check(sw && sw.data.reason === 'P1 outage' && sw.before && sw.before.column === 'To Do' && out && /^Swapped out for .+: P1 outage$/.test(out.data.reason), 'swap logged: what came out, with the reason on both');
   check(files['wes.jsonl'].some(e => e.type === 'item.move' && e.data.column === 'On Hold' && e.data.reason && e.before.column === 'Doing'), 'Wes move recorded with reason and before/after');
 
   // Audit page lists everything

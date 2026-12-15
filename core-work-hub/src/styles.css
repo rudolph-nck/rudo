@@ -1567,3 +1567,22 @@ tr.ot-done td { opacity: .65; }
 .review-item { padding: 14px 16px; }
 .review-edit label > .small { min-width: 20px; }
 .review-bar { padding: 4px 6px; }
+
+/* My work: focus plan (Now / Up next / the rest folded) */
+.mw-focus .mw-fh { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); margin: 14px 0 6px; }
+.mw-focus .mw-fh:first-of-type { margin-top: 6px; }
+.mw-fold { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.mw-load { display: flex; flex-direction: column; gap: 4px; min-width: 220px; max-width: 100%; }
+.mw-load-bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+.mw-load-bar > span { min-width: 6px; }
+.mw-load-bar .seg-Support { background: var(--b-support); }
+.mw-load-bar .seg-Maintenance { background: var(--b-maintenance); }
+.mw-load-bar .seg-Project { background: var(--b-project); }
+.mw-load-bar .seg-Ungraded { background: var(--border-strong); }
+.mw-load-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-2); }
+.mw-load-legend .dot:not(.Support):not(.Maintenance):not(.Project) { background: var(--border-strong); }
+@media (max-width: 640px) { .mw-load { margin-left: 0 !important; width: 100%; } }
+.swap-list { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 0; display: grid; gap: 6px; }
+.swap-list legend { padding: 0 4px; font-weight: 600; }
+.swap-opt { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; min-height: 32px; }
+.swap-opt input { margin-top: 4px; }

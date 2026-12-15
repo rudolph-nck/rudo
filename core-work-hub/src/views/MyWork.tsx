@@ -18,7 +18,7 @@ import { isOn } from '../model/features';
 import { LogUpdateDialog } from '../components/Comm';
 import { addDays, capacityFor, findPerson, fmtShiftEnd, fmtShiftStart, fmtShortDate, schedule, shiftAt, shiftEndAt, todayISO } from '../model/logic';
 import { BUCKET_LABEL, COLUMN_LABEL, LEVEL_LABEL, TIME_BUCKETS, type Bucket, type Column, type TimeBucket, type WorkItem } from '../model/types';
-import { DUE_GROUPS, dueGroup, myWork, type MyItem } from '../model/mywork';
+import { DUE_GROUPS, dueGroup, focusPlan, isEscalated, KIND_LABEL, myWork, type MyItem, type WorkKind } from '../model/mywork';
 import { BADGES, leaderboard } from '../model/fun';
 import { useNow } from './Notifications';
 import { noticesFor } from '../model/comms';
@@ -76,6 +76,10 @@ export function MyWork() {
   const cfg = state.config;
   const meP = findPerson(cfg, me);
   const w = useMemo(() => myWork(state, me, now), [state, me, now]);
+  const plan = useMemo(() => focusPlan(state, me, now), [state, me, now]);
+  // Everything they own stays one click away, folded by default so the day starts with the short list.
+  const [showAll, setShowAllState] = useState(() => pref<string>('all', '0') === '1');
+  const setShowAll = (v: boolean) => { setShowAllState(v); save('all', v ? '1' : '0'); };
   const [mode, setMode] = useState<Mode>(() => pref('mode', 'lineup'));
   const [filter, setFilter] = useState<Filter>('all');
   const [bucket, setBucket] = useState<Bucket | 'all'>('all');
@@ -126,11 +130,12 @@ export function MyWork() {
     return null;
   };
 
-  const row = (x: MyItem, n?: number) => (
+  const row = (x: MyItem, n?: number, escalated = false) => (
     <li key={x.item.id} className={`mw-row ${x.focus ? 'focus' : ''}`}>
       {n !== undefined && <span className="mw-n" aria-hidden>{n}</span>}
       <div className="mw-main">
         <div className="mw-chips">
+          {escalated && <span className="chip bad" title="Escalated by Nick or Service Desk (P1)">Escalated</span>}
           <PriorityChip p={x.item.priority} />
           <Bucket b={x.item.bucket} />
           <SourceBadge item={x.item} />
@@ -214,7 +219,7 @@ export function MyWork() {
 
       <div className="mw-tiles" role="group" aria-label="Show">
         {tiles.map(([f, label, n, tone, sub]) => (
-          <button key={f} className={`mw-tile ${tone}`} aria-pressed={filter === f} onClick={() => setFilter(filter === f && f !== 'all' ? 'all' : f)}>
+          <button key={f} className={`mw-tile ${tone}`} aria-pressed={filter === f} onClick={() => { setFilter(filter === f && f !== 'all' ? 'all' : f); setShowAll(true); }}>
             <span className="t">{label}</span>
             <span className="n">{n}</span>
             <span className="d">{sub}</span>
@@ -255,18 +260,29 @@ export function MyWork() {
               </ul>
             </section>
           )}
-          {w.focus.length > 0 && w.open.length > 4 && filter === 'all' && (
-            <section className="panel mw-panel" aria-labelledby="mw-focus-h">
-              <div className="mw-panel-head">
-                <h2 id="mw-focus-h"><Icon name="target" size={18} /> Focus now</h2>
-                <span className="muted small">The most pressing first</span>
-                {w.focus.length > 3 && <button className="btn sm ghost" style={{ marginLeft: 'auto' }} onClick={() => setFilter('focus')}>All {w.focus.length} →</button>}
-              </div>
-              {list(w.focus.slice(0, 3))}
-            </section>
-          )}
+          <section className="panel mw-panel mw-focus" aria-labelledby="mw-focus-h" data-testid="focus-plan">
+            <div className="mw-panel-head wrap">
+              <h2 id="mw-focus-h"><Icon name="target" size={18} /> {viewAs ? 'Their focus' : 'Your focus'}</h2>
+              <span className="muted small">
+                {plan.now.length} of {plan.limit} in progress{plan.free ? ` · room for ${plan.free} more` : ' · full'}
+              </span>
+              <LoadBar load={plan.load} />
+            </div>
+            <h3 className="mw-fh">Now</h3>
+            {plan.now.length ? list(plan.now) : <div className="mw-empty muted">Nothing in progress. Start the first one below.</div>}
+            <h3 className="mw-fh">Up next{plan.free === 0 && plan.next.length ? <span className="muted small"> · when something in Now is done</span> : null}</h3>
+            {plan.next.length ? (
+              <ol className="mw-list">{plan.next.map((x, k) => row(x, k + 1, isEscalated(x)))}</ol>
+            ) : <div className="mw-empty muted">Nothing waiting for you. Pick something up from the Board.</div>}
+            <div className="mw-fold">
+              <button className="linkish" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+                {showAll ? 'Hide the rest' : `Everything else you own (${plan.later.length + plan.parked.length})`}
+              </button>
+              {plan.parked.length > 0 && <span className="small muted"> · {plan.parked.length} waiting or on hold</span>}
+            </div>
+          </section>
 
-          <section className="panel mw-panel" aria-labelledby="mw-all-h">
+          {showAll && <section className="panel mw-panel" aria-labelledby="mw-all-h">
             <div className="mw-panel-head wrap">
               <h2 id="mw-all-h">{filter === 'focus' ? 'Needs focus' : filter === 'week' ? 'Due this week' : filter === 'ack' ? 'To acknowledge' : 'My line-up'}</h2>
               {filter !== 'all' && <button className="btn sm ghost" onClick={() => setFilter('all')}>Show all</button>}
@@ -352,7 +368,7 @@ export function MyWork() {
                 {!shown.length && <div className="mw-empty muted">Nothing matches.</div>}
               </div>
             )}
-          </section>
+          </section>}
         </div>
 
         <aside className="mw-rail" aria-label="My week">
@@ -408,6 +424,25 @@ export function MyWork() {
       </div>
       {logging && <LogUpdateDialog item={logging} onClose={() => setLogging(null)} />}
       <Modal open={howOpen} onClose={() => setHowOpen(false)} title="How points work"><PointsGuide /></Modal>
+    </div>
+  );
+}
+
+const KIND_ORDER: WorkKind[] = ['Support', 'Maintenance', 'Project', 'Ungraded'];
+/** Where the plate is going: open work by kind, with how much of each is in progress. */
+function LoadBar({ load }: { load: Record<WorkKind, { open: number; doing: number }> }) {
+  const total = KIND_ORDER.reduce((s, k) => s + load[k].open, 0);
+  if (!total) return null;
+  return (
+    <div className="mw-load" style={{ marginLeft: 'auto' }} aria-label="Open work by kind">
+      <span className="mw-load-bar" aria-hidden>
+        {KIND_ORDER.filter((k) => load[k].open).map((k) => <span key={k} className={`seg-${k}`} style={{ flexGrow: load[k].open }} />)}
+      </span>
+      <span className="mw-load-legend small">
+        {KIND_ORDER.filter((k) => load[k].open).map((k) => (
+          <span key={k}><span className={`dot ${k === 'Ungraded' ? '' : k}`} aria-hidden /> {KIND_LABEL[k]} {load[k].open}{load[k].doing ? ` (${load[k].doing} now)` : ''}</span>
+        ))}
+      </span>
     </div>
   );
 }

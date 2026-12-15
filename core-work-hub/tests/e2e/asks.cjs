@@ -12,6 +12,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await w.goto(file + '?demo&as=wes#/mine'); await w.reload(); await w.waitForSelector('.mw-asks');
   check(/Cathy/.test(await w.locator('.mw-asks').innerText()), 'Wes sees Cathy asking him for help (demo)');
   // Open one of Wes's own tickets and ask Cathy.
+  await w.getByRole('button', { name: /Everything else you own/ }).click(); 
   const title = (await w.locator('section[aria-labelledby="mw-all-h"] .mw-title').first().innerText()).trim();
   await w.locator('section[aria-labelledby="mw-all-h"] .mw-title').first().click();
   await w.waitForSelector('dialog[open] .ask-section');

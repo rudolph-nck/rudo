@@ -36,6 +36,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/Good (morning|afternoon|evening), Wes/.test(await w.locator('h1').first().innerText()), 'My work greets them by name');
   check((await w.locator('.nav button').allInnerTexts()).map((t) => t.replace(/\d+/g, '').trim()).join('|') === 'My work|Board|Team', 'the team menu is short: My work, Board, Team');
   check((await w.locator('.mw-tile').count()) === 5 && (await w.locator('.mw-row').count()) > 0, 'My work shows the summary tiles and the line-up');
+  check((await w.locator('[data-testid="focus-plan"]').count()) === 1, 'My work opens on the focus plan (Now / Up next)');
+  await w.getByRole('button', { name: /Everything else you own/ }).click(); 
   await w.getByRole('radio', { name: 'By status' }).click();
   check((await w.locator('.mw-bcol').count()) === 5, 'My work switches to a by-status view');
   await w.getByRole('radio', { name: 'By due date' }).click();
