@@ -61,3 +61,38 @@ describe('project backlog', () => {
     expect(w.rank).toBe(1);
   });
 });
+
+describe('Wrike work assigned from another space', () => {
+  const wr = (status = 'Active', extra: Record<string, unknown> = {}) => ({
+    generatedAt: '2026-12-15T15:00:00.000Z', generatedBy: 't', mode: 'api',
+    items: [{ source: 'Wrike', source_id: 'IEAAA1', title: 'Firewall rule for vendor VPN', source_status: status, source_owner: 'Wes', created: '2026-12-10T15:00:00.000Z', source_space: 'IT - Projects', backlog_intake: true, ...extra }],
+  }) as never;
+  const e = (file: string, n: number, ev: object) => ({ file, event: { id: `wb${n}`, ts: `2026-12-15T16:0${n}:00.000Z`, user: file, ...ev } }) as never;
+  it('waits in the backlog (not on the board), marked with its space', () => {
+    const w = replay(defaultConfig(), wr(), []).items.get('Wrike:IEAAA1')!;
+    expect(w.backlog).toBe(true);
+    expect(w.source_space).toBe('IT - Projects');
+  });
+  it('Take it on moves it into the work; finishing it in Wrike closes it', () => {
+    const taken = replay(defaultConfig(), wr(), [e('nick', 1, { type: 'backlog.reopen', item: 'Wrike:IEAAA1', data: {} })]).items.get('Wrike:IEAAA1')!;
+    expect(taken.backlog).toBeFalsy();
+    expect(['Intake', 'To Do']).toContain(taken.column);
+    const done = replay(defaultConfig(), wr('Completed', { closed: '2026-12-15T15:00:00.000Z' }), []).items.get('Wrike:IEAAA1')!;
+    expect(done.backlog).toBeFalsy();
+    expect(done.column).toBe('Done');
+  });
+  it('taken off the backlog: stays off the board, listed as taken off', () => {
+    const w = replay(defaultConfig(), wr(), [e('nick', 1, { type: 'backlog.drop', item: 'Wrike:IEAAA1', data: { note: 'Not ours' } })]).items.get('Wrike:IEAAA1')!;
+    expect(w.backlog).toBe(true);
+    expect(w.backlogDropped?.note).toBe('Not ours');
+  });
+});
+
+describe('parked Wrike work stays out of the working lists', () => {
+  it('is hidden (stale) while parked, visible once taken on', () => {
+    const s = { generatedAt: '2026-12-15T15:00:00.000Z', generatedBy: 't', mode: 'api', items: [{ source: 'Wrike', source_id: 'IEAAA2', title: 'T', source_status: 'Active', source_owner: 'Wes', created: '2026-12-10T15:00:00.000Z', source_space: 'IT - Projects', backlog_intake: true }] } as never;
+    expect(replay(defaultConfig(), s, []).items.get('Wrike:IEAAA2')!.stale).toBe(true);
+    const taken = replay(defaultConfig(), s, [{ file: 'nick', event: { id: 'p1', ts: '2026-12-15T16:00:00.000Z', user: 'nick', type: 'backlog.reopen', item: 'Wrike:IEAAA2', data: {} } } as never]);
+    expect(taken.items.get('Wrike:IEAAA2')!.stale).toBeFalsy();
+  });
+});

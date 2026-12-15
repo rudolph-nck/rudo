@@ -70,6 +70,10 @@ export interface SourceTicket {
   closed?: string;
   /** Per-field timestamps of when the *source* last changed that field (set by the sync), used for conflicts. */
   changed?: { source_owner?: string; source_priority?: string; source_status?: string };
+  /** Wrike: the space it came from ("IT Core", "IT - Projects"). */
+  source_space?: string;
+  /** Wrike: work assigned to the team from another space. It waits in the hub's backlog until someone takes it on. */
+  backlog_intake?: boolean;
 }
 
 export interface TicketsSnapshot {
@@ -537,6 +541,8 @@ export interface WorkItem {
   due_by?: string;
   /** Bucket the source suggests (Wrike "Work Type"); grading pre-selects it. */
   suggested_bucket?: Bucket;
+  /** Wrike: the space it came from. */
+  source_space?: string;
   /** Everyone assigned in the source (Wrike can have several). */
   source_owners?: string[];
   /** Forced priority: "drop everything" from leadership. Wins over grades, ranks and team scores. */
@@ -557,7 +563,7 @@ export interface WorkItem {
   /** Last time anything happened to the item (any event or source change). */
   touched: string;
   comments: Comment[];
-  /** Snapshot no longer lists the item (e.g. aged out after 90 days closed). */
+  /** Left out of the working lists: the snapshot no longer lists it, or it's Wrike work parked in the backlog. */
   stale?: boolean;
   /** Source says closed (auto-Done). */
   sourceClosed?: boolean;

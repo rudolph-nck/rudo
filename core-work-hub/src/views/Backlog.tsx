@@ -22,8 +22,8 @@ export function Backlog() {
   const name = (u?: string) => (u ? findPerson(cfg, u)?.name ?? u : '');
 
   const all = useMemo(() => [...state.items.values()].filter((i) => i.backlog || (i.backlogDropped && i.sourceClosed && !i.stale)), [state]);
-  const live = all.filter((i) => i.backlog).sort((a, b) => (a.backlogRank ?? 1e9) - (b.backlogRank ?? 1e9));
-  const dropped = all.filter((i) => !i.backlog && i.backlogDropped);
+  const live = all.filter((i) => i.backlog && !i.backlogDropped).sort((a, b) => (a.backlogRank ?? 1e9) - (b.backlogRank ?? 1e9));
+  const dropped = all.filter((i) => i.backlogDropped);
   const match = (i: WorkItem) => !q || `${i.title} ${i.source_id ?? ''} ${i.requester ?? ''} ${systemName(cfg.systems, i.system) ?? ''}`.toLowerCase().includes(q.toLowerCase());
   const rows = (showDropped ? dropped : live).filter(match);
 
@@ -60,7 +60,8 @@ export function Backlog() {
           <h1>Project backlog</h1>
           <div className="sub">
             Tickets closed in Service Desk as {(cfg.projectStatuses ?? []).map((s) => `“${s}”`).join(' / ') || 'a project status'}. They stay closed there and wait here in your order.
-            Plan them here; when work starts, reopen the ticket and it goes back to the top of its To Do list.
+            Wrike tasks assigned to the team from other spaces wait here too.
+            Plan them here; when work starts, reopen the ticket (or take on the Wrike task) and it goes to the top of its To Do list.
           </div>
         </div>
       </div>
@@ -117,6 +118,7 @@ export function Backlog() {
                         <button className="linkish" style={{ textAlign: 'left' }} onClick={() => openItem(i.id)}>{i.title}</button>
                         <div className="small muted row wrap" style={{ gap: 6 }}>
                           <SourceBadge item={i} />
+                          {i.source === 'Wrike' && i.source_space && <span className="chip">From {i.source_space}</span>}
                           {systemName(cfg.systems, i.system) && <span>{systemName(cfg.systems, i.system)}</span>}
                           {i.requester && <span>· {i.requester}</span>}
                         </div>
@@ -162,10 +164,17 @@ export function Backlog() {
                             ) : (
                               <>
                                 {n > 0 && !q && <button className="btn sm ghost" title="Make this next up" onClick={() => toTop(i)}>Top</button>}
-                                <button className="btn sm primary" disabled={!sd.canWrite(i)} title={sd.canWrite(i) ? 'Reopen in Service Desk and start the work' : 'Connect Service Desk to reopen from here'} onClick={() => setReopening(i)}>
-                                  <Icon name="refresh" size={14} /> Reopen
-                                </button>
-                                <button className="btn sm ghost" title="No longer planned: take it off the backlog (it stays closed)" onClick={() => {
+                                {i.source === 'SD' ? (
+                                  <button className="btn sm primary" disabled={!sd.canWrite(i)} title={sd.canWrite(i) ? 'Reopen in Service Desk and start the work' : 'Connect Service Desk to reopen from here'} onClick={() => setReopening(i)}>
+                                    <Icon name="refresh" size={14} /> Reopen
+                                  </button>
+                                ) : (
+                                  // Wrike work assigned from another space: it's still open there, so taking it on is a hub step only.
+                                  <button className="btn sm primary" title="Start the work: it moves to the top of To Do" onClick={() => afterReopen(i)}>
+                                    <Icon name="check" size={14} /> Take it on
+                                  </button>
+                                )}
+                                <button className="btn sm ghost" title={i.source === 'SD' ? 'No longer planned: take it off the backlog (it stays closed)' : 'Not ours to plan: take it off the backlog (nothing changes in Wrike)'} onClick={() => {
                                   const note = window.prompt('Why is it no longer planned? (optional)') ?? undefined;
                                   if (note === undefined) return;
                                   void commit([{ type: 'backlog.drop', item: i.id, data: { note } }]);
