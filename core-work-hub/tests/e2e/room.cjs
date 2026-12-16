@@ -68,6 +68,21 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.goto(file + '?demo&as=nick#/sprint'); await p.waitForSelector('h1');
   check(/Sprint 26 · Invulnerability/.test(await p.locator('h1').innerText()), `the Sprint page shows Wrike’s number and name (${await p.locator('h1').innerText()})`);
 
+  // Point at a ticket: "Discuss in the Team room" starts a post with its number, which becomes a link to the ticket.
+  await p.goto(file + '?demo&as=nick#/tickets'); await p.waitForSelector('h1');
+  await p.getByLabel('Search tickets').fill('Shared mailbox permissions');
+  await p.locator('.tk-title', { hasText: 'Shared mailbox permissions' }).first().click(); await p.waitForSelector('dialog[open]');
+  await p.locator('[data-testid=discuss-in-room]').click();
+  await p.waitForSelector('[data-testid=team-room]');
+  check(/^#48199 $/.test(await p.getByLabel('Write a post').inputValue()), 'Discuss in the Team room starts a post with the ticket number');
+  await p.getByLabel('Write a post').fill('#48199 still waiting on Lending, can someone chase it? Also INC-99999 is not ours.');
+  await p.locator('[data-testid=feed-post]').click(); await p.waitForTimeout(400);
+  const ref = p.locator('[data-testid=feed-card]').first().locator('[data-testid=ticket-ref]');
+  check(await ref.count() === 1 && /#48199 Shared mailbox/.test(await ref.innerText()), 'the ticket number in the post links to the ticket (an unknown number stays plain text)');
+  await ref.click(); await p.waitForSelector('dialog[open]');
+  check(/Shared mailbox permissions/.test(await p.locator('dialog[open]').innerText()), 'clicking it opens the ticket');
+  await p.keyboard.press('Escape');
+
   check(errs.length === 0, `no page errors ${errs.join(' | ')}`);
   await b.close();
 })();

@@ -169,3 +169,19 @@ describe('bad dates typed into a date box', () => {
     expect(validDay(undefined)).toBeUndefined();
   });
 });
+
+import { findTicket, ticketRefs, refsMine } from '../src/model/feed';
+describe('ticket numbers in the Team room', () => {
+  it('finds the ticket and tells its owner', () => {
+    const s0 = run();
+    const t = [...s0.items.values()].find((i) => i.source === 'SD' && i.owner && i.source_id)!;
+    const num = t.source_id!.replace(/\D/g, '');
+    expect(findTicket(s0, num)?.id).toBe(t.id);
+    expect(ticketRefs(s0, `please look at #${num} and INC-${num} and #1`).map((i) => i.id)).toEqual([t.id]);
+    const other = d.config.people.find((p) => p.username !== t.owner && p.role !== 'viewer')!.username;
+    const s = run(ev(other, 'feed.post', { id: 'tr1', text: `#${num} can you chase this?` }));
+    const post = s.feed!.find((p) => p.id === 'tr1')!;
+    expect(refsMine(s, post, t.owner!)).toBe(true);
+    expect(unread(s, t.owner!, new Date(T0 - 1000).toISOString()).mentions).toBeGreaterThan(0);
+  });
+});

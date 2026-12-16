@@ -274,6 +274,15 @@ try:
     c, r = api("POST", "/api/sd/create", {"subject": "Something else", "description": "x", "group": "IT Core", "under": "Nowhere"})
     made = [json.loads(s[2]["input_data"])["request"] for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
     check(c == 200 and "template" not in made[-1] and made[-1].get("group") == {"name": "IT Core"} and "Nowhere" in r.get("note", ""), "if the name isn't in Service Desk it still creates the ticket in the group and says so")
+    c, r = api("POST", "/api/sd/create", {"subject": "Teller drawer won't open", "description": "Detail", "group": "IT Core", "under": "New Work",
+                                          "requester": "jo.teller@corp.example", "category": "Core Systems", "subcategory": "Symitar Quest", "item": "Teller", "tech": {"id": "4000123"}})
+    made = [json.loads(s[2]["input_data"])["request"] for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
+    check(c == 200 and made[-1].get("requester") == {"email_id": "jo.teller@corp.example"} and made[-1].get("category") == {"name": "Core Systems"}
+          and made[-1].get("subcategory") == {"name": "Symitar Quest"} and made[-1].get("item") == {"name": "Teller"} and made[-1].get("technician") == {"id": "4000123"},
+          "the incident form's fields go with the new ticket: requester, category, sub-category, item, technician")
+    check(r.get("url", "").endswith("/app/itdesk/ui/requests/160433000056599001/details"), "the reply has the ticket's link to send the requester")
+    c, r = api("POST", "/api/sd/create", {"subject": "x y z", "description": "x", "requester": "Jo Teller", "category": "<b>"})
+    check(c == 400, "a bad category name is refused")
     c, r = api("POST", "/api/sd/create", {"subject": "<script>", "description": "x"})
     check(c == 400, "Create refuses a bad subject")
     c, r = api("POST", "/api/sd/delete", {"rid": "123"})

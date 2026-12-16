@@ -573,7 +573,16 @@ def make_handler(hub, port):
                     due = due if re.match(r"^\d{4}-\d{2}-\d{2}$", due) else ""
                     under = str(req.get("under") or "").strip()
                     under = under if (0 < len(under) <= 100 and SD_NAME.match(under)) else ""
-                    res = hub.sd.create(subject, desc, group, tid, email, name, due, under)
+                    # The incident form's fields: requester (name or email), category, sub-category, item. Names only.
+                    form = {}
+                    for k in ("requester", "category", "subcategory", "item"):
+                        v = str(req.get(k) or "").strip()
+                        if not v:
+                            continue
+                        if not (len(v) <= 100 and (SD_NAME.match(v) or (k == "requester" and SD_EMAIL.match(v)))):
+                            return self.json(400, {"error": f"That {k} isn't one the hub can send."})
+                        form[k] = v
+                    res = hub.sd.create(subject, desc, group, tid, email, name, due, under, form)
                     log(f"service desk: created request {res.get('id')}" + (f" ({res['note']})" if res.get("note") else ""))
                     return self.json(200, res)
                 rid = str(req.get("rid") or "")
@@ -1365,12 +1374,27 @@ class ServiceDesk:
         self.under_cache[key] = found
         return found
 
-    def create(self, subject, description, group="", tid="", email="", name="", due="", under=""):
+    def ticket_url(self, rid):
+        # Where people open the ticket (the same address works for the requester in the self-service portal).
+        base = self.base_url()
+        if not base:
+            return ""
+        return f"{base}/ui/requests/{rid}/details" if "/app/" in base else f"{base}/WorkOrder.do?woMode=viewWO&woID={rid}"
+
+    def create(self, subject, description, group="", tid="", email="", name="", due="", under="", form=None):
         # New request as the signed-in technician (needs the CREATE scope). Extras (group, technician, due date) can
         # be refused by a template's rules, so if the full version fails we create it with subject and description
         # only and say so; the hub's normal assign step can set the technician afterwards.
         html = "<br>".join(_esc(line) for line in description.splitlines()) or _esc(description)
         base = {"subject": subject, "description": html}
+        # Required by the form (requester, category, sub-category; item if given): always sent, never dropped.
+        form = form or {}
+        if form.get("requester"):
+            r = form["requester"]
+            base["requester"] = {"email_id": r} if SD_EMAIL.match(r) else {"name": r}
+        for k in ("category", "subcategory", "item"):
+            if form.get(k):
+                base[k] = {"name": form[k]}
         extras = {}
         if group:
             extras["group"] = {"name": group}
@@ -1406,7 +1430,7 @@ class ServiceDesk:
                 rid = str(r.get("id") or "")
                 if not SD_RID.match(rid):
                     raise RuntimeError("Service Desk didn't say which ticket it created.")
-                return {"rid": rid, "id": str(r.get("display_id") or rid), **({"note": note} if note else {}), **({"under": placed} if placed and any(k in body for k in ("template", "request_type", "category", "status")) else {})}
+                return {"rid": rid, "id": str(r.get("display_id") or rid), "url": self.ticket_url(rid), **({"note": note} if note else {}), **({"under": placed} if placed and any(k in body for k in ("template", "request_type", "category", "status")) else {})}
             except RuntimeError as e:
                 last = e
                 log(f"service desk: create sent {sorted(body)} -> {e}")  # field names only

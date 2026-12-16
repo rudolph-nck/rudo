@@ -10,7 +10,7 @@ import { MentionTextarea } from '../components/MentionInput';
 import { teamsChatLink } from '../components/Teams';
 import { findPerson, supportNow } from '../model/logic';
 import { FEED_EMOJI, FEED_MAX } from '../model/replay';
-import { KIND_ICON, KIND_LABEL, markFeedSeen, timeline, type Entry } from '../model/feed';
+import { findTicket, ROOM_DRAFT, KIND_ICON, KIND_LABEL, markFeedSeen, refsMine, timeline, type Entry } from '../model/feed';
 import { MANUAL_OPTIONS, SHOWN_LABEL, SHOWN_ORDER, type ManualStatus } from '../model/presence';
 import type { FeedKind, FeedPost } from '../model/types';
 import { useNow } from './Notifications';
@@ -25,16 +25,28 @@ const when = (iso: string, now: Date) => {
   return sameDay ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 };
 
-/** @mentions in bold, the rest as plain text (never HTML). */
+/** @mentions in bold, ticket numbers (#48199, INC-48199) as links to the ticket, the rest as plain text (never HTML). */
 function Rich({ text }: { text: string }) {
   const { state } = useHub();
-  const parts = text.split(/(@[A-Za-z][\w.-]*)/g);
+  const { openItem } = useUi();
+  const parts = text.split(/(@[A-Za-z][\w.-]*|(?:#|\bINC-?)\d{3,12}\b)/gi);
   return (
     <p className="feed-text">
-      {parts.map((p, k) => (p.startsWith('@') && findPerson(state.config, p.slice(1).replace(/[.-]+$/, '')) ? <strong key={k} className="mention">{p}</strong> : p) || null)}
+      {parts.map((p, k) => {
+        if (!p) return null;
+        if (p.startsWith('@') && findPerson(state.config, p.slice(1).replace(/[.-]+$/, ''))) return <strong key={k} className="mention">{p}</strong>;
+        const num = /^(?:#|INC-?)(\d{3,12})$/i.exec(p)?.[1];
+        const it = num ? findTicket(state, num) : undefined;
+        if (it) {
+          const who = findPerson(state.config, it.owner)?.name;
+          return <button key={k} type="button" className="ticket-ref" onClick={() => openItem(it.id)} title={`${it.title}${who ? ` · ${who}` : ''} · ${it.column}`} data-testid="ticket-ref">{p}<span className="ticket-ref-title"> {it.title.length > 40 ? it.title.slice(0, 40) + '…' : it.title}</span></button>;
+        }
+        return p;
+      })}
     </p>
   );
 }
+
 
 export function TeamRoom() {
   const { state, me, realMe, commit, readOnly, viewAs } = useHub();
@@ -43,7 +55,7 @@ export function TeamRoom() {
   const all = useMemo(() => timeline(state), [state]);
   const [shown, setShown] = useState(30);
   const [kind, setKind] = useState<FeedKind>('post');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => { try { const d = sessionStorage.getItem(ROOM_DRAFT) ?? ''; sessionStorage.removeItem(ROOM_DRAFT); return d; } catch { return ''; } });
   const [filter, setFilter] = useState<'all' | FeedKind | 'mine'>('all');
   const cfg = state.config;
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '';
@@ -60,7 +72,7 @@ export function TeamRoom() {
     if (await commit([{ type: 'feed.post', data: { id: newId(), text: t, kind } }])) { setText(''); setKind('post'); }
   };
 
-  const list = all.filter((e) => filter === 'all' || (filter === 'mine' ? (e.kind === 'post' ? e.post.by === me || e.post.mentions.includes(me) : e.to === me || e.from === me) : e.kind === 'post' && e.post.kind === filter));
+  const list = all.filter((e) => filter === 'all' || (filter === 'mine' ? (e.kind === 'post' ? e.post.by === me || e.post.mentions.includes(me) || refsMine(state, e.post, me) : e.to === me || e.from === me) : e.kind === 'post' && e.post.kind === filter));
 
   return (
     <div className="page room" data-testid="team-room">
@@ -142,7 +154,7 @@ function PostCard({ p, now, canPost }: { p: FeedPost; now: Date; canPost: boolea
     await commit([{ type: 'feed.remove', data: { post: p.id } }]);
   };
   return (
-    <article className={`panel feed-card kind-${p.kind} ${p.mentions.includes(me) ? 'tagged' : ''}`} data-testid="feed-card">
+    <article className={`panel feed-card kind-${p.kind} ${p.mentions.includes(me) || refsMine(state, p, me) ? 'tagged' : ''}`} data-testid="feed-card">
       <div className="feed-head">
         <span className="pres-wrap"><Avatar user={p.by} config={cfg} /><PresenceDot p={pres[p.by]} /></span>
         <div className="grow"><strong>{name(p.by)}</strong><div className="small muted">{when(p.ts, now)}</div></div>

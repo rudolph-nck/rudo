@@ -80,20 +80,46 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/now “Closed” in Service Desk/.test(await p.locator('.toast').last().innerText()), 'and says so');
   await p.keyboard.press('Escape');
 
-  // A brand-new Service Desk ticket from the hub: in the team's group, filed under "New Work", then in Intake.
+  // A brand-new Service Desk ticket from the hub: the incident form's fields, filed under "New Work", then in Intake,
+  // with a link and a message for the requester.
   await p.goto(file + '?demo&as=wes#/mine'); await p.waitForSelector('h1');
   await p.getByRole('button', { name: 'New work' }).first().click();
-  const nw = p.locator('dialog[open]').last();
-  await nw.getByLabel('Where it lives').selectOption('SDnew');
-  check(/filed under New Work/.test(await nw.locator('[data-testid=sdnew-where]').innerText()), 'New work offers a new Service Desk ticket, filed under New Work');
-  await nw.getByLabel('Title').fill('Replace the core switch in the data center');
-  await nw.locator('[data-testid=new-submit]').click(); await p.waitForTimeout(500);
+  await p.locator('dialog[open]').last().getByLabel('Where it lives').selectOption('SDnew');
+  const nt = p.locator('dialog[open]').last();
+  check(await nt.locator('[data-testid=new-ticket]').count() === 1 && /Detailed description of issue/.test(await nt.getByLabel('Description').inputValue()), 'New Service Desk ticket opens the incident form, with the description template');
+  check(await nt.locator('[data-testid=new-ticket-save]').isDisabled(), 'it needs the required fields first');
+  await nt.getByLabel(/Requester name/).fill('Jo Teller');
+  await nt.getByLabel(/^Category/).fill('Core Systems');
+  await nt.getByLabel(/Sub Category/).fill('Symitar Quest');
+  await nt.getByLabel(/Subject/).fill('Teller drawer won’t open at Branch 2');
+  check(/Intake/.test(await nt.locator('[data-testid=new-ticket]').innerText()) && !/Grade it now/.test(await nt.innerText()), 'an analyst can’t grade: it goes to Intake');
+  await nt.locator('[data-testid=new-ticket-save]').click(); await p.waitForTimeout(500);
   const made = (await sdLog()).filter((x) => x.action === 'create').pop();
-  check(made && made.under === 'New Work' && /Replace the core switch/.test(made.text), 'it is created in Service Desk under New Work');
-  check(/Service Desk ticket #\d+ created.*under “New Work”.*Intake/.test(await p.locator('.toast').last().innerText()), 'the toast gives the new ticket number');
+  check(made && made.under === 'New Work' && made.requester === 'Jo Teller' && made.category === 'Core Systems' && made.subcategory === 'Symitar Quest', 'it is created in Service Desk with the form’s fields, under New Work');
+  const done = p.locator('[data-testid=new-ticket-done]');
+  check(/ui\/requests\/9\d+\/details/.test(await done.getByLabel('Ticket link').inputValue()) && /Hi Jo,[\s\S]*ticket #\d+[\s\S]*ui\/requests/.test(await done.getByLabel('Message for the requester').inputValue()), 'then it gives the link and a message to send the requester');
+  await p.keyboard.press('Escape');
   await p.goto(file + '?demo&as=wes#/tickets'); await p.waitForSelector('h1');
-  await p.getByLabel('Search tickets').fill('Replace the core switch');
-  check(await p.locator('.tk-title', { hasText: 'Replace the core switch' }).count() === 1, 'and it shows once in the hub, as that Service Desk ticket');
+  await p.getByLabel('Search tickets').fill('Teller drawer');
+  check(await p.locator('.tk-title', { hasText: 'Teller drawer' }).count() === 1, 'and it shows once in the hub, as that Service Desk ticket');
+
+  // Nick grades it while making it: it skips Intake and the owner is the technician in Service Desk.
+  await p.goto(file + '?demo&as=nick#/mine'); await p.reload(); await p.waitForSelector('h1');
+  await p.getByRole('button', { name: 'New work' }).first().click();
+  await p.locator('dialog[open]').last().getByLabel('Where it lives').selectOption('SDnew');
+  const ng = p.locator('dialog[open]').last();
+  await ng.getByLabel(/Requester name/).fill('pat.member.services@corp.example');
+  await ng.getByLabel(/^Category/).fill('Core Systems');
+  await ng.getByLabel(/Sub Category/).fill('Symitar Quest');
+  await ng.getByLabel(/Subject/).fill('Batch posting job failed overnight');
+  check(/Grade it now/.test(await ng.innerText()), 'Nick can grade it in the same form');
+  await ng.getByRole('radio', { name: 'Support' }).click();
+  for (const g of ['Impact', 'Urgency', 'Effort']) await ng.getByRole('radiogroup', { name: `${g}, 1 to 5` }).getByRole('radio', { name: '3', exact: true }).click();
+  await ng.locator('[data-testid=new-ticket-save]').click(); await p.waitForTimeout(500);
+  check(/graded and in To Do/.test(await p.locator('[data-testid=new-ticket-done]').innerText()), 'graded on the spot: straight to To Do');
+  const mk = (await sdLog()).filter((x) => x.action === 'create').pop();
+  check(mk && mk.requester === 'pat.member.services@corp.example', 'requester by email');
+  await p.keyboard.press('Escape');
 
   // Manager can switch it off for the team; then the hub goes back to the manual flow.
   const nick = await ctx.newPage(); nick.on('pageerror', (e) => errs.push(e.message));

@@ -39,6 +39,8 @@ function RollBanner({ item }: { item: WorkItem }) {
     </section>
   );
 }
+import { useNav } from '../nav';
+import { ROOM_DRAFT } from '../model/feed';
 import { DEFAULT_CLOSE_STATUS, pendingSdStatus, SdHistoryPanel, SdStatusDialog, useProjectHandoff, useSd, wrikeHome } from './ServiceDesk';
 
 export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
@@ -52,6 +54,9 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
   const [handing, setHanding] = useState(false);
   const sd = useSd();
   const pendingSd = pendingSdStatus(state, item);
+  const { go } = useNav();
+  // The number people type to point at this ticket in the Team room (#48199).
+  const refNum = item.source !== 'Hub' ? (item.source_id ?? '').replace(/\D/g, '') || undefined : undefined;
   const { openItem, openSplit } = useUi();
   const cfg = state.config;
   const [draft, setDraft] = useState<Draft>(() => draftFrom(item));
@@ -327,6 +332,13 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
       )}
 
       <AskSection item={item} />
+      {refNum && !readOnly && (
+        <div className="row">
+          <button className="btn sm ghost" data-testid="discuss-in-room" onClick={() => { try { sessionStorage.setItem(ROOM_DRAFT, `#${refNum} `); } catch { /* ignore */ } onClose(); go('room'); }}>
+            Discuss #{refNum} in the Team room
+          </button>
+        </div>
+      )}
 
       <SdHistoryPanel item={item} />
 

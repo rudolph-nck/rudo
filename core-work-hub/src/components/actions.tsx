@@ -4,7 +4,8 @@ import { addDays, checkWip, doingFor, personWipLimit, rankKeyAt, rankedList, tod
 import { BUCKETS, BUCKET_LABEL, COLUMN_LABEL, isRanked, type Bucket, type Column, type NewEvent, type Source, type WorkItem } from '../model/types';
 import { Icon, Modal, toast } from './ui';
 import { ItemDrawer } from './ItemDrawer';
-import { newTicketUnder, teamGroup, useSd, useSdPickup } from './ServiceDesk';
+import { useSd, useSdPickup } from './ServiceDesk';
+import { NewSdTicketDialog } from './NewTicket';
 import { RolloverDialog, SplitDialog } from './Split';
 
 interface UiCtx {
@@ -450,10 +451,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
 }
 
 function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => void }) {
-  const { commit, grader, me, state } = useHub();
+  const { commit, grader, me } = useHub();
   const sd = useSd();
   const canCreate = !parent && sd.ready && !!sd.api?.create;
-  const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [requester, setRequester] = useState('');
@@ -461,33 +461,9 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
   const [sourceId, setSourceId] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
   const [bucket, setBucket] = useState<Bucket | ''>(parent?.bucket ?? '');
-  const valid = title.trim().length > 2 && (source === 'Hub' || source === 'SDnew' || sourceId.trim()) && !busy;
-  const group = teamGroup(state);
-  const under = newTicketUnder(state);
-  // A brand-new Service Desk ticket: made in Service Desk first (as me, in the team's group, filed under "New Work"),
-  // then added to Intake with its real number so the sync lands on the same card.
-  const createInSd = async () => {
-    setBusy(true);
-    try {
-      const res = await sd.api!.create!({ subject: title.trim().replace(/[<>"{}]/g, '').slice(0, 250), description: description.trim(), group, under });
-      const id = `SD:${res.id}`;
-      const ok = await commit([
-        { type: 'item.create', item: id, data: { source: 'SD', title: title.trim(), description: description.trim() || undefined, requester: requester.trim() || undefined, source_id: res.id, bucket: bucket || undefined } },
-        { type: 'item.sdlink', item: id, data: { rid: res.rid, id: res.id } },
-      ]);
-      if (ok) {
-        toast(`Service Desk ticket #${res.id} created${group ? ` in ${group}` : ''}${res.under ? ` under “${under}”` : ''}${res.note ? ` (${res.note})` : ''}. It’s in Intake for grading.`);
-        onClose();
-      }
-    } catch (e) {
-      toast(`Service Desk didn’t create it: ${(e as Error).message}`);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const valid = title.trim().length > 2 && (source === 'Hub' || sourceId.trim());
   const submit = async () => {
     if (!valid) return;
-    if (source === 'SDnew') return createInSd();
     // A ticket entered by hand gets the same ID the sync uses, so it never shows up twice.
     const id = source !== 'Hub' && sourceId.trim() ? `${source}:${sourceId.trim().replace(/^#/, '')}` : (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2));
     const ok = await commit([
@@ -495,7 +471,7 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
         type: 'item.create',
         item: id,
         data: {
-          source,
+          source: source as Source,
           title: title.trim(),
           description: description.trim() || undefined,
           requester: requester.trim() || undefined,
@@ -519,6 +495,8 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
       onClose();
     }
   };
+  // A brand-new Service Desk ticket has its own form (the incident form's fields, grading, a link for the requester).
+  if (source === 'SDnew') return <NewSdTicketDialog initialTitle={title} onClose={onClose} />;
   return (
     <Modal
       open
@@ -530,7 +508,7 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
             Cancel
           </button>
           <button className="btn primary" disabled={!valid} onClick={submit} data-testid="new-submit">
-            {parent ? 'Add task' : source === 'SDnew' ? (busy ? 'Creating…' : 'Create in Service Desk') : 'Submit to Intake'}
+            {parent ? 'Add task' : 'Submit to Intake'}
           </button>
         </>
       }
@@ -568,12 +546,7 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
               </select>
             </label>
           </div>
-          {source === 'SDnew' && (
-            <p className="small muted" style={{ margin: 0 }} data-testid="sdnew-where">
-              Created in Service Desk under your name{group ? <>, in <strong>{group}</strong></> : ''}, filed under <strong>{under}</strong>. The notes below become its description. Then it’s in Intake for grading like any ticket.
-            </p>
-          )}
-          {source !== 'Hub' && source !== 'SDnew' && (
+          {source !== 'Hub' && (
             <div className="grid2">
               <label className="field">
                 <span>{source === 'SD' ? 'Ticket number' : 'Wrike task ID'}</span>

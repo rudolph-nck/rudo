@@ -1,0 +1,188 @@
+// A new Service Desk ticket made from the hub, with the fields of the team's incident form, graded on the spot
+// (by whoever can grade) so it skips Intake, and a link + message to send the requester once it's made.
+import { useMemo, useState } from 'react';
+import { useHub } from '../store/hub';
+import { findPerson, systemForCategory } from '../model/logic';
+import { maskNumbers } from '../model/csv';
+import type { NewEvent, WorkItem } from '../model/types';
+import { Modal, toast } from './ui';
+import { draftFrom, effectiveGrade, GradeForm, type Draft } from './GradeForm';
+import { newTicketUnder, teamGroup, techIdFor, useSd } from './ServiceDesk';
+
+/** The incident form's description, as plain text (Service Desk shows the line breaks). */
+export const TICKET_TEMPLATE = `{Detailed description of issue}
+
+Date / Time Issue Occurred:
+Team Members Impacted:
+
+Replication Steps (How do we reproduce the error?)
+1.
+2.
+3.
+`;
+
+const uniq = (xs: (string | undefined)[]) => [...new Set(xs.map((x) => x?.trim()).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
+
+async function copy(text: string, what: string) {
+  try { await navigator.clipboard.writeText(text); toast(`${what} copied.`); } catch { toast('Copy failed: select the text and copy it.'); }
+}
+
+export function NewSdTicketDialog({ initialTitle, onClose }: { initialTitle?: string; onClose: () => void }) {
+  const { state, commit, grader, me } = useHub();
+  const sd = useSd();
+  const snap = state.snapshot?.items ?? [];
+  const [requester, setRequester] = useState('');
+  const [category, setCategory] = useState('');
+  const [subcategory, setSubcategory] = useState('');
+  const [sdItem, setSdItem] = useState('');
+  const [vendorId, setVendorId] = useState('');
+  const [subject, setSubject] = useState(initialTitle ?? '');
+  const [description, setDescription] = useState(TICKET_TEMPLATE);
+  const [group, setGroup] = useState(teamGroup(state) ?? '');
+  const [grading, setGrading] = useState(grader);
+  const [busy, setBusy] = useState(false);
+  const [made, setMade] = useState<{ id: string; url: string; note?: string; graded: boolean } | null>(null);
+
+  // Suggestions from tickets the sync has seen (Service Desk checks the names when it saves).
+  const lists = useMemo(() => {
+    const sd = snap.filter((t) => t.source === 'SD');
+    return {
+      requesters: uniq(sd.map((t) => t.requester)).slice(0, 400),
+      categories: uniq(sd.map((t) => t.category)),
+      subs: uniq(sd.filter((t) => !category || t.category === category).map((t) => t.subcategory)),
+      items: uniq(sd.filter((t) => (!category || t.category === category) && (!subcategory || t.subcategory === subcategory)).map((t) => t.sd_item)),
+      groups: uniq(sd.map((t) => t.group)),
+    };
+  }, [snap, category, subcategory]);
+
+  // A stand-in card for the grading form (the system follows the sub-category, as it does for synced tickets).
+  const system = systemForCategory(state.config, subcategory, sdItem, category);
+  const pseudo = useMemo(() => ({ id: 'new-sd-ticket', source: 'SD', title: subject, source_status: 'Open', column: 'Intake', system } as WorkItem), [subject, system]);
+  const [draft, setDraft] = useState<Draft>(() => draftFrom(pseudo));
+  const d = draft.system || !system ? draft : { ...draft, system };
+  const grade = grading ? effectiveGrade(d) : undefined;
+
+  const filled = requester.trim() && category.trim() && subcategory.trim() && subject.trim().length > 2 && description.trim() && group.trim();
+  const ready = !!filled && !busy && (!grading || !!grade);
+
+  const save = async () => {
+    if (!ready || !sd.api?.create) return;
+    setBusy(true);
+    try {
+      const owner = grade?.owner ? findPerson(state.config, grade.owner) : undefined;
+      const desc = description.trim() + (vendorId.trim() ? `\n\nVendor Ticket ID: ${vendorId.trim()}` : '');
+      const res = await sd.api.create({
+        subject: subject.trim().replace(/[<>"{}]/g, '').slice(0, 250),
+        description: desc,
+        group: group.trim(),
+        under: newTicketUnder(state),
+        requester: requester.trim(),
+        category: category.trim(),
+        subcategory: subcategory.trim(),
+        item: sdItem.trim() || undefined,
+        tech: owner ? { id: techIdFor(state, owner.username), email: owner.email, name: owner.sdName || owner.name } : undefined,
+      });
+      const id = `SD:${res.id}`;
+      // In the hub: the ticket's metadata only (no description), graded and in To Do, or in Intake for grading.
+      const events: NewEvent[] = [
+        { type: 'item.create', item: id, data: { source: 'SD', title: maskNumbers(subject.trim()), requester: requester.trim(), source_id: res.id, source_url: res.url || undefined, system } },
+        { type: 'item.sdlink', item: id, data: { rid: res.rid, id: res.id } },
+        ...(grade ? ([{ type: 'item.grade', item: id, data: grade }, { type: 'item.move', item: id, data: { column: 'To Do' } }] as NewEvent[]) : []),
+      ];
+      await commit(events);
+      setMade({ id: res.id, url: res.url ?? '', note: res.note, graded: !!grade });
+    } catch (e) {
+      toast(`Service Desk didn’t create it: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (made) {
+    const first = requester.trim().split(/[\s@.]/)[0];
+    const name = findPerson(state.config, me)?.name ?? me;
+    const msg = `Hi ${first ? first.charAt(0).toUpperCase() + first.slice(1) : 'there'},\n\nThanks for letting us know. We've logged this as ticket #${made.id}: ${subject.trim()}.${made.url ? `\nYou can follow it and add details here: ${made.url}` : ''}\n\nWe'll keep you updated.\n${name}, IT Core`;
+    return (
+      <Modal open onClose={onClose} title={`Ticket #${made.id} created`} footer={<button className="btn primary" onClick={onClose}>Done</button>}>
+        <div className="stack" data-testid="new-ticket-done">
+          <p style={{ margin: 0 }}>
+            Created in Service Desk{group ? ` in ${group}` : ''}{made.graded ? ', graded and in To Do' : ', in Intake for grading'}.
+            {made.note ? <span className="muted"> ({made.note})</span> : null}
+          </p>
+          {made.url && (
+            <label className="field">
+              <span>Link for the requester</span>
+              <div className="row" style={{ gap: 6 }}>
+                <input className="input grow" readOnly value={made.url} onFocus={(e) => e.target.select()} aria-label="Ticket link" />
+                <button className="btn" onClick={() => void copy(made.url, 'Link')}>Copy link</button>
+              </div>
+            </label>
+          )}
+          <label className="field">
+            <span>Message to send them</span>
+            <textarea className="input" rows={7} readOnly value={msg} onFocus={(e) => e.target.select()} aria-label="Message for the requester" />
+          </label>
+          <div className="row" style={{ gap: 6 }}>
+            <button className="btn" onClick={() => void copy(msg, 'Message')}>Copy message</button>
+            {made.url && <a className="btn ghost" href={made.url} target="_blank" rel="noreferrer">Open in Service Desk</a>}
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
+  const req = <span className="danger-text" aria-hidden>*</span>;
+  return (
+    <Modal open onClose={onClose} title="New Service Desk ticket"
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ready} onClick={save} data-testid="new-ticket-save">{busy ? 'Creating…' : grading ? 'Create, graded' : 'Create and send to Intake'}</button></>}>
+      <div className="stack" data-testid="new-ticket">
+        <p className="small muted" style={{ margin: 0 }}>Created in Service Desk under your name and filed under <strong>{newTicketUnder(state)}</strong>. Same fields as the incident form.</p>
+        <label className="field"><span>Requester name {req}</span>
+          <input className="input" list="nt-req" value={requester} onChange={(e) => setRequester(e.target.value)} placeholder="Name or email, as in Service Desk" maxLength={100} autoFocus />
+          <datalist id="nt-req">{lists.requesters.map((x) => <option key={x} value={x} />)}</datalist>
+        </label>
+        <div className="grid2">
+          <label className="field"><span>Category {req}</span>
+            <input className="input" list="nt-cat" value={category} onChange={(e) => { setCategory(e.target.value); setSubcategory(''); setSdItem(''); }} maxLength={100} />
+            <datalist id="nt-cat">{lists.categories.map((x) => <option key={x} value={x} />)}</datalist>
+          </label>
+          <label className="field"><span>Sub Category {req}</span>
+            <input className="input" list="nt-sub" value={subcategory} onChange={(e) => { setSubcategory(e.target.value); setSdItem(''); }} maxLength={100} />
+            <datalist id="nt-sub">{lists.subs.map((x) => <option key={x} value={x} />)}</datalist>
+          </label>
+        </div>
+        <div className="grid2">
+          <label className="field"><span>Vendor Ticket ID</span>
+            <input className="input" value={vendorId} onChange={(e) => setVendorId(e.target.value)} maxLength={60} />
+          </label>
+          <label className="field"><span>Item</span>
+            <input className="input" list="nt-item" value={sdItem} onChange={(e) => setSdItem(e.target.value)} maxLength={100} />
+            <datalist id="nt-item">{lists.items.map((x) => <option key={x} value={x} />)}</datalist>
+          </label>
+        </div>
+        <label className="field"><span>Subject {req}</span>
+          <input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Summary of issue" maxLength={250} />
+        </label>
+        <label className="field"><span>Description {req} <span className="muted">(no member data)</span></span>
+          <textarea className="input" rows={9} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={20000} aria-label="Description" />
+        </label>
+        <label className="field"><span>Group {req}</span>
+          <input className="input" list="nt-grp" value={group} onChange={(e) => setGroup(e.target.value)} maxLength={100} />
+          <datalist id="nt-grp">{lists.groups.map((x) => <option key={x} value={x} />)}</datalist>
+        </label>
+        {grader ? (
+          <section className="stack" style={{ gap: 8 }}>
+            <label className="row" style={{ gap: 8 }}>
+              <input type="checkbox" checked={grading} onChange={(e) => setGrading(e.target.checked)} />
+              <span><strong>Grade it now</strong> <span className="muted">(skips Intake: it goes straight to To Do, and the owner is the technician in Service Desk)</span></span>
+            </label>
+            {grading && <GradeForm item={pseudo} draft={d} onChange={setDraft} />}
+            {grading && !grade && <p className="small muted" style={{ margin: 0 }}>Pick a bucket and the three scores to grade it.</p>}
+          </section>
+        ) : (
+          <p className="small muted" style={{ margin: 0 }}>It goes to Intake, where Nick or the person on support grades it.</p>
+        )}
+      </div>
+    </Modal>
+  );
+}

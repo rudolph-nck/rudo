@@ -82,7 +82,7 @@ export interface ServiceDeskApi {
   /** The ticket's notes, emails and changes, read live from Service Desk (shown only, never saved). */
   history?(rid: string): Promise<SdHistory>;
   /** Create a ticket (routine work), as the signed-in person. Returns its internal ID and ticket number. */
-  create?(req: SdCreate): Promise<{ rid: string; id: string; note?: string; /** Which kind of Service Desk field "under" turned out to be. */ under?: string }>;
+  create?(req: SdCreate): Promise<{ rid: string; id: string; note?: string; /** Which kind of Service Desk field "under" turned out to be. */ under?: string; /** The ticket's address in Service Desk. */ url?: string }>;
 }
 export interface SdHistoryItem { kind: 'note' | 'email' | 'change'; at: string; by: string; text: string; public?: boolean; subject?: string }
 export interface SdHistory { items: SdHistoryItem[]; missing: string[] }
@@ -90,6 +90,11 @@ export interface SdCreate {
   subject: string;
   /** File it under this template / request type / category / status (the helper finds which). */
   under?: string;
+  /** The incident form's fields, by name (requester: name or email). */
+  requester?: string;
+  category?: string;
+  subcategory?: string;
+  item?: string;
   description: string;
   group?: string;
   tech?: { id?: string; email?: string; name?: string };
@@ -346,8 +351,8 @@ export class DemoStore implements HubStore {
     setStatus: async (rid, status, resolution) => { demoSdLog.push({ action: 'status', rid, text: resolution ? `${status}: ${resolution}` : status }); },
     create: async (req) => {
       const id = String(49000 + demoSdLog.filter((x) => x.action === 'create').length);
-      demoSdLog.push({ action: 'create', rid: '9' + id, text: `${req.subject} → ${req.tech?.name ?? req.tech?.email ?? 'no technician'}`, group: req.group, under: req.under });
-      return { rid: '9' + id, id, ...(req.under ? { under: 'template' } : {}) };
+      demoSdLog.push({ action: 'create', rid: '9' + id, text: `${req.subject} → ${req.tech?.name ?? req.tech?.email ?? 'no technician'}`, group: req.group, under: req.under, requester: req.requester, category: req.category, subcategory: req.subcategory } as never);
+      return { rid: '9' + id, id, url: `https://servicedesk.example.com/app/itdesk/ui/requests/9${id}/details`, ...(req.under ? { under: 'template' } : {}) };
     },
   };
   constructor(private seed: () => { config: HubConfig; snapshot: TicketsSnapshot; events: HubEvent[] }) {
@@ -591,7 +596,7 @@ export class LauncherStore implements HubStore {
       if (!r.ok) throw new Error(j.error ?? (r.status === 404 ? 'The desktop helper is older than this hub: restart it to see Service Desk history.' : 'Service Desk didn’t send the history'));
       return j as SdHistory;
     },
-    create: async (req) => (await this.sdPost('create', req)) as { rid: string; id: string; note?: string; under?: string },
+    create: async (req) => (await this.sdPost('create', req)) as { rid: string; id: string; note?: string; under?: string; url?: string },
   };
   private async sdPost(action: string, body: object): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const r = await this.call('/api/sd/' + action, { method: 'POST', body: JSON.stringify(body) });
