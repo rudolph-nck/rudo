@@ -422,7 +422,7 @@ describe('overview analytics', () => {
     const d = demoSeed();
     const s = replay(d.config, d.snapshot, d.events.map((event) => ({ event, file: event.user })));
     const o = overview(s, {}, 8, new Date());
-    expect(o.kpis.open).toBe([...s.items.values()].filter((i) => i.column !== 'Done').length);
+    expect(o.kpis.open).toBe([...s.items.values()].filter((i) => i.column !== 'Done' && !i.stale).length);
     expect(o.flow).toHaveLength(8);
     expect(o.rows.map((r) => r.username)).toContain('nick');
     expect(o.held.every((h, i, a) => i === 0 || a[i - 1].days >= h.days)).toBe(true);
