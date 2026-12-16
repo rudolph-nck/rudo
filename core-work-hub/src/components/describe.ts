@@ -50,6 +50,8 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
     }
     case 'item.ack':
       return 'acknowledged the assignment';
+    case 'item.sweep':
+      return e.data.verdict === 'keep' ? `swept it: still needed${e.data.note ? ` (${e.data.note})` : ''}` : 'asked the requester whether it is still needed';
     case 'item.link':
       return e.data.to ? `linked it to Wrike ${e.data.to.replace(/^Wrike:/, '')}` : 'removed its Wrike link';
     case 'sprint.pick':

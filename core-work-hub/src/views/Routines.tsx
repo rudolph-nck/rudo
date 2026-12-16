@@ -10,6 +10,8 @@ import { addDays, assignable, currentDispatch, findPerson, fmtShortDate, todayIS
 import { dueToCreate, EVERY_LABEL, everyLabel, occurrences, routineDescription, routineRecord, upcoming, type Every, type Occurrence, type Routine } from '../model/routines';
 import { BUCKETS, type HubState, type NewEvent, type WorkItem } from '../model/types';
 import { isAdmin } from '../sections';
+import { useNav } from '../nav';
+import { ROUTINE_STARTERS } from '../model/sweep';
 
 /** The hub ticket for one occurrence of a routine. */
 export function routineCreateEvent(o: Occurrence): NewEvent {
@@ -101,7 +103,9 @@ export function Routines() {
   const { state, role, me, readOnly, commit } = useHub();
   const { openItem } = useUi();
   const cfg = state.config;
-  const [draft, setDraft] = useState<Routine | null>(null);
+  const { param } = useNav();
+  const starter = param?.startsWith('new:') ? ROUTINE_STARTERS.find((x) => x.key === param.slice(4)) : undefined;
+  const [draft, setDraft] = useState<Routine | null>(() => (starter && role === 'manager' ? { ...blank(), ...starter.routine } : null));
   const occ = useMemo(() => upcoming(state, new Date(), 120), [state]);
   const today = todayISO();
   const edit = role === 'manager' && !readOnly;

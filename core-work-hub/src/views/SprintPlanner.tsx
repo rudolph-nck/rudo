@@ -89,7 +89,7 @@ export function SprintPlanner({ st, n, isPast, isFuture }: { st: SprintStats; n:
       if (sd === 'done') sdDone++;
       if (i.ownerFromSource && sd !== 'done') {
         // Service Desk decides who owns this ticket: the hub can't move it without changing the technician there.
-        sdNotes.push(`${i.title}: change the technician to ${name(owner)} in Service Desk${sd !== 'skipped' ? ` (${sd})` : ''}`);
+        sdNotes.push(i.source === 'Wrike' ? `${i.title}: Wrike assigns it to ${name(i.owner)}; change the assignee in Wrike` : `${i.title}: change the technician to ${name(owner)} in Service Desk${sd !== 'skipped' ? ` (${sd})` : ''}`);
         continue;
       }
       events.push({ type: 'item.update', item: i.id, data: { owner, ...(sd === 'done' ? { sentToSd: true } : {}) } });

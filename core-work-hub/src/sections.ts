@@ -37,7 +37,7 @@ function work(manager: boolean): Section {
       { view: 'board', label: 'Board', sub: [{ view: 'board', label: 'Board' }, { view: 'priorities', label: 'By priority' }] },
       { view: 'triage', label: 'Intake', sub: [{ view: 'triage', label: 'Grade' }, { view: 'assign', label: 'Assign' }, ...(manager ? [{ view: 'dupes' as View, label: 'Duplicates' }] : [])] },
       { view: 'projects', label: 'Projects', sub: [{ view: 'projects', label: 'Active' }, { view: 'backlog', label: 'Backlog' }, { view: 'teamscore', label: 'Team score' }] },
-      { view: 'tickets', label: 'All tickets' },
+      { view: 'tickets', label: 'All tickets', sub: [{ view: 'tickets', label: 'All tickets' }, { view: 'sweep', label: 'Catch-up' }] },
     ],
   };
 }
@@ -95,8 +95,8 @@ function allSections(role?: Role): Section[] {
         icon: 'chart',
         label: 'Insights',
         tabs: [
-          { view: 'trends', label: 'Trends' },
-          { view: 'explore', label: 'Ask' },
+          { view: 'leader', label: 'Leadership' },
+          { view: 'trends', label: 'Trends', sub: [{ view: 'trends', label: 'Trends' }, { view: 'explore', label: 'Ask' }] },
           { view: 'offpath', label: 'Off-path' },
           { view: 'interrupts', label: 'Interruptions' },
           { view: 'pandahq', label: 'Panda HQ' },

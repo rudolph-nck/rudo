@@ -17,22 +17,28 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/Wes/.test(await p.locator('.sprint-people').innerText()) && /planned of/.test(await p.locator('.sprint-people').innerText()), 'who has room: planned against project hours');
   const added = async () => (await p.locator('.mw-tile', { hasText: 'Added mid-sprint' }).locator('.d').innerText());
   const before = await added();
-  // Plan for… on a card in "Ready to plan" (the click alternative to dragging) puts it on that person.
+  // Plan for… on a card in "Ready to plan" (the click alternative to dragging) puts it in the sprint.
   const row = p.locator('.planner-pool .planner-card').first();
-  const title = (await row.locator('.planner-title').innerText()).trim();
-  const forWes = await row.locator('select.planner-for option', { hasText: 'Wes' }).getAttribute('value');
-  await row.locator('select.planner-for').selectOption(forWes); await p.waitForTimeout(400);
-  const wesLane = p.locator('.planner-lane', { has: p.locator('strong', { hasText: /^Wes$/ }) });
-  check((await wesLane.innerText()).includes(title), `planned “${title}” for Wes`);
-  check(/of \d/.test(await wesLane.locator('[data-testid="lane-load-wes"]').innerText()), 'Wes’s lane shows hours planned against his project hours');
+  const pooled = (await row.locator('.planner-title').innerText()).trim();
+  const forMichael = await row.locator('select.planner-for option', { hasText: 'Michael' }).getAttribute('value');
+  await row.locator('select.planner-for').selectOption(forMichael);
+  await p.locator('.planner-lanes', { hasText: pooled }).waitFor({ timeout: 8000 }).catch(() => {});
+  check((await p.locator('.planner-lanes').innerText()).includes(pooled) && !(await p.locator('.planner-pool').innerText()).includes(pooled), `Plan for… puts “${pooled}” in the sprint`);
+  // A hub card (Service Desk and Wrike decide their own owners): Move to… gives it to that person.
+  const hubCard = p.locator('.planner-lane.no-owner .planner-card').first();
+  const title = (await hubCard.locator('.planner-title').innerText()).trim();
+  await hubCard.locator('select.planner-for').selectOption(forMichael); await p.waitForTimeout(400);
+  const wesLane = p.locator('.planner-lane', { has: p.locator('strong', { hasText: /^Michael$/ }) });
+  check((await wesLane.innerText()).includes(title), `planned “${title}” for Michael`);
+  check(/of \d/.test(await wesLane.locator('[data-testid="lane-load-michael"]').innerText()), 'Michael’s lane shows hours planned against their project hours');
   // Drag a card from one person to another
   const card = wesLane.locator('.planner-card', { hasText: title });
-  const trey = p.locator('.planner-lane', { has: p.locator('strong', { hasText: /^Trey$/ }) });
+  const trey = p.locator('.planner-lane', { has: p.locator('strong', { hasText: /^Tabitha$/ }) });
   await card.scrollIntoViewIfNeeded();
   const g = await card.locator('.planner-grip').boundingBox(); const t = await trey.boundingBox();
   await p.mouse.move(g.x + 5, g.y + 5); await p.mouse.down(); await p.mouse.move(g.x + 25, g.y + 25, { steps: 4 });
   await p.mouse.move(t.x + t.width / 2, t.y + 40, { steps: 10 }); await p.mouse.up(); await p.waitForTimeout(500);
-  check((await trey.innerText()).includes(title) && !(await wesLane.innerText()).includes(title), 'dragging the card to Trey moves it (and makes Trey the owner)');
+  check((await trey.innerText()).includes(title) && !(await wesLane.innerText()).includes(title), 'dragging the card to Tabitha moves it (and makes Tabitha the owner)');
   // Suggest a plan, then keep it
   await p.getByRole('button', { name: 'Suggest a plan' }).click();
   await p.waitForSelector('[data-testid="plan-draft"]');

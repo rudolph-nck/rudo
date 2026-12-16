@@ -496,6 +496,7 @@ export type HubEvent = EventBase &
     | { type: 'sprint.plan'; item: string; data: { n: number | null } }
     /** Link a Service Desk ticket to the Wrike item the work moved to (null = unlink). */
     | { type: 'item.link'; item: string; data: { to: string | null } }
+    | { type: 'item.sweep'; item: string; data: { verdict: SweepVerdict; note?: string } }
     /** An analyst takes project work into their own sprint (n), or hands it back (n null). Reaching past the pick window needs a reason; the items passed over are recorded. */
     | { type: 'sprint.pick'; item: string; data: { n: number | null; reason?: string; skipped?: string[]; /** Size set by the picker for unsized work (1-4). */ effort?: number } }
     | { type: 'item.dup'; item: string; data: { of?: string | null; notDupOf?: string } }
@@ -648,7 +649,13 @@ export interface WorkItem {
   directive?: Directive;
   /** Reopened from the backlog in the hub: when. */
   reopenedAt?: string;
+  /** Last backlog-sweep decision: still needed, or the requester was asked. */
+  swept?: { verdict: SweepVerdict; by: string; ts: string; note?: string };
+  /** Times it was moved out of Done in the hub (re-open rate). */
+  reopens?: number;
 }
+
+export type SweepVerdict = 'keep' | 'asked';
 
 export interface Conflict { ts: string; item: string; field: string; hubValue: unknown; sourceValue: unknown; hubUser: string }
 

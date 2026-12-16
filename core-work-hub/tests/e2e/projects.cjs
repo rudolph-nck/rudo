@@ -40,7 +40,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(Number((await p.locator('.tk-count').innerText()).replace(/\D/g, '')) === o, 'it starts on open tickets');
   await p.getByRole('radio', { name: /^Closed/ }).click();
   check(Number((await p.locator('.tk-count').innerText()).replace(/\D/g, '')) === c && (await p.locator('.tk-table tbody .chip.ok').count()) === Math.min(c, 100), 'Closed shows only closed tickets');
-  await p.getByRole('radio', { name: /^All/ }).click();
+  await p.getByRole('radio', { name: /^All\s*[\d,]+$/ }).click();
   await p.getByRole('button', { name: /^Priority/ }).click();
   const pris = (await p.locator('.tk-table tbody tr td:nth-child(4)').allInnerTexts()).map((t) => t.trim()).filter((t) => /^P\d$/.test(t));
   check(pris.length > 1 && pris.every((x, k) => k === 0 || pris[k - 1] <= x), 'clicking a column sorts by it');

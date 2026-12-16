@@ -8,7 +8,7 @@ import { useSdAssign } from '../components/ServiceDesk';
 import { PriorityChip, SourceBadge, toast } from '../components/ui';
 import { findPerson } from '../model/logic';
 import { myBin, PICK_WINDOW, SKIP_REASONS, type BinRow } from '../model/pickup';
-import { planHours, sprintStats } from '../model/sprints';
+import { planHours, sprintStats, workDone } from '../model/sprints';
 import type { WorkItem } from '../model/types';
 
 const h = (n: number) => `${Math.round(n * 10) / 10}h`;
@@ -69,10 +69,10 @@ export function PickupBin({ n, label }: { n: number; label: string }) {
             {mine.map((i) => (
               <li key={i.id} className="planner-card">
                 <div className="grow planner-card-main">
-                  <div className="row planner-card-meta"><PriorityChip p={i.priority} /><SourceBadge item={i} /><span className="small muted">{h(planHours(i))} · {i.column}</span></div>
+                  <div className="row planner-card-meta"><PriorityChip p={i.priority} /><SourceBadge item={i} /><span className="small muted">{h(planHours(i))} · {i.backlog ? 'from the backlog' : i.column}</span></div>
                   <button className="linkish planner-title" onClick={() => openItem(i.id)}>{i.title}</button>
                 </div>
-                {!readOnly && i.column !== 'Done' && !i.sourceClosed && <button className="btn sm ghost" onClick={() => void handBack(i)}>Hand back</button>}
+                {!readOnly && !workDone(i) && <button className="btn sm ghost" onClick={() => void handBack(i)}>Hand back</button>}
               </li>
             ))}
           </ul>

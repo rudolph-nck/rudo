@@ -60,6 +60,8 @@ import { Explore } from './views/Explore';
 import { OffPath } from './views/OffPath';
 import { Routines, RoutineRunner } from './views/Routines';
 import { Report } from './views/Report';
+import { Leadership } from './views/Leadership';
+import { Sweep } from './views/Sweep';
 import { BulkGrade } from './views/BulkGrade';
 import { MyWork } from './views/MyWork';
 import { canOpen, homeFor, sectionOf, sectionsFor, tabOf, type Section } from './sections';
@@ -418,7 +420,7 @@ function Shell() {
   }, []);
   useEffect(() => {
     markSeen(route.view);
-    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', assign: 'Assign', mystats: 'My stats', interrupts: 'Interruptions', backlog: 'Project backlog', review: 'Ticket review', sprint: 'Sprint', dupes: 'Duplicate work', capacity: 'Capacity', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
+    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', assign: 'Assign', mystats: 'My stats', interrupts: 'Interruptions', backlog: 'Project backlog', review: 'Ticket review', sprint: 'Sprint', dupes: 'Duplicate work', capacity: 'Capacity', leader: 'Leadership', sweep: 'Catch-up', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
     (document.querySelector('main') as HTMLElement | null)?.focus({ preventScroll: true });
   }, [route.view]);
   return (
@@ -455,6 +457,8 @@ function Shell() {
               {route.view === 'offpath' && <OffPath />}
               {route.view === 'routines' && <Routines />}
               {route.view === 'report' && <Report />}
+              {route.view === 'leader' && <Leadership />}
+              {route.view === 'sweep' && <Sweep />}
               {route.view === 'bulkgrade' && <BulkGrade />}
               {route.view === 'assign' && <Assign />}
               {route.view === 'mystats' && <MyStats />}

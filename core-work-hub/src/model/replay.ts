@@ -145,6 +145,10 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
       return grader || own ? undefined : 'Only the owner, support or the manager snoozes a close-out';
     case 'sprint.plan':
       return 'Only Nick plans sprints';
+    case 'item.sweep':
+      if (!item) return 'No such item';
+      if (e.data.verdict !== 'keep' && e.data.verdict !== 'asked') return 'Say whether it is still needed or the requester was asked';
+      return own || grader || !item.owner ? undefined : 'Only the owner (or Nick) sweeps this item';
     case 'item.link':
       if (!grader) return 'Only Nick (or the person on support) links tickets to Wrike';
       if (item?.source !== 'SD') return 'Link a Service Desk ticket to Wrike';
@@ -268,7 +272,11 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     } else it.rankKey = undefined;
     if (column === 'Doing' && !it.started) it.started = ts;
     if (column === 'Done') it.done = ts;
-    else it.done = undefined;
+    else {
+      // Reopened: keep a count, so the re-open rate isn't lost when `done` is cleared.
+      if (it.column === 'Done') it.reopens = (it.reopens ?? 0) + 1;
+      it.done = undefined;
+    }
     if (it.column !== column) it.columnSince = ts;
     it.column = column;
   };
@@ -740,6 +748,12 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           const o = items.get(d.notDupOf)!;
           o.notDup = [...new Set([...(o.notDup ?? []), it!.id])];
         }
+        break;
+      }
+      case 'item.sweep': {
+        const w = it!;
+        w.swept = { verdict: e.data.verdict, by: file, ts: e.ts, ...(e.data.note?.trim() ? { note: e.data.note.trim().slice(0, 500) } : {}) };
+        if (e.data.verdict === 'asked') w.commLog = [...(w.commLog ?? []), { ts: e.ts, user: file, kind: 'follow-up', note: 'Asked the requester: still needed?' }];
         break;
       }
       case 'item.link':

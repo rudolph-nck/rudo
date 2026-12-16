@@ -154,13 +154,15 @@ export function sprintStats(state: HubState, n: number, now = new Date()): Sprin
   // In the sprint = in it now, or (for a finished sprint) still in it when it ended. Moving unfinished work on to the
   // next sprint keeps it in this sprint's numbers as carried over; taking it out mid-sprint counts as descoped.
   const cut = now < s.end ? now : s.end;
-  const entryOf = (i: WorkItem) => sprintEntries(i).filter((x) => x.n === n && new Date(x.from) <= (now < s.end ? now : s.end) && (!x.to || new Date(x.to) >= cut)).at(-1);
+  // `from` is only checked against the sprint's end: pages pass a clock that ticks every few minutes, and work planned
+  // a moment ago must show at once.
+  const entryOf = (i: WorkItem) => sprintEntries(i).filter((x) => x.n === n && new Date(x.from) <= s.end && (!x.to || (now >= s.end && new Date(x.to) >= s.end))).at(-1);
   const entries = new Map<string, { from: string; picked?: boolean }>();
   for (const i of all) { const e = entryOf(i); if (e) entries.set(i.id, e); }
   const items = all.filter((i) => entries.has(i.id));
   const committed = items.filter((i) => new Date(entries.get(i.id)!.from) <= s.start);
   const added = items.filter((i) => new Date(entries.get(i.id)!.from) > s.start);
-  const descoped = all.filter((i) => !entries.has(i.id) && sprintEntries(i).some((x) => x.n === n && x.to && new Date(x.to) > s.start && new Date(x.to) < cut));
+  const descoped = all.filter((i) => !entries.has(i.id) && sprintEntries(i).some((x) => x.n === n && x.to && new Date(x.to) > s.start && new Date(x.to) < s.end));
   const sum = (xs: WorkItem[]) => xs.reduce((t, i) => t + planHours(i), 0);
   const days = sprintDays(cfg, s);
   const committedHours = sum(committed);

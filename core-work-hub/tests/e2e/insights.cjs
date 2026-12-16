@@ -10,7 +10,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.goto(file + '?demo&as=nick');
   await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.demo.')).forEach((k) => localStorage.removeItem(k)));
   await p.goto(file + '?demo&as=nick#/trends'); await p.reload(); await p.waitForSelector('.section-tabs');
-  check((await p.locator('.section-tabs button').allInnerTexts()).join('|') === 'Trends|Ask|Off-path|Interruptions|Panda HQ', 'Insights tabs: Trends, Ask, Off-path, Interruptions, Panda HQ');
+  check((await p.locator('.section-tabs button').allInnerTexts()).join('|') === 'Leadership|Trends|Off-path|Interruptions|Panda HQ', 'Insights tabs: Leadership, Trends (with Ask), Off-path, Interruptions, Panda HQ');
 
   // Trends
   await p.locator('.section-tabs').getByRole('button', { name: 'Trends' }).click();
@@ -23,7 +23,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(await p.locator('section[aria-label="Tickets per week"] table tbody tr').count() > 20, 'every chart has a table view');
 
   // Ask
-  await p.locator('.section-tabs').getByRole('button', { name: 'Ask' }).click();
+  await p.locator('.section-tabs').getByRole('button', { name: 'Trends' }).click(); await p.getByRole('button', { name: 'Ask', exact: true }).first().click();
   await p.waitForSelector('.ask-builder');
   await p.getByRole('button', { name: 'What is open right now, by status?' }).click();
   check(/open right now by status/.test(await p.locator('.ask-total').innerText()), 'a ready-made question fills the sentence');
