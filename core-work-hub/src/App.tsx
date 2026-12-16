@@ -4,6 +4,8 @@ import { splash } from './components/Splash';
 import { Standup } from './views/Standup';
 import { Training } from './views/Training';
 import { PandaHQ } from './views/PandaHQ';
+import { PandaHQPlus } from './views/PandaHQPlus';
+import { isOn } from './model/features';
 import { TourHost } from './training/Tour';
 import { lessonsFor } from './training/lessons';
 import { ProfileDialog, toAvatarPhoto } from './components/Profile';
@@ -455,7 +457,7 @@ function Shell() {
               {route.view === 'priorities' && <Priorities />}
               {route.view === 'standup' && <Standup />}
               {route.view === 'training' && <Training />}
-              {route.view === 'pandahq' && <PandaHQ />}
+              {route.view === 'pandahq' && (isOn(state.config, 'pandaplus') ? <PandaHQPlus /> : <PandaHQ />)}
               {route.view === 'teamscore' && <TeamScore />}
               {route.view === 'notifications' && <Notifications />}
               {route.view === 'audit' && <Audit />}

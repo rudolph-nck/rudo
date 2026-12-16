@@ -64,6 +64,20 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
     check(await q.locator('.card .pts-chip').count() === 0, 'no points on the Board cards');
     await q.close();
   }
+  {
+    // The guests-and-loot test upgrade: on by default, and one switch in Settings puts the original back.
+    const q = await ctx.newPage(); q.on('pageerror', (e) => errs.push(e.message));
+    await q.goto(file + '?demo&as=nick#/pandahq'); await q.waitForSelector('.dumpster-scene');
+    check(await q.locator('.panda-loot-guide').count() === 1 && /Blammo!/.test(await q.locator('.panda-loot-guide').innerText()), 'Panda HQ shows the loot legend (upgrade on)');
+    const pts = await q.locator('.pts-chart').innerText();
+    await q.goto(file + '?demo&as=nick#/settings'); await q.waitForSelector('h1');
+    await q.getByLabel(/Panda HQ guests and loot/).first().uncheck(); await q.waitForTimeout(300);
+    await q.goto(file + '?demo&as=nick#/pandahq'); await q.waitForSelector('.dumpster-scene');
+    check(await q.locator('.panda-loot-guide').count() === 0 && await q.locator('.pts-chart').innerText() === pts, 'switched off: the original Panda HQ, same points');
+    await q.goto(file + '?demo&as=nick#/settings'); await q.waitForSelector('h1');
+    await q.getByLabel(/Panda HQ guests and loot/).first().check(); await q.waitForTimeout(300);
+    await q.close();
+  }
   console.log('errors', errs);
   if (errs.length) process.exitCode = 1;
   await b.close();

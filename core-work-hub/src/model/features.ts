@@ -1,7 +1,7 @@
 // Rollout: which parts of the hub are switched on, so a new team learns it in stages instead of all at once.
 import type { HubConfig } from './types';
 
-export type FeatureKey = 'priorities' | 'standup' | 'wip' | 'teamscore' | 'pandahq' | 'insights' | 'todos';
+export type FeatureKey = 'priorities' | 'standup' | 'wip' | 'teamscore' | 'pandahq' | 'pandaplus' | 'insights' | 'todos';
 export const FEATURES: { key: FeatureKey; label: string; what: string }[] = [
   { key: 'todos', label: 'To-dos and notes', what: 'Personal to-do list and scratch notes on My work' },
   { key: 'priorities', label: 'Priority targets', what: 'P1–P4 targets on cards (“Day 4 of 3”), aging, and the Priorities tab' },
@@ -9,6 +9,7 @@ export const FEATURES: { key: FeatureKey; label: string; what: string }[] = [
   { key: 'wip', label: 'WIP limits', what: 'Warnings when someone starts more than their limit' },
   { key: 'teamscore', label: 'Team score (P-Score)', what: 'Rating projects and ranking them by score' },
   { key: 'pandahq', label: 'Panda HQ and points', what: 'The dumpster, goals, points and badges' },
+  { key: 'pandaplus', label: 'Panda HQ guests and loot (test)', what: 'Kitteh and Doggo visit the dumpster, and closes drop in as named loot. Off = the original Panda HQ. Looks only: points don’t change' },
   { key: 'insights', label: 'Insights', what: 'Trends, Ask and Off-path on the Overview (managers)' },
 ];
 
@@ -17,7 +18,7 @@ export const PHASES: { id: string; label: string; when: string; on: FeatureKey[]
   { id: 'p1', label: 'Stage 1: the basics', when: 'Weeks 1–2', on: ['todos', 'insights'] },
   { id: 'p2', label: 'Stage 2: priorities', when: 'Weeks 3–4', on: ['todos', 'insights', 'priorities', 'standup'] },
   { id: 'p3', label: 'Stage 3: focus', when: 'Month 2', on: ['todos', 'insights', 'priorities', 'standup', 'wip', 'teamscore'] },
-  { id: 'all', label: 'Everything', when: 'Once it feels stable', on: ['todos', 'insights', 'priorities', 'standup', 'wip', 'teamscore', 'pandahq'] },
+  { id: 'all', label: 'Everything', when: 'Once it feels stable', on: ['todos', 'insights', 'priorities', 'standup', 'wip', 'teamscore', 'pandahq', 'pandaplus'] },
 ];
 
 /** Everything is on unless the manager switched it off (existing hubs keep working as they did). */

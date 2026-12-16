@@ -863,6 +863,30 @@ details.su-more[open] > summary h2::before { content: '▾ '; }
   .confetti { display: none; }
 }
 
+/* ---- Panda HQ guests and loot (test upgrade, PandaHQPlus / DumpsterPlus; only used when that switch is on) */
+.panda-loot-guide { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.panda-loot-item { display:flex; align-items:center; gap:5px; padding:5px 6px; border:1px solid var(--border); border-radius:8px; color:var(--text); min-width:0; }
+.panda-loot-icon { width:32px; height:32px; flex:0 0 32px; }
+.panda-loot-item strong { display:block; font-size:12px; }
+.panda-loot-item small { display:block; font-size:10px; color:var(--text-2); line-height:1.25; }
+.panda-win-loot { display:inline-flex; align-items:center; gap:3px; color:var(--text-2); font-size:11px; white-space:nowrap; }
+.panda-win-loot .panda-loot-icon { width:24px; height:24px; flex-basis:24px; }
+.dumpster-scene .panda-guest-enter { animation:panda-guest-enter .5s ease both; }
+.dumpster-scene .panda-kitteh-tail { transform-box:fill-box; transform-origin:left bottom; animation:panda-kitteh-tail 2.2s ease-in-out infinite alternate; }
+.dumpster-scene .panda-doggo-tail { transform-box:fill-box; transform-origin:left bottom; animation:panda-doggo-tail .38s ease-in-out infinite alternate; }
+.dumpster-scene .panda-guest-eyes { transform-box:fill-box; transform-origin:center; animation:panda-guest-blink 3.8s ease infinite; }
+@keyframes panda-guest-enter { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }
+@keyframes panda-kitteh-tail { from { transform:rotate(-5deg); } to { transform:rotate(7deg); } }
+@keyframes panda-doggo-tail { from { transform:rotate(-10deg); } to { transform:rotate(10deg); } }
+@keyframes panda-guest-blink { 0%, 92%, 100% { transform:scaleY(1); } 95% { transform:scaleY(.12); } }
+@media (max-width:600px) {
+  .panda-loot-guide { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .panda-win-loot span { display:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .dumpster-scene .panda-guest-enter, .dumpster-scene .panda-kitteh-tail, .dumpster-scene .panda-doggo-tail, .dumpster-scene .panda-guest-eyes { animation:none !important; }
+}
+
 /* ---- Shell: top bar (section tabs, sync, bell, profile) and a collapsible sidebar */
 .app { transition: grid-template-columns 0.2s ease; }
 .brand .nav-toggle { width: 34px; min-height: 34px; margin-right: -6px; color: var(--text-3); }
