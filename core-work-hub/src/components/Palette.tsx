@@ -1,5 +1,6 @@
 // Ctrl+K (or the search button): jump to a page, a ticket by number or words, or start something.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { buildSearchIndex, matchItem } from '../model/search';
 import { useHub } from '../store/hub';
 import { useNav, type View } from '../nav';
 import { useUi } from './actions';
@@ -36,11 +37,15 @@ export function CommandPalette() {
     if (!t) return [...actions, ...pages].slice(0, 12);
     const words = t.split(/\s+/);
     const match = (s: string) => words.every((w) => s.toLowerCase().includes(w));
-    const items: Hit[] = [...state.items.values()]
-      .filter((i) => !i.stale && (match(`${i.source_id ?? ''} ${i.title}`)))
-      .sort((a, b) => Number(b.column !== 'Done') - Number(a.column !== 'Done') || b.created.localeCompare(a.created))
-      .slice(0, 8)
-      .map((i) => ({ key: 'i' + i.id, icon: 'list', label: i.title, hint: `${i.source === 'SD' ? 'SD' : i.source} #${i.source_id ?? i.id}${i.column === 'Done' || i.sourceClosed ? ' · closed' : ''}`, run: () => openItem(i.id) }));
+    // Everything, open and closed: titles, IDs, comments, hand-off notes, updates, time notes, tasks, linked items.
+    const idx = buildSearchIndex(state);
+    const all = [...state.items.values()]
+      .filter((i) => !i.stale)
+      .map((i) => ({ i, m: matchItem(idx, i, t) }))
+      .filter((x) => x.m.ok)
+      .sort((a, b) => Number(!b.m.where) - Number(!a.m.where) || Number(b.i.column !== 'Done' && !b.i.sourceClosed) - Number(a.i.column !== 'Done' && !a.i.sourceClosed) || b.i.created.localeCompare(a.i.created));
+    const items: Hit[] = all.slice(0, 8).map(({ i, m }) => ({ key: 'i' + i.id, icon: 'list', label: i.title, hint: `${i.source === 'SD' ? 'SD' : i.source} #${i.source_id ?? i.id}${i.column === 'Done' || i.sourceClosed ? ' · closed' : ''}${m.where ? ` · in ${m.where}` : ''}`, run: () => openItem(i.id) }));
+    if (all.length > 8) items.push({ key: 'iall', icon: 'search', label: `See all ${all.length} matches in All tickets`, hint: 'Search', run: () => go('tickets', 'q:' + q.trim()) });
     // Quick add: whatever you typed becomes new work in Intake, or a to-do, without opening a form.
     const raw = q.trim();
     const quick: Hit[] = raw.length >= 3 && !readOnly && !viewAs

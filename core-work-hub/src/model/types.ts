@@ -494,6 +494,10 @@ export type HubEvent = EventBase &
     | { type: 'config.closeOut'; data: Partial<import('./closeout').CloseOutPolicy> }
     | { type: 'config.sprints'; data: { epoch?: string | null; names?: Record<string, { name?: string; theme?: string } | null> } }
     | { type: 'sprint.plan'; item: string; data: { n: number | null } }
+    /** Link a Service Desk ticket to the Wrike item the work moved to (null = unlink). */
+    | { type: 'item.link'; item: string; data: { to: string | null } }
+    /** An analyst takes project work into their own sprint (n), or hands it back (n null). Reaching past the pick window needs a reason; the items passed over are recorded. */
+    | { type: 'sprint.pick'; item: string; data: { n: number | null; reason?: string; skipped?: string[]; /** Size set by the picker for unsized work (1-4). */ effort?: number } }
     | { type: 'item.dup'; item: string; data: { of?: string | null; notDupOf?: string } }
     | { type: 'item.sdlink'; item: string; data: { rid: string; id: string } }
     | { type: 'closeout.skip'; item: string; data: { until: string | null; note?: string } }
@@ -581,6 +585,10 @@ export interface WorkItem {
   sdTicket?: { rid: string; id: string };
   /** The sprint this work is planned into, and when (after the sprint started = scope added mid-sprint). */
   sprint?: { n: number; ts: string; by: string };
+  /** Every sprint it has been in (from / to), so moving it on doesn't rewrite the old sprint's history. */
+  /** People who passed over this item in the pick-up bin, and why. */
+  skips?: { user: string; reason: string; ts: string }[];
+  sprintLog?: { n: number; from: string; to?: string; by: string; picked?: boolean }[];
   /** Wrike card created from a Service Desk ticket: that ticket's id ("SD:48093"). */
   movedFrom?: string;
   /** Everyone assigned in the source (Wrike can have several). */

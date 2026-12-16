@@ -18,6 +18,7 @@ import { PriorityAndScore } from './PriorityExplain';
 import { AskSection, MentionText } from './Asks';
 import { MentionTextarea } from './MentionInput';
 import { HandoffDialog } from './Handoff';
+import { WrikeLinkCard } from './WrikeLink';
 import { SdStatusDialog, useProjectHandoff, useSd, wrikeHome } from './ServiceDesk';
 
 export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
@@ -93,6 +94,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         </div>
       )}
       <OwnershipCard item={item} onClose={onClose} />
+      <WrikeLinkCard item={item} />
 
       {canEdit && item.column !== 'Done' && <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setHanding(true)}>Hand off…</button>}
       {item.source_url && (

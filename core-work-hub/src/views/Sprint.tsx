@@ -6,11 +6,12 @@ import { useHub } from '../store/hub';
 import { ChartCard, GroupedColumns, LineChart, type Series } from '../components/charts';
 import { Icon, toast } from '../components/ui';
 import { currentDispatch, findPerson, fmtShortDate, todayISO } from '../model/logic';
-import { sprintAt, sprintByNumber, sprintStats, type Sprint as SprintT } from '../model/sprints';
-import { TIME_BUCKETS, type WorkItem } from '../model/types';
+import { sprintAt, sprintByNumber, sprintStats, workDone, type Sprint as SprintT } from '../model/sprints';
+import { TIME_BUCKETS } from '../model/types';
 import { useNav } from '../nav';
 import { useNow } from './Notifications';
 import { SprintPlanner } from './SprintPlanner';
+import { PickupBin } from './PickupBin';
 
 const day = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' });
 const h = (n: number) => `${Math.round(n * 10) / 10}h`;
@@ -52,7 +53,7 @@ export function Sprint() {
       toast(`${st.carried.length} unfinished item${st.carried.length === 1 ? '' : 's'} moved to Sprint ${current.n}.`);
   };
 
-  const doneNow = (i: WorkItem) => i.column === 'Done' || !!i.sourceClosed;
+  const doneNow = workDone;
   const flowIn = st.flow.reduce((t, f) => t + f.inSupport + f.inMaint, 0);
   const flowOut = st.flow.reduce((t, f) => t + f.closed, 0);
 
@@ -171,6 +172,7 @@ export function Sprint() {
       {manager && isPast && st.carried.length > 0 && (
         <div className="banner warn row wrap"><span className="grow">{st.carried.length} planned item{st.carried.length === 1 ? '' : 's'} didn’t get done.</span><button className="btn sm" onClick={carryAll}>Move {st.carried.length} unfinished to Sprint {current.n}</button></div>
       )}
+      {role !== 'manager' && !isPast && n <= current.n + 1 && <PickupBin n={n} label={n === current.n ? 'this sprint' : `Sprint ${n}`} />}
       <SprintPlanner st={st} n={n} isPast={isPast} isFuture={isFuture} />
     </div>
   );

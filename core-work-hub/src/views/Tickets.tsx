@@ -1,6 +1,8 @@
 // All tickets: every ticket and work item, open and closed, with filters, sortable columns, paging and CSV export.
 import { hasTechnician } from '../model/rules';
+import { buildSearchIndex, matchItem } from '../model/search';
 import { useMemo, useState } from 'react';
+import { PlatformSwitch, platformCounts, usePlatformState } from '../components/Platform';
 import { useHub } from '../store/hub';
 import { useNav } from '../nav';
 import { useUi } from '../components/actions';
@@ -29,11 +31,12 @@ function sinceDate(s: Since, now = new Date()) {
 }
 
 export function Tickets() {
-  const { state } = useHub();
+  const { state: hubState } = useHub();
+  const { state } = usePlatformState(hubState);
   const { openItem } = useUi();
   const cfg = state.config;
   const { param } = useNav();
-  const [show, setShow] = useState<Show>('open');
+  const [show, setShow] = useState<Show>(param?.startsWith('q:') ? 'all' : 'open');
   const [source, setSource] = useState(param === 'unassigned' ? 'SD' : '');
   const [bucket, setBucket] = useState<Bucket | ''>('');
   const [pri, setPri] = useState<Priority | 'none' | ''>('');
@@ -41,13 +44,14 @@ export function Tickets() {
   const [owner, setOwner] = useState(param === 'unassigned' ? '__none' : '');
   const [status, setStatus] = useState('');
   const [since, setSince] = useState<Since>('any');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(param?.startsWith('q:') ? param.slice(2) : '');
   const [dept, setDept] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'created', dir: -1 });
   const [limit, setLimit] = useState(PAGE);
   const now = new Date();
 
   const all = useMemo(() => [...state.items.values()].filter((i) => !i.stale), [state]);
+  const idx = useMemo(() => buildSearchIndex(state), [state]);
   const name = (u?: string) => (u ? findPerson(cfg, u)?.name ?? u : '');
   const ownerName = (i: WorkItem) => name(i.owner) || i.source_owner || '';
   const closedAt = (i: WorkItem) => (isClosed(i) ? i.done : undefined);
@@ -71,10 +75,7 @@ export function Tickets() {
       const at = show === 'open' ? i.created : closedAt(i) ?? i.created;
       if (new Date(at) < from) return false;
     }
-    if (q) {
-      const hay = `${i.source_id ?? ''} ${i.title} ${i.requester ?? ''} ${i.source_owner ?? ''} ${i.department ?? ''} ${i.subcategory ?? ''}`.toLowerCase();
-      if (!q.toLowerCase().split(/\s+/).every((w) => hay.includes(w))) return false;
-    }
+    if (q && !matchItem(idx, i, q).ok) return false;
     return true;
   });
   const statusCounts = new Map<string, number>();
@@ -125,6 +126,7 @@ export function Tickets() {
           <div className="sub">Every ticket and work item the hub knows about, open and closed. Click a column to sort; click a ticket for its details.</div>
         </div>
         <div className="topbar-actions">
+          <PlatformSwitch counts={platformCounts(hubState, (i) => i.column !== 'Done' && !i.sourceClosed)} />
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Icon name="download" size={16} /> Export CSV</button>
         </div>
       </div>
@@ -139,7 +141,7 @@ export function Tickets() {
         </div>
         <label className="mw-search">
           <Icon name="search" size={16} />
-          <input className="input" placeholder="Search number, title, requester, department" value={q} onChange={(e) => set(setQ)(e.target.value)} aria-label="Search tickets" />
+          <input className="input" placeholder="Search anything: number, title, requester, comments, notes, tasks" value={q} onChange={(e) => set(setQ)(e.target.value)} aria-label="Search tickets" />
         </label>
       </div>
 

@@ -3,6 +3,7 @@ import type { CloseOutPolicy } from './closeout';
 import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, canonicalizeSystems, ownersFromSource, systemForCategory } from './logic';
 import { fillLink } from './csv';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
+import { sprintAt } from './sprints';
 import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, Interrupt, PriorityAlert, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
 import { AWAY_LABEL, BUCKETS, DIRECTIVE_LABEL, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
 import { validColor, validEmoji, validPhoto } from './avatar';
@@ -144,6 +145,22 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
       return grader || own ? undefined : 'Only the owner, support or the manager snoozes a close-out';
     case 'sprint.plan':
       return 'Only Nick plans sprints';
+    case 'item.link':
+      if (!grader) return 'Only Nick (or the person on support) links tickets to Wrike';
+      if (item?.source !== 'SD') return 'Link a Service Desk ticket to Wrike';
+      return e.data.to === null || e.data.to.startsWith('Wrike:') ? undefined : 'Link it to a Wrike item';
+    case 'sprint.pick': {
+      const d = e.data;
+      if (!item) return 'No such item';
+      if (d.n === null) return item.owner === file && item.sprint ? undefined : 'You can only hand back work in your own sprint';
+      const cur = sprintAt(config, new Date(e.ts)).n;
+      if (d.n !== cur && d.n !== cur + 1) return 'Pick into this sprint or the next one';
+      if (item.owner && item.owner !== file) return 'Someone else owns this';
+      if (!item.effort && !(Number.isInteger(d.effort) && d.effort! >= 1 && d.effort! <= 4)) return 'Give it a size when you pick it';
+      if ((item.effort ?? 0) >= 5) return 'Split it into tasks first: 40 hours won’t fit in a sprint';
+      if (d.skipped?.length && !d.reason?.trim()) return 'Taking something past the first five needs a reason';
+      return undefined;
+    }
     case 'item.dup':
       return grader ? undefined : 'Only Nick (or the person on support) marks duplicate work';
     case 'item.sdlink':
@@ -203,6 +220,8 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   const kudos: NonNullable<HubState['kudos']> = [];
   const asks: Ask[] = [];
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
+  /** Service Desk ticket -> Wrike item, linked by hand in the hub (the sync's moved_to wins when both exist). */
+  const links = new Map<string, string>();
   const hubSet = new Map<string, { owner?: { ts: string; user: string; sentToSd?: boolean }; priority?: { ts: string; user: string; sentToSd?: boolean } }>();
   const tickets = new Map<string, SourceTicket>();
   /** Who has acknowledged each item (so an SD-assigned owner's earlier ack still counts). */
@@ -229,6 +248,19 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     const h = hubSet.get(id) ?? {};
     h[field] = { ts, user, sentToSd };
     hubSet.set(id, h);
+  };
+  const setSprint = (it: WorkItem, n: number | null, ts: string, by: string, picked?: boolean) => {
+    if (n !== null && (!Number.isInteger(n) || n <= 0 || n >= 10000)) return;
+    if ((it.sprint?.n ?? null) === n) return;
+    const log = it.sprintLog ?? [];
+    const open = log.find((x) => !x.to);
+    if (open) open.to = ts;
+    if (n === null) delete it.sprint;
+    else {
+      it.sprint = { n, ts, by };
+      log.push({ n, from: ts, by, ...(picked ? { picked: true } : {}) });
+    }
+    it.sprintLog = log;
   };
   const setColumn = (it: WorkItem, column: WorkItem['column'], ts: string, rankKey?: number) => {
     if (isRanked(column)) {
@@ -710,10 +742,26 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         }
         break;
       }
+      case 'item.link':
+        if (e.data.to) links.set(it!.id, e.data.to);
+        else links.delete(it!.id);
+        break;
+      case 'sprint.pick': {
+        const w = it!;
+        const d = e.data;
+        if (d.n === null) { setSprint(w, null, e.ts, file); break; }
+        if (!w.effort && d.effort) w.effort = d.effort;
+        setSprint(w, d.n, e.ts, file, true);
+        if (!w.owner) { w.owner = file; w.acked = true; markHubSet(w.id, 'owner', e.ts, file, false); }
+        for (const id of (d.skipped ?? []).slice(0, 50)) {
+          const s = items.get(id);
+          if (s && s.id !== w.id) s.skips = [...(s.skips ?? []).filter((x) => x.user !== file), { user: file, reason: (d.reason ?? '').slice(0, 80), ts: e.ts }];
+        }
+        break;
+      }
       case 'sprint.plan': {
         const n = e.data.n;
-        if (n === null || n === undefined) delete it!.sprint;
-        else if (Number.isInteger(n) && n > 0 && n < 10000 && it!.sprint?.n !== n) it!.sprint = { n, ts: e.ts, by: file };
+        setSprint(it!, n ?? null, e.ts, file);
         break;
       }
       case 'config.sprints': {
@@ -870,7 +918,8 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     }
     const inProject = isStatus(config.projectStatuses ?? [], t.source_status);
     w.source_space = t.source_space;
-    const moved = t.moved_to ? items.get(t.moved_to) : undefined;
+    const linkTo = t.moved_to ?? links.get(id);
+    const moved = linkTo ? items.get(linkTo) : undefined;
     if (moved) {
       // Became a Wrike project (the sync made it in the team's Projects folder): the Wrike card is the live one.
       // The ticket stays closed for the numbers but leaves the backlog; its grade, owner and requester carry over.

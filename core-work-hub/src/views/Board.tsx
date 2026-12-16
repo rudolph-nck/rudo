@@ -16,6 +16,7 @@ import {
   type DragOverEvent,
 } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { PlatformSwitch, platformCounts, usePlatformState } from '../components/Platform';
 import { useHub } from '../store/hub';
 import { setCardMode, useCardMode } from '../components/cardMode';
 import { useUi } from '../components/actions';
@@ -91,7 +92,8 @@ function Cell({ lane, col, items, highlight, readOnly, hide }: { lane: Lane; col
 
 export function Board() {
   const cardMode = useCardMode();
-  const { state, me, role, readOnly, grader } = useHub();
+  const { state: hubState, me, role, readOnly, grader } = useHub();
+  const { state } = usePlatformState(hubState);
   const { requestMove, openNew } = useUi();
   const { go } = useNav();
   const cfg = state.config;
@@ -201,6 +203,7 @@ export function Board() {
           <div className="sub">Force-ranked To Do and Ready per bucket. Finish before you start.</div>
         </div>
         <div className="topbar-actions">
+          <PlatformSwitch counts={platformCounts(hubState, (i) => i.column !== 'Done' && !i.sourceClosed)} />
           {!readOnly && (
             <button className="btn primary" onClick={() => openNew()}>
               <Icon name="plus" /> New work

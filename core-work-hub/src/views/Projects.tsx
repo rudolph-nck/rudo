@@ -1,5 +1,6 @@
 // Projects: every project in one list, from intake to done: status, owner, team score, progress and dates.
 import { useMemo, useState } from 'react';
+import { PlatformSwitch, usePlatformState } from '../components/Platform';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
 import { Avatar, download, Icon, PriorityChip, SourceBadge } from '../components/ui';
@@ -13,7 +14,8 @@ const isProj = (i: WorkItem) => !i.stale && !i.parent_id && (i.bucket === 'Proje
 const closedItem = (i: WorkItem) => i.column === 'Done' || !!i.sourceClosed;
 
 export function Projects() {
-  const { state } = useHub();
+  const { state: hubState } = useHub();
+  const { state } = usePlatformState(hubState);
   const { openItem } = useUi();
   const cfg = state.config;
   const [show, setShow] = useState<Show>('open');
@@ -74,6 +76,7 @@ export function Projects() {
           <div className="sub">Every project in one list, from Intake to Done: who owns it, where it is, its team score and how far along it is.</div>
         </div>
         <div className="topbar-actions">
+          <PlatformSwitch />
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Icon name="download" size={16} /> Export CSV</button>
         </div>
       </div>

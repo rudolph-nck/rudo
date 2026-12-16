@@ -1,5 +1,8 @@
 // My work: a personal dashboard. What needs focus now, the line-up, and the same work by status or by due date.
 import { useMemo, useState } from 'react';
+import { PlatformSwitch, usePlatformState } from '../components/Platform';
+import { myRoom } from '../model/pickup';
+import { sprintAt } from '../model/sprints';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
 import { Icon, Modal, PriorityChip, SourceBadge, openLink, toast } from '../components/ui';
@@ -73,7 +76,9 @@ function Bucket({ b }: { b?: Bucket }) {
 }
 
 export function MyWork() {
-  const { state, me, readOnly, commit, role } = useHub();
+  const { state: hubState, me, readOnly, commit, role } = useHub();
+  const { state } = usePlatformState(hubState);
+  const freeHours = useMemo(() => (role === 'manager' ? 0 : myRoom(hubState, me, sprintAt(hubState.config).n).room), [hubState, me, role]);
   const { openItem, openNew, requestMove } = useUi();
   const now = useNow();
   const cfg = state.config;
@@ -207,7 +212,9 @@ export function MyWork() {
                 : 'Your plate is clear. Pick something up from the Board.'}
           </div>
           <div className="mw-context">
+            <PlatformSwitch />
             <SprintChip />
+            {role !== 'manager' && !viewAs && freeHours >= 2 && <button className="chip ok" data-testid="pickup-nudge" onClick={() => go('sprint')}>{Math.floor(freeHours)}h of project time free this sprint · Pick up work →</button>}
             {onNow && <span className="chip warn"><Icon name="clock" size={14} /> On support until {fmtShiftEnd(cfg, onNow)}: projects pause</span>}
             {myOff[0] && <span className="chip src"><Icon name="calendar" size={14} /> Off {fmtShortDate(myOff[0].from)}{myOff[0].to !== myOff[0].from ? `–${fmtShortDate(myOff[0].to)}` : ''}</span>}
             {meP?.level && <span className="chip src">{LEVEL_LABEL[meP.level]} · {cap.label === LEVEL_LABEL[meP.level] ? 'normal week' : cap.label}</span>}

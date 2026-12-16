@@ -10,7 +10,8 @@ import { useUi } from '../components/actions';
 import { useSdAssign } from '../components/ServiceDesk';
 import { Avatar, Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { findPerson } from '../model/logic';
-import { planCandidates, planHours, suggestSprintPlan, type PlanPick, type SprintStats } from '../model/sprints';
+import { binItems } from '../model/pickup';
+import { planHours, suggestSprintPlan, workDone, type PlanPick, type SprintStats } from '../model/sprints';
 import type { NewEvent, WorkItem } from '../model/types';
 
 const h = (n: number) => `${Math.round(n * 10) / 10}h`;
@@ -42,7 +43,8 @@ export function SprintPlanner({ st, n, isPast, isFuture }: { st: SprintStats; n:
     useSensor(KeyboardSensor),
   );
 
-  const allCandidates = useMemo(() => planCandidates(state, n), [state, n]);
+  // The same order analysts see in their pick-up bin: expedited, priority, team score, board rank.
+  const allCandidates = useMemo(() => binItems(state, n), [state, n]);
   const drafted = new Set(draft?.map((p) => p.item));
   const pool = allCandidates
     .filter((i) => !drafted.has(i.id))
@@ -62,7 +64,7 @@ export function SprintPlanner({ st, n, isPast, isFuture }: { st: SprintStats; n:
   const draftHours = (u: string) => (draft ?? []).filter((p) => p.user === u).reduce((t, p) => t + p.hours, 0);
   const item = (id: string) => state.items.get(id);
   const activeItem = dragging ? item(dragging) : undefined;
-  const done = (i: WorkItem) => i.column === 'Done' || !!i.sourceClosed;
+  const done = workDone;
 
   /** Put work in this sprint for a person (null = take it out of the sprint; NONE = in the sprint, no owner). */
   const place = async (moves: { i: WorkItem; to: string | null }[]) => {
@@ -119,7 +121,7 @@ export function SprintPlanner({ st, n, isPast, isFuture }: { st: SprintStats; n:
   };
 
   const suggest = () => {
-    const r = suggestSprintPlan(state, n);
+    const r = suggestSprintPlan(state, n, new Date(), allCandidates);
     setDraft(r.picks);
     setDraftSkipped(r.skipped.length);
     if (!r.picks.length) toast(r.skipped.length ? 'Nothing more fits: everyone’s project hours are spoken for.' : 'No open project work left to plan.');
@@ -184,7 +186,7 @@ export function SprintPlanner({ st, n, isPast, isFuture }: { st: SprintStats; n:
               </div>
               <ul className="planner-cards">
                 {pool.slice(0, 60).map((i) => (
-                  <PlanCard key={i.id} id={i.id} item={i} editable onOpen={() => openItem(i.id)} sub={`${name(i.owner)}${i.sprint ? ` · was in Sprint ${i.sprint.n}` : ''}`} size={<SizePick item={i} onSize={setSize} />} action={planFor(i)} />
+                  <PlanCard key={i.id} id={i.id} item={i} editable onOpen={() => openItem(i.id)} sub={`${name(i.owner)}${i.sprint ? ` · was in Sprint ${i.sprint.n}` : ''}${i.skips?.length ? ` · passed over by ${i.skips.map((x) => `${name(x.user)} (${x.reason.toLowerCase()})`).join(', ')}` : ''}`} size={<SizePick item={i} onSize={setSize} />} action={planFor(i)} />
                 ))}
                 {!pool.length && <li className="muted small planner-empty">{allCandidates.length ? 'Nothing matches.' : 'No open project work left to plan.'}</li>}
               </ul>
@@ -229,7 +231,7 @@ export function SprintPlanner({ st, n, isPast, isFuture }: { st: SprintStats; n:
                           <ul className="planner-cards">
                             {list.map((i) => (
                               <PlanCard key={i.id} id={i.id} item={i} editable={editable && !done(i)} onOpen={() => openItem(i.id)} done={done(i)}
-                                sub={`${i.column}${new Date(i.sprint!.ts) > st.sprint.start ? ' · added mid-sprint' : ''}`}
+                                sub={`${i.column}${st.added.includes(i) ? ' · added mid-sprint' : ''}${st.picked.includes(i) ? ' · picked up' : ''}`}
                                 size={editable && !done(i) ? <SizePick item={i} onSize={setSize} /> : <span className="small muted">{h(planHours(i))}</span>}
                                 action={editable && !done(i) ? planFor(i) : undefined} />
                             ))}

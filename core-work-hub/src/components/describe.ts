@@ -50,6 +50,10 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
     }
     case 'item.ack':
       return 'acknowledged the assignment';
+    case 'item.link':
+      return e.data.to ? `linked it to Wrike ${e.data.to.replace(/^Wrike:/, '')}` : 'removed its Wrike link';
+    case 'sprint.pick':
+      return e.data.n === null ? 'handed it back out of their sprint' : `picked it up for Sprint ${e.data.n}${e.data.reason ? ` (passed over ${e.data.skipped?.length ?? 0}: ${e.data.reason})` : ''}`;
     case 'item.handoff':
       return `handed it off to ${who(e.data.to)}: “${e.data.next.slice(0, 80)}”`;
     case 'item.comment':

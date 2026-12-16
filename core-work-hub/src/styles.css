@@ -1821,3 +1821,27 @@ details.ov-more[open] > summary { margin-bottom: 16px; }
   .planner-grid { grid-template-columns: 1fr; }
   .planner-pool { position: static; max-height: none; }
 }
+
+/* Platform switch: All work / Service Desk / Wrike */
+.platform-switch { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); flex: none; }
+.platform-switch button { border: 0; background: transparent; padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: .85rem; color: var(--text-2); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.platform-switch button.on { background: var(--surface); color: var(--accent-text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.platform-switch .n { font-size: .75rem; color: var(--text-3); font-weight: 600; }
+
+/* Pick-up bin (analysts) */
+.pickup-room { display: grid; gap: 6px; margin: 10px 0 4px; }
+.pickup-bar { display: flex; height: 10px; }
+.pickup-bar > span { border-radius: 0; }
+.pickup-bar > span.held { background: repeating-linear-gradient(45deg, var(--b-support), var(--b-support) 4px, transparent 4px, transparent 8px); opacity: .7; }
+.pickup-mine h3 { font-size: .95rem; margin: 14px 0 6px; }
+.pickup-list { list-style: none; margin: 12px 0 8px; padding: 0; display: grid; gap: 6px; }
+.pickup-row { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; background: var(--surface); }
+.pickup-row.s-pick, .pickup-row.s-carried { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.pickup-row.s-owned, .pickup-row.s-no-size, .pickup-row.s-split, .pickup-row.s-no-room { opacity: .7; }
+.pickup-pos { width: 26px; height: 26px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; font-weight: 700; font-size: .8rem; flex: none; }
+.pickup-act { flex: none; align-self: center; text-align: right; max-width: 40%; }
+.pickup-why { display: grid; gap: 6px; margin-top: 6px; padding: 8px; border-radius: var(--radius-sm); background: var(--accent-soft); }
+@media (max-width: 760px) { .pickup-row { flex-wrap: wrap; } .pickup-act { max-width: none; width: 100%; text-align: left; } }
+.wrike-link { padding: 10px 12px; margin: 10px 0; }
+.wrike-pick { display: grid; gap: 6px; margin-top: 8px; }
+.wrike-pick ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow: auto; }

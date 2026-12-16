@@ -112,7 +112,9 @@ export const offOn = (cfg: HubConfig, u: string, d: string) => (cfg.timeOff ?? [
 /** Planned hours for a piece of work (effort 1-5 → 0.5, 2.5, 6, 20, 40 h; projects use the same scale). */
 export const planHours = (i: { effort?: number }) => TICKET_EFFORT_HOURS[Math.min(5, Math.max(1, i.effort ?? 3)) - 1];
 
-const doneBy = (i: WorkItem, t: Date) => (i.column === 'Done' || i.sourceClosed) && !!i.done && new Date(i.done) <= t;
+/** Finished by t. A Service Desk ticket parked in the project backlog is closed there but the work isn't done. */
+export const workDone = (i: WorkItem) => !i.backlog && (i.column === 'Done' || !!i.sourceClosed);
+const doneBy = (i: WorkItem, t: Date) => workDone(i) && !!i.done && new Date(i.done) <= t;
 
 export interface BurnPoint { day: string; scope: number; remaining: number | null; ideal: number }
 export interface PersonSprint { user: string; available: number; planned: number; done: number; supportDays: number; offDays: number; logged: Partial<Record<TimeBucket, number>> }
@@ -136,15 +138,29 @@ export interface SprintStats {
   unplannedDone: WorkItem[];
   /** Planned, not done by the end (past sprints). */
   carried: WorkItem[];
+  /** Taken out of the sprint after it started. */
+  descoped: WorkItem[];
+  /** Picked up by the analyst themselves (from the pick-up bin). */
+  picked: WorkItem[];
 }
+
+/** The sprints an item has been in. Items planned before the log existed have only `sprint`. */
+export const sprintEntries = (i: WorkItem): { n: number; from: string; to?: string; picked?: boolean }[] => i.sprintLog ?? (i.sprint ? [{ n: i.sprint.n, from: i.sprint.ts }] : []);
 
 export function sprintStats(state: HubState, n: number, now = new Date()): SprintStats {
   const cfg = state.config;
   const s = sprintByNumber(cfg, n);
   const all = [...state.items.values()].filter((i) => !i.stale);
-  const items = all.filter((i) => i.sprint?.n === n);
-  const committed = items.filter((i) => new Date(i.sprint!.ts) <= s.start);
-  const added = items.filter((i) => new Date(i.sprint!.ts) > s.start);
+  // In the sprint = in it now, or (for a finished sprint) still in it when it ended. Moving unfinished work on to the
+  // next sprint keeps it in this sprint's numbers as carried over; taking it out mid-sprint counts as descoped.
+  const cut = now < s.end ? now : s.end;
+  const entryOf = (i: WorkItem) => sprintEntries(i).filter((x) => x.n === n && new Date(x.from) <= (now < s.end ? now : s.end) && (!x.to || new Date(x.to) >= cut)).at(-1);
+  const entries = new Map<string, { from: string; picked?: boolean }>();
+  for (const i of all) { const e = entryOf(i); if (e) entries.set(i.id, e); }
+  const items = all.filter((i) => entries.has(i.id));
+  const committed = items.filter((i) => new Date(entries.get(i.id)!.from) <= s.start);
+  const added = items.filter((i) => new Date(entries.get(i.id)!.from) > s.start);
+  const descoped = all.filter((i) => !entries.has(i.id) && sprintEntries(i).some((x) => x.n === n && x.to && new Date(x.to) > s.start && new Date(x.to) < cut));
   const sum = (xs: WorkItem[]) => xs.reduce((t, i) => t + planHours(i), 0);
   const days = sprintDays(cfg, s);
   const committedHours = sum(committed);
@@ -162,7 +178,7 @@ export function sprintStats(state: HubState, n: number, now = new Date()): Sprin
   const r1 = (n: number) => Math.round(n * 10) / 10;
   const burn: BurnPoint[] = days.map((d, k) => {
     const t = endOf(d);
-    const inScope = items.filter((i) => new Date(i.sprint!.ts) <= t);
+    const inScope = items.filter((i) => new Date(entries.get(i.id)!.from) <= t);
     const scope = sum(inScope);
     const remaining = d > todayISO(now) ? null : r1(inScope.reduce((a, i) => a + left(i, t, d), 0));
     return { day: d, scope, remaining, ideal: Math.round(committedHours * (1 - k / Math.max(1, days.length - 1)) * 10) / 10 };
@@ -183,7 +199,7 @@ export function sprintStats(state: HubState, n: number, now = new Date()): Sprin
     const mine = items.filter((i) => i.owner === u);
     const logged: Partial<Record<TimeBucket, number>> = {};
     for (const e of state.time) if (e.user === u && e.date >= addDays(s.from, -1) && e.date <= s.to) logged[e.bucket] = (logged[e.bucket] ?? 0) + e.hours;
-    return { user: u, available: Math.round(available * 10) / 10, planned: sum(mine), done: sum(mine.filter((i) => doneBy(i, now))), supportDays, offDays, logged };
+    return { user: u, available: Math.round(available * 10) / 10, planned: sum(mine), done: sum(mine.filter((i) => doneBy(i, cut))), supportDays, offDays, logged };
   });
   const flowItems = all.filter((i) => i.bucket !== 'Project' && i.source !== 'Wrike');
   const flow = days.map((d) => ({
@@ -192,9 +208,10 @@ export function sprintStats(state: HubState, n: number, now = new Date()): Sprin
     inMaint: flowItems.filter((i) => i.created.slice(0, 10) === d && i.bucket === 'Maintenance').length,
     closed: flowItems.filter((i) => (i.column === 'Done' || i.sourceClosed) && (i.done ?? '').slice(0, 10) === d).length,
   }));
-  const unplannedDone = all.filter((i) => i.bucket === 'Project' && !i.sprint && i.done && new Date(i.done) > s.start && new Date(i.done) <= s.end);
+  const unplannedDone = all.filter((i) => i.bucket === 'Project' && !sprintEntries(i).length && i.done && new Date(i.done) > s.start && new Date(i.done) <= s.end);
   const carried = now > s.end ? items.filter((i) => !doneBy(i, s.end)) : [];
-  return { sprint: s, items, committed, added, committedHours, addedHours: sum(added), doneHours, loggedHours, remainingHours: r1(sum(items) - doneHours), burn, people, flow, unplannedDone, carried };
+  const picked = items.filter((i) => entries.get(i.id)!.picked);
+  return { sprint: s, items, committed, added, descoped, picked, committedHours, addedHours: sum(added), doneHours, loggedHours, remainingHours: r1(sum(items) - doneHours), burn, people, flow, unplannedDone, carried };
 }
 
 /** Project work that could go into sprint n: open, Project (or ungraded Wrike), not already in it or a later one. */
@@ -212,13 +229,14 @@ export interface PlanPick { item: string; user: string; hours: number; why: stri
  * whoever already owns it, else the system's listed owner, else whoever has the most room, as long as it fits.
  * Service Desk tickets with a technician stay with that technician (the hub doesn't move them on a guess).
  */
-export function suggestSprintPlan(state: HubState, n: number, now = new Date()): { picks: PlanPick[]; skipped: { item: string; why: string }[] } {
+export function suggestSprintPlan(state: HubState, n: number, now = new Date(), candidates?: WorkItem[]): { picks: PlanPick[]; skipped: { item: string; why: string }[] } {
   const st = sprintStats(state, n, now);
   const room = new Map(st.people.map((p) => [p.user, p.available - p.planned]));
   const picks: PlanPick[] = [];
   const skipped: { item: string; why: string }[] = [];
   const nameOf = (u: string) => findPerson(state.config, u)?.name ?? u;
-  for (const i of planCandidates(state, n)) {
+  for (const i of candidates ?? planCandidates(state, n)) {
+    if ((i.effort ?? 0) >= 5) { skipped.push({ item: i.id, why: 'split it into tasks first (40 hours)' }); continue; }
     const hours = planHours(i);
     const fits = (u?: string) => !!u && room.has(u) && room.get(u)! >= hours - 0.01;
     let user: string | undefined, why = '';
