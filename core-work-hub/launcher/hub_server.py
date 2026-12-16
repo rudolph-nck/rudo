@@ -18,6 +18,7 @@ Usage (the .bat does this):  pythonw hub_server.py [--folder <shared folder>] [-
 """
 
 import argparse
+import datetime
 import getpass
 import http.server
 import json
@@ -423,6 +424,26 @@ def make_handler(hub, port):
                     hub.sd.disconnect()
                     return self.json(200, {"ok": True})
                 req = json.loads(self.body(64 * 1024).decode("utf-8") or "{}")
+                if action == "create":
+                    # A new ticket for routine work: subject, description, and optionally group, technician and due
+                    # date. Names and IDs are checked like assign; nothing else is sent.
+                    subject = str(req.get("subject") or "").strip()
+                    desc = req.get("description") or ""
+                    if not (0 < len(subject) <= 250 and SD_NAME.match(subject)) or not isinstance(desc, str) or len(desc) > 20000:
+                        return self.json(400, {"error": "The ticket's subject or description isn't one the hub can send."})
+                    group = str(req.get("group") or "").strip()
+                    if not (0 < len(group) <= 100 and SD_NAME.match(group)):
+                        group = ""
+                    t = req.get("tech") if isinstance(req.get("tech"), dict) else {}
+                    tid, email, name = (str(t.get(k) or "").strip() for k in ("id", "email", "name"))
+                    tid = tid if SD_RID.match(tid) else ""
+                    email = email if SD_EMAIL.match(email) else ""
+                    name = name if (0 < len(name) <= 100 and SD_NAME.match(name)) else ""
+                    due = str(req.get("due") or "")
+                    due = due if re.match(r"^\d{4}-\d{2}-\d{2}$", due) else ""
+                    res = hub.sd.create(subject, desc, group, tid, email, name, due)
+                    log(f"service desk: created request {res.get('id')}" + (f" ({res['note']})" if res.get("note") else ""))
+                    return self.json(200, res)
                 rid = str(req.get("rid") or "")
                 if not SD_RID.match(rid):
                     return self.json(400, {"error": "This ticket has no Service Desk ID the hub can use."})
@@ -1104,6 +1125,38 @@ class ServiceDesk:
         except RuntimeError as e:
             log(f"service desk: status {rid} sent {json.dumps({'status': status, 'resolution': bool(resolution)})} -> {e}")
             raise
+
+    def create(self, subject, description, group="", tid="", email="", name="", due=""):
+        # New request as the signed-in technician (needs the CREATE scope). Extras (group, technician, due date) can
+        # be refused by a template's rules, so if the full version fails we create it with subject and description
+        # only and say so; the hub's normal assign step can set the technician afterwards.
+        html = "<br>".join(_esc(line) for line in description.splitlines()) or _esc(description)
+        base = {"subject": subject, "description": html}
+        extras = {}
+        if group:
+            extras["group"] = {"name": group}
+        if tid or email or name:
+            extras["technician"] = {"id": tid} if tid else {"email_id": email} if email else {"name": name}
+        if due:
+            try:
+                ms = int(datetime.datetime.strptime(due + " 17:00", "%Y-%m-%d %H:%M").timestamp() * 1000)
+                extras["due_by_time"] = {"value": str(ms)}
+            except ValueError:
+                pass
+        tries = [({**base, **extras}, "")] if extras else []
+        tries.append((base, "created without group/technician/due date; Service Desk refused them" if extras else ""))
+        last = None
+        for body, note in tries:
+            try:
+                r = (self.call("POST", "requests", {"request": body}) or {}).get("request") or {}
+                rid = str(r.get("id") or "")
+                if not SD_RID.match(rid):
+                    raise RuntimeError("Service Desk didn't say which ticket it created.")
+                return {"rid": rid, "id": str(r.get("display_id") or rid), **({"note": note} if note else {})}
+            except RuntimeError as e:
+                last = e
+                log(f"service desk: create sent {sorted(body)} -> {e}")  # field names only
+        raise last
 
     def technicians(self, group=""):
         """Technicians seen on recent tickets (the group's first, when we know it): [{id, name, email_id}].

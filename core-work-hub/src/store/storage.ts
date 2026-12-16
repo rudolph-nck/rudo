@@ -66,6 +66,16 @@ export interface ServiceDeskApi {
   categorize(rid: string, names: { category: string; subcategory?: string; item?: string }): Promise<void>;
   /** Change the ticket's status by name (reopen, on hold, close ...), with the resolution when closing. */
   setStatus(rid: string, status: string, resolution?: string): Promise<void>;
+  /** Create a ticket (routine work), as the signed-in person. Returns its internal ID and ticket number. */
+  create?(req: SdCreate): Promise<{ rid: string; id: string; note?: string }>;
+}
+export interface SdCreate {
+  subject: string;
+  description: string;
+  group?: string;
+  tech?: { id?: string; email?: string; name?: string };
+  /** YYYY-MM-DD */
+  due?: string;
 }
 
 const demoFlag = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
@@ -274,6 +284,11 @@ export class DemoStore implements HubStore {
     assign: async (rid, tech) => { demoSdLog.push({ action: 'assign', rid, text: tech.id || tech.email || tech.name }); },
     categorize: async (rid, n) => { demoSdLog.push({ action: 'categorize', rid, text: [n.category, n.subcategory, n.item].filter(Boolean).join(' › ') }); },
     setStatus: async (rid, status, resolution) => { demoSdLog.push({ action: 'status', rid, text: resolution ? `${status}: ${resolution}` : status }); },
+    create: async (req) => {
+      const id = String(49000 + demoSdLog.filter((x) => x.action === 'create').length);
+      demoSdLog.push({ action: 'create', rid: '9' + id, text: `${req.subject} → ${req.tech?.name ?? req.tech?.email ?? 'no technician'}` });
+      return { rid: '9' + id, id };
+    },
   };
   constructor(private seed: () => { config: HubConfig; snapshot: TicketsSnapshot; events: HubEvent[] }) {
     if (!localStorage.getItem(DEMO_PREFIX + 'config')) this.reset();
@@ -488,10 +503,13 @@ export class LauncherStore implements HubStore {
     assign: async (rid, tech) => this.sdPost('assign', { rid, id: tech.id, email: tech.email, name: tech.name, group: tech.group }),
     categorize: async (rid, n) => this.sdPost('categorize', { rid, category: n.category, subcategory: n.subcategory, item: n.item }),
     setStatus: async (rid, status, resolution) => this.sdPost('status', { rid, status, resolution }),
+    create: async (req) => (await this.sdPost('create', req)) as { rid: string; id: string; note?: string },
   };
-  private async sdPost(action: string, body: object) {
+  private async sdPost(action: string, body: object): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const r = await this.call('/api/sd/' + action, { method: 'POST', body: JSON.stringify(body) });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Service Desk didn’t accept it');
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error ?? (r.status === 404 ? 'The desktop helper is older than this hub: restart it to finish the update.' : 'Service Desk didn’t accept it'));
+    return j;
   }
   async restart() {
     const r = await this.call('/api/restart', { method: 'POST' });

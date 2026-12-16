@@ -91,13 +91,23 @@ export function sprintDays(cfg: HubConfig, s: Sprint): string[] {
   return out;
 }
 
-/** Project hours someone has on a day: none when off, the support split on their support days, else their level's. */
-function projectHoursOn(cfg: HubConfig, u: string, d: string): { hours: number; support: boolean } {
+/** Shifts to project so a date is covered (the rotation is generated forward from the current shift). */
+export const shiftsAhead = (cfg: HubConfig, d: string) => Math.max(2, Math.ceil((dnum(d) - dnum(cfg.rotation?.current?.until ?? todayISO())) / 7) + 2);
+
+/** Who is on support on a day, looking as far ahead as needed. */
+export const supportOn = (cfg: HubConfig, d: string) => currentDispatch(cfg, d, shiftsAhead(cfg, d))?.analyst;
+
+/** Hours someone has on a day for a capacity bucket: the support split on their support days, else their level's. */
+export function hoursOn(cfg: HubConfig, u: string, d: string, bucket: TimeBucket = 'projects'): { hours: number; support: boolean } {
   const by = { ...DEFAULT_CAPACITY_BY_LEVEL, ...(cfg.capacityByLevel ?? {}) };
-  if (currentDispatch(cfg, d)?.analyst === u) return { hours: by.support.projects / 5, support: true };
+  if (supportOn(cfg, d) === u) return { hours: by.support[bucket] / 5, support: true };
   const lvl = findPerson(cfg, u)?.level;
-  return { hours: (lvl ? by[lvl].projects : cfg.capacityModel.projects) / 5, support: false };
+  return { hours: (lvl ? by[lvl][bucket] : cfg.capacityModel[bucket]) / 5, support: false };
 }
+const projectHoursOn = (cfg: HubConfig, u: string, d: string) => hoursOn(cfg, u, d, 'projects');
+
+/** Whole days off (PTO, holiday, training, out). Partial days still count as available. */
+export const offOn = (cfg: HubConfig, u: string, d: string) => (cfg.timeOff ?? []).some((t) => t.username === u && t.kind !== 'partial' && t.from <= d && d <= t.to);
 
 /** Planned hours for a piece of work (effort 1-5 → 0.5, 2.5, 6, 20, 40 h; projects use the same scale). */
 export const planHours = (i: { effort?: number }) => TICKET_EFFORT_HOURS[Math.min(5, Math.max(1, i.effort ?? 3)) - 1];
@@ -146,11 +156,10 @@ export function sprintStats(state: HubState, n: number, now = new Date()): Sprin
   });
   const doneHours = sum(items.filter((i) => doneBy(i, now < s.end ? now : s.end)));
   const users = cfg.people.filter((p) => p.role === 'analyst' || p.works).map((p) => p.username);
-  const offOn = (u: string, d: string) => (cfg.timeOff ?? []).some((t) => t.username === u && t.kind !== 'partial' && t.from <= d && d <= t.to);
   const people: PersonSprint[] = users.map((u) => {
     let available = 0, supportDays = 0, offDays = 0;
     for (const d of days) {
-      if (offOn(u, d)) { offDays++; continue; }
+      if (offOn(cfg, u, d)) { offDays++; continue; }
       const c = projectHoursOn(cfg, u, d);
       if (c.support) supportDays++;
       available += c.hours;

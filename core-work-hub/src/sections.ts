@@ -70,6 +70,7 @@ function allSections(role?: Role): Section[] {
         label: 'Team',
         tabs: [
           { view: 'sprint', label: 'Sprint' },
+          { view: 'capacity', label: 'Capacity' },
           { view: 'team', label: 'People' },
           { view: 'review', label: 'Ticket review' },
           { view: 'teamscore', label: 'Team score' },

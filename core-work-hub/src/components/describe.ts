@@ -20,6 +20,8 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       const was = e.before && e.before.bucket ? ` (was ${fmt(b('bucket'))}, ${fmt(b('priority'))}, owner ${who(b('owner'))})` : '';
       return `graded: ${parts.join(' · ')}${was}`;
     }
+    case 'item.sdlink':
+      return `created Service Desk ticket #${e.data.id} for it`;
     case 'item.dup':
       return e.data.of ? `marked as the same work as ${e.data.of}` : e.data.notDupOf ? `marked as not the same work as ${e.data.notDupOf}` : 'un-marked as duplicate work';
     case 'sprint.plan':

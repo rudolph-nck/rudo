@@ -20,11 +20,11 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
   await n.locator('.routine-form select').first().selectOption('expiry');
   const due = new Date(); due.setDate(due.getDate() + 10);
   await n.locator('.routine-form input[type=date]').fill(iso(due));
-  await n.locator('.routine-form input[type=number]').fill('14');
+  await n.locator('.routine-form').getByLabel('Ticket appears (days before)').fill('14');
   await n.locator('.routine-form').getByRole('button', { name: 'Save' }).click();
   await n.waitForTimeout(800);
-  const row = n.locator('tr', { hasText: 'Equifax password' }).first();
-  check((await n.locator('tr', { hasText: 'Equifax password' }).count()) === 1, 'an expiry repeats yearly by default');
+  const row = n.locator('.rt-list li', { hasText: 'Equifax password' }).first();
+  check(/Every year/.test(await n.locator('.routine-list li', { hasText: 'Equifax password' }).innerText()), 'an expiry repeats yearly by default');
   check(/Ticket open/.test(await row.innerText()), 'an expiry that’s close turns into a ticket by itself');
   await n.goto(file + '?demo&as=nick#/triage'); await n.waitForSelector('.queue');
   check((await n.locator('.q-item', { hasText: 'Expires: Equifax password' }).count()) === 1, 'the ticket waits in Intake to be graded');

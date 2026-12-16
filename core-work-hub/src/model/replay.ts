@@ -142,6 +142,8 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
       return 'Only Nick plans sprints';
     case 'item.dup':
       return grader ? undefined : 'Only Nick (or the person on support) marks duplicate work';
+    case 'item.sdlink':
+      return grader || item?.createdBy === file ? undefined : 'Only whoever made the ticket links it to Service Desk';
     case 'item.direct':
       return roleOf(config, file) === 'manager' ? undefined : 'Only the manager records review decisions';
     case 'item.direct.done':
@@ -357,6 +359,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           created: e.ts,
           touched: e.ts,
           comments: [],
+          createdBy: file,
         };
         items.set(n.id, n);
         if (d.column && d.column !== 'Intake') setColumn(n, d.column, e.ts);
@@ -661,6 +664,10 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           it!.directive = { ...it!.directive, done: { by: file, ts: e.ts, ...(note ? { note } : {}) } };
         }
         break;
+      case 'item.sdlink': {
+        if (/^\d{1,25}$/.test(e.data.rid) && /^\d{1,25}$/.test(e.data.id)) it!.sdTicket = { rid: e.data.rid, id: e.data.id };
+        break;
+      }
       case 'item.dup': {
         const d = e.data;
         if (d.of === null) delete it!.duplicateOf;
@@ -887,6 +894,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       }
     }
   }
+
+  // ---- A hub ticket the hub also created in Service Desk: once that ticket syncs in, it's the one that counts.
+  for (const i of items.values()) if (i.sdTicket && !i.duplicateOf && items.has(`SD:${i.sdTicket.id}`)) i.duplicateOf = `SD:${i.sdTicket.id}`;
 
   // ---- Duplicate work counts once: the copy is hidden everywhere (it can be un-marked on the Duplicates page).
   for (const i of items.values()) if (i.duplicateOf && items.has(i.duplicateOf)) { i.stale = true; i.backlog = false; }

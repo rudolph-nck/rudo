@@ -120,9 +120,16 @@ const check = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1
   check(await wes.getByRole('link', { name: /Open #1002 in Service Desk/ }).count() === 1, 'drop on Waiting -> "Service Desk controls this one" with a link to #1002');
   await wes.getByRole('button', { name: 'Cancel' }).click();
   // Bravo went back to Up next in the swap; Alpha is the one in Doing now.
+  // Let the cancelled card settle back first; if the first drag only selected text (a re-render under the pointer),
+  // try once more.
+  await wes.waitForTimeout(800);
+  const why = wes.getByLabel(/Why is it coming off the plate/);
   await drag('On Hold, Support', 'Alpha');
-  await wes.waitForTimeout(400);
-  await wes.getByLabel(/Why is it coming off the plate/).fill('Waiting on change window');
+  if (!(await why.waitFor({ timeout: 3000 }).then(() => true, () => false))) {
+    await wes.mouse.click(5, 5); await wes.waitForTimeout(500);
+    await drag('On Hold, Support', 'Alpha');
+  }
+  await why.fill('Waiting on change window');
   await wes.getByRole('button', { name: 'Move to On Hold' }).click();
   await wes.waitForTimeout(500);
   check(await wes.locator('.cell[aria-label="On Hold, Support"] .card', { hasText: 'Alpha' }).count() === 1, 'Wes dragged Alpha to On Hold with a reason');

@@ -20,10 +20,21 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
   ];
   config.bucketWip = { Project: 4 };
   // Demo routine work and expiries (none come due yet, so they don't add tickets on their own).
+  // The first 2nd-Tuesday-of-the-month on or after a date (Patch Tuesday).
+  const secondTuesday = (from: string) => {
+    for (let k = 0; k < 3; k++) {
+      const d = new Date(from + 'T12:00:00');
+      d.setDate(1); d.setMonth(d.getMonth() + k);
+      d.setDate(1 + ((2 - d.getDay() + 7) % 7) + 7);
+      const iso = d.toISOString().slice(0, 10);
+      if (iso >= from) return iso;
+    }
+    return from;
+  };
   config.routines = [
-    { id: 'patch', title: 'Patch Tuesday: server group A', kind: 'task', every: 'month', first: addDays(today, 12), leadDays: 5, owner: 'michael', bucket: 'Maintenance' },
-    { id: 'experian', title: 'Experian certificate', kind: 'expiry', every: 'year', first: addDays(today, 45), leadDays: 30, owner: 'wes', bucket: 'Maintenance', notes: 'Renew in the Experian portal, then send the new cert to the vendor contact.' },
-    { id: 'access', title: 'Quarterly access review', kind: 'task', every: 'quarter', first: addDays(today, 40), leadDays: 10, bucket: 'Maintenance' },
+    { id: 'patch', title: 'Patch Tuesday: server group A', kind: 'task', every: 'monthday', first: secondTuesday(addDays(today, 8)), leadDays: 5, owner: 'michael', bucket: 'Maintenance', hours: 6, ownerMode: 'rotate', rotate: ['michael', 'trey', 'tabitha'], sd: true, steps: 'Snapshot the VMs\nApprove the patches in WSUS\nReboot in the maintenance window\nCheck services came back\nNote anything that failed on the ticket' },
+    { id: 'experian', title: 'Experian certificate', kind: 'expiry', every: 'year', first: addDays(today, 45), leadDays: 30, owner: 'wes', bucket: 'Maintenance', hours: 2, notes: 'Renew in the Experian portal, then send the new cert to the vendor contact.' },
+    { id: 'access', title: 'Quarterly access review', kind: 'task', every: 'quarter', first: addDays(today, 40), leadDays: 10, bucket: 'Maintenance', hours: 8, ownerMode: 'support' },
   ];
   if (config.systems[0]) config.systems[0].runbook = 'https://example.com/runbooks/' + config.systems[0].id;
   // Demo-only Teams addresses so the "Message in Teams" buttons show. Real ones go in hub-config.json.

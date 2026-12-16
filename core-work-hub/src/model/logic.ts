@@ -355,10 +355,10 @@ export function shiftAt(config: HubConfig, shifts: DispatchShift[], at: string |
 }
 
 /** Who is on support at a moment (default now). A string date means that whole day, as before. */
-export function currentDispatch(config: HubConfig, at: string | Date = new Date()): DispatchShift | undefined {
-  // A cover/swap wins over the rotation for its dates.
+export function currentDispatch(config: HubConfig, at: string | Date = new Date(), ahead = 2): DispatchShift | undefined {
+  // A cover/swap wins over the rotation for its dates. `ahead`: how many future shifts to project (for planning).
   const covers = config.dispatch.map((s) => ({ ...s, generated: false }));
-  return shiftAt(config, [...covers, ...rotationShifts(config, 2)], at);
+  return shiftAt(config, [...covers, ...rotationShifts(config, ahead)], at);
 }
 export interface SupportNow {
   /** Who handles support right now: the dispatcher, or their backup while the dispatcher is away or off. */

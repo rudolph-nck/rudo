@@ -54,6 +54,11 @@ class Fake(http.server.BaseHTTPRequestHandler):
             return self.reply(200, {"access_token": "AT2", "expires_in": 3600})
         if self.path.startswith("/oauth/v2/token/revoke"):
             return self.reply(200, {"status": "success"})
+        if self.path == "/app/itdesk/api/v3/requests":
+            body = json.loads(f.get("input_data") or "{}").get("request", {})
+            if body.get("technician", {}).get("name") == "Nobody Here":
+                return self.reply(400, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"message": "Invalid technician"}]}})
+            return self.reply(200, {"request": {"id": "160433000056599001", "display_id": "49001", "subject": body.get("subject")}})
         if self.path.startswith("/app/itdesk/api/v3/requests/999/"):
             return self.reply(403, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"message": "You are not allowed to perform this operation"}]}})
         if self.path.startswith("/app/itdesk/api/v3/requests/"):
@@ -203,6 +208,19 @@ try:
     check(c == 502 and "not allowed" in r["error"], "Service Desk's own refusal is shown: " + r.get("error", "")[:60])
     c, r = api("POST", "/api/sd/note", {"rid": "../../admin", "text": "x"})
     check(c == 400, "only real ticket IDs are accepted")
+    seen.clear()
+    c, r = api("POST", "/api/sd/create", {"subject": "Routine: Patch Tuesday (due Jan 12)", "description": "Steps:\n☐ Snapshot <VMs>", "group": "IT Core", "tech": {"id": "160433000037182996"}, "due": "2027-01-12"})
+    made = [s for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
+    body = json.loads(made[-1][2]["input_data"])["request"] if made else {}
+    check(c == 200 and r.get("rid") == "160433000056599001" and r.get("id") == "49001", "Create returns the new ticket's ID and number")
+    check(body.get("group") == {"name": "IT Core"} and body.get("technician") == {"id": "160433000037182996"} and "due_by_time" in body and "&lt;VMs&gt;" in body.get("description", ""), "Create sends group, technician, due date and escaped text")
+    check(set(body) == {"subject", "description", "group", "technician", "due_by_time"}, "Create sends nothing else: " + ",".join(sorted(body)))
+    seen.clear()
+    c, r = api("POST", "/api/sd/create", {"subject": "Routine: access review", "description": "x", "tech": {"name": "Nobody Here"}})
+    made = [json.loads(s[2]["input_data"])["request"] for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
+    check(c == 200 and len(made) == 2 and set(made[-1]) == {"subject", "description"} and "without" in r.get("note", ""), "if Service Desk refuses the extras, it creates it plain and says so")
+    c, r = api("POST", "/api/sd/create", {"subject": "<script>", "description": "x"})
+    check(c == 400, "Create refuses a bad subject")
     c, r = api("POST", "/api/sd/delete", {"rid": "123"})
     check(c == 404, "nothing outside the allowed actions (no delete, no pass-through)")
     json.dump({"people": [], "serviceDesk": {"writes": False}}, open(cfgp, "w"))

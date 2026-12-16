@@ -377,6 +377,8 @@ export interface HubConfig {
     reopenStatus?: string;
     /** Status used to move a ticket to the project backlog from the hub. Default "Closed - Moved to Project". */
     projectStatus?: string;
+    /** Group for tickets the hub creates (routine work). Default: the group most of the team's tickets are in. */
+    group?: string;
   };
   /**
    * Wrike: where the team's project work lives (the sync reads and files work there). handoff: false stops the hub
@@ -481,6 +483,7 @@ export type HubEvent = EventBase &
     | { type: 'config.sprints'; data: { epoch?: string | null; names?: Record<string, { name?: string; theme?: string } | null> } }
     | { type: 'sprint.plan'; item: string; data: { n: number | null } }
     | { type: 'item.dup'; item: string; data: { of?: string | null; notDupOf?: string } }
+    | { type: 'item.sdlink'; item: string; data: { rid: string; id: string } }
     | { type: 'closeout.skip'; item: string; data: { until: string | null; note?: string } }
     | { type: 'item.direct'; item: string; data: { action: DirectiveAction | null; note?: string; to?: string; team?: string } }
     | { type: 'item.direct.done'; item: string; data: { note?: string } }
@@ -559,6 +562,10 @@ export interface WorkItem {
   duplicateOf?: string;
   /** Items the manager said are NOT the same work as this one. */
   notDup?: string[];
+  /** Who created it in the hub (hub-made items only). */
+  createdBy?: string;
+  /** The Service Desk ticket the hub made for it (routine work). Once that ticket syncs in, it takes over. */
+  sdTicket?: { rid: string; id: string };
   /** The sprint this work is planned into, and when (after the sprint started = scope added mid-sprint). */
   sprint?: { n: number; ts: string; by: string };
   /** Wrike card created from a Service Desk ticket: that ticket's id ("SD:48093"). */
