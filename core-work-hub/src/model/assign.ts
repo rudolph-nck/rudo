@@ -24,13 +24,13 @@ export interface PersonLoad {
   lastAssigned?: string;
 }
 
-const OPEN = new Set(['Intake', 'To Do', 'Doing', 'Waiting', 'On Hold']);
+const OPEN = new Set(['Intake', 'To Do', 'Ready', 'Doing', 'Waiting', 'On Hold']);
 
 /** Open, nobody owns it in the hub, and Service Desk has no technician. Ready is left out: that's the pick-up pool. */
 export function unassignedQueue(state: HubState): WorkItem[] {
   const pri = (i: WorkItem) => (i.priority ? PRIORITIES.indexOf(i.priority) : 4);
   return [...state.items.values()]
-    .filter((i) => OPEN.has(i.column) && !i.owner && !i.ownerFromSource)
+    .filter((i) => !i.stale && OPEN.has(i.column) && !i.owner && !i.ownerFromSource)
     .sort((a, b) => pri(a) - pri(b) || (a.created ?? '').localeCompare(b.created ?? ''));
 }
 

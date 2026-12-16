@@ -1,4 +1,8 @@
 import { WinsStrip } from '../components/Wins';
+import { NeedsYou } from '../components/NeedsYou';
+import { PromiseStrip } from '../components/Promises';
+import { intakeItems, unowned } from '../model/decisions';
+import { isAdmin } from '../sections';
 import type { WorkItem } from '../model/types';
 import { TakeoverPanel } from '../components/PriorityAlert';
 import { TeamCloseOuts } from '../components/CloseOut';
@@ -7,11 +11,9 @@ import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
 import { Avatar, BucketDot, download, Icon, PriorityChip, SourceBadge } from '../components/ui';
 import { BUCKET_SERIES, ChartCard, GroupedColumns, Meter, RankedBars, StackedColumns, StackedRows, type Series } from '../components/charts';
-import { overview, shiftStats, STALE_DAYS } from '../model/analytics';
-import { assignStats, closedHistory, funOf, leaderboard, PERIOD_LABEL, type Period } from '../model/fun';
-import { commSummary } from '../model/comms';
-import { addDays, analysts, currentDispatch, findPerson, fmtShiftEnd, fmtShiftStart, fmtShortDate, nextDispatch, offOn, supportNow, todayISO } from '../model/logic';
-import { AWAY_LABEL } from '../model/types';
+import { overview, STALE_DAYS } from '../model/analytics';
+import { assignStats } from '../model/fun';
+import { addDays, analysts, findPerson, fmtShortDate, offOn, todayISO } from '../model/logic';
 import { itemsCsv, toCsv } from '../model/csv';
 import { BUCKETS, BUCKET_LABEL, COLUMN_LABEL, type Bucket } from '../model/types';
 import { useNav } from '../nav';
@@ -54,22 +56,13 @@ export function Overview() {
   const o = useMemo(() => overview(state, { bucket: bucket || undefined, owner: owner || undefined }, weeks), [state, bucket, owner, weeks]);
   const k = o.kpis;
   const { role } = useHub();
-  const [rankPeriod, setRankPeriod] = useState<Period>('month');
   const assign = useMemo(() => assignStats(state), [state]);
-  // Unassigned: open work with no hub owner and no Service Desk technician.
-  // Counted the way Service Desk counts it: no technician in Service Desk, even if the hub has an owner.
-  const allUnassigned = useMemo(() => [...state.items.values()].filter((i) => isUnassigned(state.config, i)), [state]);
-  const unassigned = allUnassigned.filter((i) => i.source === 'SD');
-  const otherUnowned = allUnassigned.length - unassigned.length;
-  const hubOnly = unassigned.filter((i) => !!i.owner).length;
-  const oldestUnassigned = unassigned.length ? Math.max(...unassigned.map((i) => (Date.now() - new Date(i.created).getTime()) / 864e5)) : 0;
-  const ranking = useMemo(() => leaderboard(state, rankPeriod), [state, rankPeriod]);
-  const history = useMemo(() => closedHistory(state, 6), [state]);
-  const showRanks = funOf(cfg).leaderboard || role === 'manager' || role === 'viewer';
+  // One definition of "no owner" everywhere (see model/decisions.ts); Intake is counted on its own.
+  const noOwnerN = useMemo(() => unowned(state).length, [state]);
+  const intakeN = useMemo(() => intakeItems(state).length, [state]);
+  // Owned in the hub but still with no technician in Service Desk: set it there too.
+  const sdNoTech = useMemo(() => [...state.items.values()].filter((i) => isUnassigned(state.config, i) && i.source === 'SD' && !!i.owner).length, [state]);
   const hrs = (h?: number) => (h === undefined ? '—' : h < 1 ? `${Math.round(h * 60)}m` : `${Math.round(h)}h`);
-  const disp = currentDispatch(cfg);
-  const sup = supportNow(state);
-  const next = nextDispatch(cfg);
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '—';
   const delta = k.doneThisWeek - k.doneLastWeek;
   const fmtWeek = (w: string) => new Date(w + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -98,8 +91,8 @@ export function Overview() {
           <button className="btn sm primary" onClick={() => go('report')}><Icon name="log" size={16} /> Monthly report</button>
         </div>
       </div>
-      <WinsStrip />
-      <OutsideTeamWrike items={[...state.items.values()].filter((i) => i.outsideTeam && i.column !== 'Done' && !i.sourceClosed)} />
+      {isAdmin(role) && <NeedsYou />}
+      <PromiseStrip />
 
       <div className="toolbar" role="group" aria-label="Filters">
         <div className="seg" role="group" aria-label="Bucket">
@@ -152,93 +145,20 @@ export function Overview() {
           })()}
         </section>
         <div className="stat-grid">
-          <button className="stat2 stat-link" onClick={() => go('tickets', 'unassigned')} title="Open Service Desk tickets with no technician, counted the way Service Desk counts them: click for the list">
-            <div className="l">Unassigned</div>
-            <div className="v">{unassigned.length}</div>
-            <div className={`n ${unassigned.length ? (oldestUnassigned >= 1 ? 'bad' : 'warn') : 'ok'}`}>
-              <Icon name={unassigned.length ? 'bell' : 'check'} size={13} />
-              {unassigned.length ? `no technician in Service Desk · oldest ${oldestUnassigned >= 1 ? `${Math.floor(oldestUnassigned)} day${Math.floor(oldestUnassigned) === 1 ? '' : 's'}` : 'today'}${hubOnly ? ` · ${hubOnly} owned in the hub only: set the technician in Service Desk` : ''}` : 'Every Service Desk ticket has a technician'}{otherUnowned ? ` · plus ${otherUnowned} Wrike/hub item${otherUnowned === 1 ? '' : 's'} with no owner` : ''}
+          <button className="stat2 stat-link" onClick={() => go('assign')} title="Graded open work with no owner in the hub and no technician in Service Desk. Intake is counted separately.">
+            <div className="l">No owner</div>
+            <div className="v">{noOwnerN}</div>
+            <div className={`n ${noOwnerN ? 'warn' : 'ok'}`}>
+              <Icon name={noOwnerN ? 'bell' : 'check'} size={13} />
+              {noOwnerN ? 'graded work nobody owns' : 'All graded work has an owner'}{intakeN ? ` · ${intakeN} in Intake to grade` : ''}{sdNoTech ? ` · ${sdNoTech} owned here but not in Service Desk` : ''}
             </div>
           </button>
           <Stat label="Doing vs WIP slots" value={`${k.doing}`} unit={` / ${k.slots}`} note={k.doing > k.slots ? 'Over the team’s WIP' : `${k.slots - k.doing} slots free`} tone={k.doing > k.slots ? 'bad' : 'ok'} icon={k.doing > k.slots ? 'bell' : 'check'} />
           <Stat label="Closed this week" value={k.doneThisWeek} note={`${delta >= 0 ? '+' : ''}${delta} vs last week · ${k.openedThisWeek} opened`} />
           <Stat label="Held up" value={k.held} note={`Waiting, on hold, or Doing with no update in ${STALE_DAYS}+ days`} tone={k.held ? 'warn' : 'ok'} />
-          {(() => {
-            const c = commSummary(state);
-            return (
-              <Stat
-                label="Communication standard"
-                value={`${c.pct}%`}
-                unit=" on time"
-                note={c.late ? `${c.late} late · ${c.escalated} escalated · ${c.firstOverdue} awaiting first response` : `All ${c.tracked} open tickets on time`}
-                tone={c.escalated ? 'bad' : c.late ? 'warn' : 'ok'}
-                icon={c.late ? 'bell' : 'check'}
-              />
-            );
-          })()}
           <Stat label="Cycle time (median)" value={d1(k.medianCycle)} unit=" days" note={`Start → done, last 30 days · lead time ${d1(k.medianLead)}d`} />
-          <Stat label="Past SLA due date" value={k.slaOverdue} note={k.slaOverdue ? 'Service Desk due-by has passed' : 'Nothing past its due-by'} tone={k.slaOverdue ? 'warn' : 'ok'} icon={k.slaOverdue ? 'clock' : 'check'} />
         </div>
-        <section className="panel rota-mini" aria-label="Support rotation">
-          <div className="l">On support now</div>
-          {disp ? (
-            <>
-              <div className="row" style={{ marginTop: 8 }}>
-                <Avatar user={disp.analyst} config={cfg} size="lg" />
-                <div>
-                  <div style={{ fontWeight: 800, fontSize: 16 }}>{name(disp.analyst)}</div>
-                  <div className="small muted">until {fmtShiftEnd(cfg, disp)}</div>
-                  {sup.covering && sup.analyst && <div className="small"><span className="strong">{name(sup.analyst)}</span> covering · {sup.away ? `${AWAY_LABEL[sup.away.kind].toLowerCase()} until ${new Date(sup.away.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'off today'}</div>}
-                </div>
-              </div>
-              {(() => {
-                const st = shiftStats(state, disp.analyst, disp.from, todayISO());
-                return (
-                  <div className="shift-stats" aria-label="This shift so far">
-                    <div><strong>{st.cameIn}</strong><span>came in</span></div>
-                    <div><strong>{st.triaged}</strong><span>triaged</span></div>
-                    <div><strong>{st.closed}</strong><span>closed</span></div>
-                  </div>
-                );
-              })()}
-              <dl className="kv small" style={{ gridTemplateColumns: '84px 1fr', marginTop: 12 }}>
-                <dt>Backup</dt><dd>{sup.backup ? name(sup.backup) : '—'}</dd>
-                <dt>Escalation</dt><dd>{name(disp.escalation)}</dd>
-                <dt>Next up</dt><dd>{next ? `${name(next.analyst)} · ${fmtShiftStart(cfg, next)}` : '—'}</dd>
-              </dl>
-            </>
-          ) : (
-            <p className="small muted">No rotation set.</p>
-          )}
-          <button className="btn sm ghost" style={{ marginTop: 'auto', alignSelf: 'flex-start' }} onClick={() => go('rotation')}>Full schedule →</button>
-        </section>
       </div>
-
-      <div className="viz-grid">
-        <ChartCard
-          title="Flow: opened vs closed"
-          sub={`Per week, last ${weeks} weeks. Closed above opened means the backlog is shrinking.`}
-          legend={FLOW}
-          table={{ head: ['Week of', 'Opened', 'Closed'], rows: o.flow.map((f) => [fmtWeek(f.week), f.opened, f.closed]) }}
-        >
-          <GroupedColumns
-            label={`Opened and closed per week for the last ${weeks} weeks`}
-            series={FLOW}
-            data={o.flow.map((f) => ({ label: fmtWeek(f.week), tip: `Week of ${fmtWeek(f.week)}`, values: { opened: f.opened, closed: f.closed } }))}
-          />
-        </ChartCard>
-        <ChartCard
-          title="Where the work is"
-          sub="Open items by column and bucket. Select a row to open the board."
-          legend={BUCKET_SERIES}
-          table={{ head: ['Column', ...BUCKET_SERIES.map((s) => s.label), 'Total'], rows: o.byColumn.map((r) => [COLUMN_LABEL[r.column], ...r.parts.map((p) => p.value), r.total]) }}
-        >
-          <StackedRows label="Open items by column, stacked by bucket" series={BUCKET_SERIES} rows={o.byColumn.map((r) => ({ ...r, label: COLUMN_LABEL[r.column] }))} onRow={(l) => (l === 'Intake' ? go('triage') : go('board'))} />
-        </ChartCard>
-      </div>
-
-      <TakeoverPanel />
-      <TeamCloseOuts />
 
       <section className="panel" aria-labelledby="team-h">
         <div className="viz-head">
@@ -334,6 +254,37 @@ export function Overview() {
         </ChartCard>
       </div>
 
+      <div id="ov-takeovers">
+      <TakeoverPanel />
+      <TeamCloseOuts />
+
+      </div>
+
+      <details className="ov-more">
+        <summary><strong>Flow and workload charts</strong> <span className="small muted">opened vs closed, where the work is, age, systems, time to assign</span></summary>
+      <div className="viz-grid">
+        <ChartCard
+          title="Flow: opened vs closed"
+          sub={`Per week, last ${weeks} weeks. Closed above opened means the backlog is shrinking.`}
+          legend={FLOW}
+          table={{ head: ['Week of', 'Opened', 'Closed'], rows: o.flow.map((f) => [fmtWeek(f.week), f.opened, f.closed]) }}
+        >
+          <GroupedColumns
+            label={`Opened and closed per week for the last ${weeks} weeks`}
+            series={FLOW}
+            data={o.flow.map((f) => ({ label: fmtWeek(f.week), tip: `Week of ${fmtWeek(f.week)}`, values: { opened: f.opened, closed: f.closed } }))}
+          />
+        </ChartCard>
+        <ChartCard
+          title="Where the work is"
+          sub="Open items by column and bucket. Select a row to open the board."
+          legend={BUCKET_SERIES}
+          table={{ head: ['Column', ...BUCKET_SERIES.map((s) => s.label), 'Total'], rows: o.byColumn.map((r) => [COLUMN_LABEL[r.column], ...r.parts.map((p) => p.value), r.total]) }}
+        >
+          <StackedRows label="Open items by column, stacked by bucket" series={BUCKET_SERIES} rows={o.byColumn.map((r) => ({ ...r, label: COLUMN_LABEL[r.column] }))} onRow={(l) => (l === 'Intake' ? go('triage') : go('board'))} />
+        </ChartCard>
+      </div>
+
       <div className="viz-grid">
         <ChartCard
           title="Age of open work"
@@ -382,40 +333,10 @@ export function Overview() {
         </section>
       </div>
 
-      {showRanks && (
-        <section className="panel" aria-labelledby="ranks-h">
-          <div className="panel-head">
-            <h2 id="ranks-h" className="grow">Closed tickets by person</h2>
-            <div className="seg" role="radiogroup" aria-label="Ranking period">
-              {(['week', 'month', 'quarter', 'year', 'all'] as Period[]).map((p) => (
-                <button key={p} role="radio" aria-checked={rankPeriod === p} onClick={() => setRankPeriod(p)}>{PERIOD_LABEL[p].replace('This ', '')}</button>
-              ))}
-            </div>
-          </div>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr><th>#</th><th>Person</th><th className="num">Closed</th><th className="num">Points</th><th className="num">On time</th><th className="num">P1s</th><th className="num">Backlog</th>{history.cols.map((c) => <th key={c} className="num small">{c}</th>)}</tr>
-              </thead>
-              <tbody>
-                {ranking.map((r, n) => (
-                  <tr key={r.user}>
-                    <td>{n + 1}</td>
-                    <td><div className="row"><Avatar user={r.user} config={cfg} />{name(r.user)}</div></td>
-                    <td className="num"><strong>{r.closes}</strong></td>
-                    <td className="num">{r.points}</td>
-                    <td className="num">{r.closes ? `${r.onTimePct}%` : ''}</td>
-                    <td className="num">{r.p1 || ''}</td>
-                    <td className="num">{r.backlog || ''}</td>
-                    {(history.rows.find((h) => h.user === r.user)?.counts ?? []).map((c, i) => <td key={i} className="num muted">{c || ''}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="small muted" style={{ margin: '8px 16px 14px' }}>Credit goes to the owner when the ticket closed. Points: P1 8, P2 5, P3 3, P4 2; +2 closed within target; +3 backlog. Former team members' closes count toward team goals only.</p>
-        </section>
-      )}
+      </details>
+      <WinsStrip />
+
+      <OutsideTeamWrike items={[...state.items.values()].filter((i) => i.outsideTeam && i.column !== 'Done' && !i.sourceClosed)} />
     </div>
   );
 }

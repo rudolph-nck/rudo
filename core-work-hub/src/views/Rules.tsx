@@ -109,7 +109,7 @@ export function Rules() {
         )}
       </section>
 
-      <Rule open title={`Unassigned in Service Desk: ${rec.open.length}`} plain="Counted the way Service Desk counts it: an open Service Desk ticket with no technician is unassigned, even when someone owns it in the hub. This is the number on the dashboard.">
+      <Rule open title={`Unassigned in Service Desk: ${rec.open.length}`} plain="Counted the way Service Desk counts it: an open Service Desk ticket with no technician is unassigned, even when someone owns it in the hub. The dashboard’s No owner tile is different: graded work nobody owns anywhere; tickets owned here but with no technician in Service Desk show in that tile’s note.">
         <table className="rules-table">
           <tbody>
             <tr><th scope="row">No technician in the Service Desk export (any status)</th><td><strong>{rec.noTech.length}</strong></td></tr>

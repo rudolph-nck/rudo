@@ -1,0 +1,47 @@
+// Browser test: Needs you inbox, promise strip, My work focus-first + row menu + waiting on others. Run after `npm run build`.
+const { chromium } = require('playwright');
+const file = 'file://' + require('path').resolve(__dirname, '../../dist/index.html');
+const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(file + '?demo&as=nick');
+  await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.demo.')).forEach((k) => localStorage.removeItem(k)));
+  await p.reload(); await p.waitForSelector('[data-testid="needs-you"]');
+  const ny = p.locator('[data-testid="needs-you"]');
+  const nyBox = await ny.boundingBox();
+  check(nyBox && nyBox.y < 300, 'Needs you is at the top of the Overview');
+  const keys = await ny.locator('.ny-row').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+  check(keys.includes('intake'), 'Intake waiting to be graded is listed');
+  await ny.locator('.ny-row[data-key="intake"]').click();
+  await p.waitForTimeout(300);
+  check(/#\/triage/.test(p.url()), 'clicking a row opens that page (Intake)');
+  await p.goto(file + '?demo&as=nick#/overview'); await p.waitForSelector('[data-testid="promises"]');
+  const labels = await p.locator('[data-testid="promises"]').innerText();
+  check(/Closed within target/.test(labels) && /Past target now/.test(labels) && /Requester updates on time/.test(labels), 'promise strip uses the same labels');
+  check(!/Leaderboard|Closed tickets by person/.test(await p.locator('main').innerText()), 'no leaderboard on the Overview');
+  check(await p.locator('details.ov-more').evaluate((d) => !d.open), 'charts are folded away by default');
+  await p.goto(file + '?demo&as=nick#/standup'); await p.waitForSelector('h1');
+  check((await p.locator('[data-testid="promises"]').count()) === 1, 'Stand-up shows the same promise strip');
+
+  const w = await b.newPage({ viewport: { width: 1280, height: 900 } });
+  w.on('pageerror', (e) => errs.push(e.message));
+  await w.goto(file + '?demo&as=trey'); await w.waitForSelector('[data-testid="focus-plan"]');
+  const focusY = (await w.locator('[data-testid="focus-plan"]').boundingBox()).y;
+  check(focusY < 600, `My work opens on the focus plan, near the top (${Math.round(focusY)}px)`);
+  check((await w.locator('[data-testid="needs-you"]').count()) === 0, 'analysts don’t get the manager inbox');
+  const acts = w.locator('[data-testid="focus-plan"] .mw-row .mw-acts').first();
+  check((await acts.locator('button.btn').count()) <= 1, 'each row has one main action');
+  await acts.locator('button.menu-btn').click();
+  const items = await w.locator('.menu.floating [role=menuitem]').allInnerTexts();
+  check(items.some((t) => /Log update/.test(t) || /Mark done/.test(t)), 'the … menu holds the other actions');
+  check(items.some((t) => /^(Ready|Doing|Waiting|On Hold|Done)/.test(t.trim())), 'and still has Move to');
+  await w.keyboard.press('Escape');
+  check(!/day \d+ of \d+/i.test(await w.locator('main').innerText()), 'no "day 22 of 3" wording');
+  const parked = await w.locator('[data-testid="waiting-on"] .mw-row').count();
+  console.log('     waiting-on rows:', parked);
+  console.log('errors', errs);
+  if (errs.length) process.exitCode = 1;
+  await b.close();
+})();

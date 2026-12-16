@@ -1,6 +1,6 @@
 # Core Work Hub — Administrator Setup Guide
 
-For the person setting up the hub for IT Core (shared folder, permissions, Service Desk API key, scheduled sync, Teams). Allow about an hour. Nothing is hosted: the hub is one web page in a shared folder. Each person opens it from a **desktop icon** that starts a small Python helper on their own PC; the helper reads and writes the shared folder for the page. (Opening the page directly in Edge still works as a fallback, see step 5b.)
+For the person setting up the hub for IT Core (shared folder, permissions, Service Desk API key, scheduled sync, Teams). Allow about an hour. Nothing is hosted: the hub is one web page in a shared folder. Each person opens it from a **desktop icon** that starts a small Python helper on their own PC; the helper reads and writes the shared folder for the page. (Opening the page directly in Edge still works as a view-only fallback, see step 5b.)
 
 ---
 
@@ -48,16 +48,23 @@ CoreWorkHub-v1.x/
 ## 3. Create the shared folder and set permissions
 
 1. Create the folder, e.g. `\\fileserver\IT\CoreWorkHub`.
-2. Set NTFS permissions (replace the group and account names):
+2. Set NTFS permissions with `Set-HubPermissions.ps1` (in the package's `deploy` folder). Replace the group and account names. It previews first; nothing changes until you add `-Apply`.
 
 ```powershell
-$path = '\\fileserver\IT\CoreWorkHub'
-icacls $path /inheritance:r
-icacls $path /grant:r 'DOMAIN\IT-Core:(OI)(CI)M'        # team: modify
-icacls $path /grant:r 'DOMAIN\matt.username:(OI)(CI)RX' # Matt: read only
-icacls $path /grant:r 'DOMAIN\Domain Admins:(OI)(CI)F'  # admins
-icacls $path
+.\Set-HubPermissions.ps1 -HubFolder 'I:\Core\Hub' -Team 'DOMAIN\IT-Core' -Managers 'DOMAIN\nick.username' -Viewers 'DOMAIN\matt.username'
+# looks right? run it again with -Apply
 ```
+
+What it sets:
+
+| Who | Can |
+|---|---|
+| Team | Read everything. Create their own `changes\<username>.jsonl` and add to it. They can't edit or delete anyone else's file, or delete their own. |
+| Managers | Also change `index.html`, `app\`, `hub-config.json` (Settings) and `tickets.json` (CSV import, sync). The sync's scheduled task must run as a manager. |
+| Viewers | Read only. |
+| SYSTEM, Administrators | Full control. |
+
+So Settings, CSV import and app updates work only for managers; for everyone else the hub shows "Could not save" if they try. A lead who edits Settings must be in `-Managers`. Before changing anything, the script saves the current permissions to `%LOCALAPPDATA%\CoreWorkHub\hub-acl-backup-<time>.txt`, and prints the `-Restore` command that puts them back. Run it again after adding someone new to the team only if the team isn't a group. Share permissions stay as they are; they must give the team at least Change.
 
 Nobody else needs access. The folder's normal backup covers the hub; `changes/` files are append-only, so history is never overwritten.
 
@@ -102,13 +109,15 @@ Notes:
 - If Python isn't found, the .bat shows a message. Install Python 3.8+ (tick “Add python.exe to PATH”) and try again.
 - Security review (for Lee): the helper binds to `127.0.0.1` only, refuses requests from other websites (Origin check) and requests without the random per-launch key, can read only `hub-config.json`, `tickets.json` and `changes\*.jsonl`, and can write only `hub-config.json` / `tickets.json` (Nick's settings, imports) and the person's **own** change file. It holds no passwords or API keys. Log: `%LOCALAPPDATA%\CoreWorkHub\launcher.log`.
 
-### 5b. Fallback: open the page directly in Edge (no Python)
+### 5b. Fallback: open the page directly in Edge (no Python, view only)
+
+The Edge fallback can look but not change anything (the sidebar shows **Read-only**). Use it on a PC without Python, or to check the board quickly. All changes go through the desktop icon.
 
 1. Open `\\fileserver\IT\CoreWorkHub\index.html` in Edge.
-2. Click **Choose the shared folder**, select the CoreWorkHub folder, and **Allow** edits (tick “Allow on every visit” if offered).
+2. Click **Choose the shared folder**, select the CoreWorkHub folder, and **Allow** it to view files (tick “Allow on every visit” if offered).
 3. Pick your name from the list (remembered on that PC).
 
-**If Edge blocks it:** the File System Access API is controlled by Edge policies. Ask the endpoint team to allow it for the hub’s address, using the policies `FileSystemReadAskForUrls` and `FileSystemWriteAskForUrls` (add `file:///` or the hub’s exact `file://` address), or set `DefaultFileSystemReadGuardSetting` / `DefaultFileSystemWriteGuardSetting` to **Ask (3)**. Confirm current policy names in Microsoft’s Edge policy reference.
+**If Edge blocks it:** the File System Access API is controlled by Edge policies. Ask the endpoint team to allow it for the hub’s address, using the policy `FileSystemReadAskForUrls` (add `file:///` or the hub’s exact `file://` address), or set `DefaultFileSystemReadGuardSetting` to **Ask (3)**. Confirm current policy names in Microsoft’s Edge policy reference.
 
 ## 5c. Interim (no API yet): automatic import of the hourly export
 
@@ -331,8 +340,8 @@ Replace `index.html` (and the `app\` folder, if the release notes say it changed
 
 - **Stored:** ticket metadata only (ID, subject, status, technician, dates, SLA, department, sub-category). No descriptions or notes. Card/account-number patterns in subjects are masked.
 - **Token:** only in Credential Manager on the sync PC; read-only technician.
-- **Access:** NTFS on the folder (IT Core modify, Matt read).
-- **Identity:** with the desktop icon, from the Windows sign-in (each helper writes only its own user's file). In the Edge fallback, people pick their name from a fixed list (honor system). Either way the change file’s owner on disk shows who wrote it, and the **Audit log** shows every change with before → after.
+- **Access:** NTFS on the folder, set by `Set-HubPermissions.ps1`: the team reads everything and adds only to its own change file; only managers change the app, Settings and `tickets.json`; Matt reads only.
+- **Identity:** with the desktop icon, from the Windows sign-in (each helper writes only its own user's file). The Edge fallback (no desktop icon) is view only: it can't make changes, because there the name is picked from a list rather than taken from the Windows sign-in. The change file’s owner on disk shows who wrote it, and the **Audit log** shows every change with before → after.
 - **Avatars:** people can pick a colour, emoji or photo for themselves (never for someone else). A photo is cropped and shrunk to 128 px (about 10 KB) and stored in that person's change file. “Use my Windows picture” reads only the account picture Windows keeps for the signed-in user (`C:\Users\Public\AccountPictures\<SID>` or `%APPDATA%\Microsoft\Windows\AccountPictures`); it is not uploaded anywhere else.
 - **Backups:** covered by the share’s backup. Size grows slowly (a few MB a year).
 
@@ -346,7 +355,8 @@ Replace `index.html` (and the `app\` folder, if the release notes say it changed
 | “Sync problem”, or the hub stops updating | In the hub: your picture → **Restart the connection** (a fresh helper opens a new window). If the page can't reach the helper: Start menu → **Restart Core Work Hub**, or double-click the desktop icon (it ends a helper that isn't answering and starts a new one). To stop it completely: Start menu → **Stop Core Work Hub**. Nothing is lost: changes are already saved in the shared folder. |
 | “Open this page in Microsoft Edge” | Edge fallback only: it was opened in another browser. Use Edge. |
 | Folder prompt every time (fallback) | Choose “Allow on every visit”; or the Edge policy resets permissions (see step 5). |
-| “Could not save your change” | The person lacks Modify on the folder (Matt is read-only by design). |
+| “Could not save your change” | Moving cards etc.: the person can't write their own `changes\<username>.jsonl` (rerun `Set-HubPermissions.ps1`; Matt is read-only by design). Settings or CSV import: only managers can, by design. |
+| “Read-only” in the sidebar, in Edge | The Edge fallback is view only. Open the hub from the desktop icon to make changes. |
 | Auto-import shows “over 3 hours old” | The hourly export or the copy task stopped. Check `%LOCALAPPDATA%\CoreWorkHub\export-copy.log` and that OneDrive is syncing. |
 | No tickets / stale tickets | Check `%LOCALAPPDATA%\CoreWorkHub\sync.log` on the sync PC; run the sync with `-Test`. |
 | Cloud: “Zoho refused: invalid_code” | The grant code expired (10 min) or was used. Generate a new one and rerun `Connect-ZohoServiceDesk.ps1` straight away. |

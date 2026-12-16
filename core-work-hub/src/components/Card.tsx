@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
-import { ageOf, dayNo } from '../model/priority';
+import { ageOf, dayNo, pastBy } from '../model/priority';
 import { CSS } from '@dnd-kit/utilities';
 import { useHub } from '../store/hub';
 import { useUi } from './actions';
@@ -157,7 +157,7 @@ function AgeChip({ item }: { item: WorkItem }) {
   const a = state.config.features?.priorities === false ? undefined : ageOf(state, item);
   if (!a || a.stage === 'ok' || a.stage === 'waiting') return null;
   const late = a.stage === 'past' || a.stage === 'double';
-  const label = `Day ${late ? Math.max(dayNo(a), a.target + 1) : dayNo(a)} of ${a.target}`;
+  const label = late ? pastBy(a) : `Day ${dayNo(a)} of ${a.target}`;
   return (
     <span className={`chip ${late ? 'bad' : 'warn'}`} title={`${a.priority} target: ${a.target} business day${a.target === 1 ? '' : 's'}${a.backlog ? ' (clock started on the standard’s start date)' : ''}. Due ${a.due.toLocaleString()}.${a.raised ? ` Aging raised it to ${a.effective}.` : ''}${item.bumps ? ` Bumped ${item.bumps}×.` : ''}`}>
       {label}{a.raised ? ` · ↑${a.effective}` : ''}
@@ -165,8 +165,8 @@ function AgeChip({ item }: { item: WorkItem }) {
   );
 }
 
-/** "Move to…" menu: the keyboard/touch alternative to dragging. */
-function MoveMenu({ item }: { item: WorkItem }) {
+/** "Move to…" menu: the keyboard/touch alternative to dragging. `actions` adds quick actions above the moves (My work). */
+export function MoveMenu({ item, actions = [] }: { item: WorkItem; actions?: { label: string; run: () => void }[] }) {
   const { readOnly } = useHub();
   const { requestMove, openItem } = useUi();
   const [pos, setPos] = useState<{ top: number; left: number }>();
@@ -215,6 +215,10 @@ function MoveMenu({ item }: { item: WorkItem }) {
       {pos &&
         createPortal(
           <div ref={menu} className="menu floating" role="menu" style={{ top: pos.top, left: pos.left }} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { close(); btn.current?.focus(); } }}>
+            {actions.map((a) => (
+              <button key={a.label} role="menuitem" onClick={() => { close(); a.run(); }}>{a.label}</button>
+            ))}
+            {actions.length > 0 && <div className="nav-sep" />}
             <div className="menu-label">Move to</div>
             {COLUMNS.filter((c) => c !== item.column).map((c) => (
               <button

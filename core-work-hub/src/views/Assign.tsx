@@ -94,7 +94,7 @@ export function Assign() {
       ) : (
         <>
           <section className="panel bulk-bar" aria-label="Summary" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <div className="row wrap" style={{ gap: 8 }}><strong>{queue.length} unassigned</strong></div>
+            <div className="row wrap" style={{ gap: 8 }}>{(() => { const n = queue.filter((i) => i.column === 'Intake').length; return <><strong data-testid="assign-noowner">{queue.length - n} with no owner</strong>{n ? <span className="small muted">plus {n} still in Intake (grading sets the owner)</span> : null}</>; })()}</div>
             <div className="row wrap" style={{ gap: 8, marginLeft: 'auto' }}>
               <button className="btn primary" disabled={!canAct || busy} onClick={() => void assign(queue)}>
                 <Icon name="check" size={16} /> {busy ? 'Assigning…' : `Assign all ${queue.length} as shown`}

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { addBusinessDays, commStatus, commTemplate, fmtBusiness, standardOf, type CommKind, type CommStatus } from '../model/comms';
 import { findPerson, todayISO } from '../model/logic';
+import { responseTargets } from '../model/priority';
 import type { NewEvent, WorkItem } from '../model/types';
 import { Icon, Modal, Tip, toast } from './ui';
 
@@ -179,6 +180,7 @@ export function CommSection({ item }: { item: WorkItem }) {
   const st = commStatus(state, item);
   if (!st) return null;
   const std = standardOf(state.config);
+  const tg = responseTargets(state.config);
   const name = (u?: string) => findPerson(state.config, u)?.name ?? u ?? '—';
   return (
     <section className="stack">
@@ -199,8 +201,8 @@ export function CommSection({ item }: { item: WorkItem }) {
         <dt>Target</dt>
         <dd className="small">
           {st.critical
-            ? `P1: first response within ${std.p1FirstResponseHours} business hours, then updates every ${std.p1UpdateHours} business hours until resolved.`
-            : `First response within ${std.firstResponseBusinessDays} business day, then updates at least every ${std.updateBusinessDays} business days.`}
+            ? `P1: first response within ${tg.p1First}, then updates every ${tg.p1Update} until resolved.`
+            : `First response within ${tg.first}, then updates at least every ${tg.update}.`}
         </dd>
       </dl>
       {(item.commLog ?? []).length > 0 && (

@@ -29,7 +29,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const board = await open('nick', 'board');
   check((await board.locator('.card .chip', { hasText: /Escalated|late|due/ }).count()) >= 1, 'cards show communication status');
   const ov = await open('nick', 'overview');
-  check(/% on time/.test(await ov.locator('.stat2', { hasText: 'Communication standard' }).innerText()), 'Overview shows the communication standard');
+  check(/\d+%/.test(await ov.locator('[data-testid="promises"] .promise', { hasText: 'Requester updates on time' }).innerText()), 'Overview shows the communication standard (promise strip)');
   console.log('errors', errs);
   if (errs.length) process.exitCode = 1;
   await b.close();

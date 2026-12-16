@@ -1,6 +1,6 @@
 // My work: what someone owns, what needs their attention first, and when things are due. Pure, so it's unit-tested.
 import type { HubState, WorkItem } from './types';
-import { ageOf, dayNo, isOpen, priorityStandardOf, type Age } from './priority';
+import { ageOf, dayNo, isOpen, pastBy, priorityStandardOf, type Age } from './priority';
 import { commStatus, type CommStatus } from './comms';
 import { addDays, doingFor, isOverdue, personWipLimit, todayISO } from './logic';
 
@@ -43,7 +43,7 @@ export function describeItem(state: HubState, i: WorkItem, now = new Date()): My
   else if (!comm && isOverdue(i, today)) r.push({ key: 'comm', label: 'Update overdue', tone: 'bad' });
   if (age?.commitment?.missed) r.push({ key: 'missed', label: 'Missed commitment', tone: 'bad' });
   else if (age?.commitment && age.commitment.date === today) r.push({ key: 'promised', label: 'Promised today', tone: 'warn' });
-  if (age && !age.backlog && (age.stage === 'past' || age.stage === 'double')) r.push({ key: 'past', label: `Past target · day ${dayNo(age)} of ${age.target}`, tone: 'bad' });
+  if (age && !age.backlog && (age.stage === 'past' || age.stage === 'double')) r.push({ key: 'past', label: `${pastBy(age)[0].toUpperCase()}${pastBy(age).slice(1)}`, tone: 'bad' });
   else if (age && !age.backlog && age.stage !== 'waiting' && todayISO(age.due) === today) r.push({ key: 'dueToday', label: `Due today · day ${dayNo(age)} of ${age.target}`, tone: 'warn' });
   else if (age && !age.backlog && age.stage === 'risk') r.push({ key: 'risk', label: `At risk · day ${dayNo(age)} of ${age.target}`, tone: 'warn' });
   if ((i.bumps ?? 0) >= ps.bumpFlag) r.push({ key: 'bumped', label: `Bumped ${i.bumps}×`, tone: 'warn' });

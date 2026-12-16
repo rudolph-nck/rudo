@@ -126,6 +126,11 @@ export function ageOf(state: HubState, i: WorkItem, now = new Date()): Age | und
 
 /** "Day N" as people count it: the Nth business day on the clock (at least day 1). */
 export const dayNo = (a: Pick<Age, 'dayOf'>) => Math.max(1, Math.ceil(a.dayOf - 1e-9));
+/** "3 days past target" (business days), instead of "day 6 of 3", which reads like a bug. */
+export const pastBy = (a: Pick<Age, 'dayOf' | 'target'>) => {
+  const n = Math.max(1, dayNo(a) - a.target);
+  return `${n} day${n === 1 ? '' : 's'} past target`;
+};
 
 // ---------------------------------------------------------------- stand-up list
 
@@ -178,7 +183,7 @@ export function standup(state: HubState, now = new Date()): Standup {
   const label = (r: StandupRow) => {
     const a = r.age;
     if (a.priority === 'P1') return `P1 open, business day ${dayNo(a)}`;
-    if (a.stage === 'double' || a.stage === 'past') return `Day ${Math.max(dayNo(a), a.target + 1)} of ${a.target}${a.raised ? `: raised to ${a.effective}` : ''}`;
+    if (a.stage === 'double' || a.stage === 'past') return `${pastBy(a)[0].toUpperCase()}${pastBy(a).slice(1)} (${a.target}-day target)${a.raised ? `: raised to ${a.effective}` : ''}`;
     return `Day ${dayNo(a)} of ${a.target}`;
   };
   // Backlog tickets (opened before the start date) are worked down against a weekly goal instead of all going
@@ -319,4 +324,21 @@ export function standupText(state: HubState, s: Standup, now = new Date()): stri
   if (s.comm.late) out.push(`Communication standard: ${s.comm.late} update${s.comm.late === 1 ? '' : 's'} late (${s.comm.escalated} escalated).`, '');
   if (s.backlog.total) out.push(`Backlog: ${s.backlog.total} open from before the standard (${PRIORITIES.map((p) => `${s.backlog.byPriority[p]} ${p}`).join(', ')}); ${s.backlog.closedThisWeek} of ${s.backlog.goal} cleared this week.`);
   return out.join('\n').trim();
+}
+
+/** "1 business hour", "2.5 business days": a priority-standard amount in words. */
+export function businessAmount(n: number, unit: 'h' | 'd'): string {
+  const word = unit === 'h' ? 'business hour' : 'business day';
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+/** The first-response and update targets the hub actually enforces, in words. */
+export function responseTargets(c: HubConfig): { p1First: string; p1Update: string; first: string; update: string } {
+  const ps = priorityStandardOf(c);
+  return {
+    p1First: businessAmount(ps.P1.respond, ps.P1.respondUnit),
+    p1Update: businessAmount(ps.P1.update, ps.P1.updateUnit),
+    first: businessAmount(ps.P3.respond, ps.P3.respondUnit),
+    update: businessAmount(ps.P3.update, ps.P3.updateUnit),
+  };
 }

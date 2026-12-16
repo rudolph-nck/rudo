@@ -32,12 +32,12 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const p1Card = n.locator('article.card', { hasText: changedTitle }).first();
   check((await p1Card.locator('.chip.p1').count()) === 1 && /#1/.test(await p1Card.locator('.rank').innerText()), 'the one changed to P1 is ranked #1 in its bucket');
 
-  // Unassigned KPI
+  // No owner KPI: the tile and the Assign page agree
   await n.goto(file + '?demo&as=nick#/overview'); await n.waitForSelector('.stat-link');
   const ua = Number((await n.locator('.stat-link .v').innerText()).trim());
   await n.locator('.stat-link').click();
-  await n.waitForSelector('h1:text("All tickets")');
-  check(Number((await n.locator('.tk-count').innerText()).replace(/\D/g, '')) === ua && (await n.getByLabel('Owner').inputValue()) === '__none' && (await n.getByLabel('Source').inputValue()) === 'SD', `the Unassigned tile (${ua}) opens exactly those tickets`);
+  await n.waitForSelector('[data-testid="assign-noowner"]');
+  check(Number((await n.locator('[data-testid="assign-noowner"]').innerText()).replace(/\D/g, '')) === ua, `the No owner tile (${ua}) opens the Assign page with the same count`);
 
   // Brand theme as the team default
   await n.locator('.profile-wrap .me-btn').click();

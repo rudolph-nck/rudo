@@ -10,7 +10,14 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.demo.')).forEach((k) => localStorage.removeItem(k)));
   await p.reload(); await p.waitForSelector('.hero');
   check((await p.locator('h1').first().innerText()) === 'Overview', 'Nick (manager) lands on the Overview');
-  check((await p.locator('.viz-card svg[role=img]').count()) >= 5, 'charts render');
+  check((await p.locator('[data-testid="needs-you"] .ny-row').count()) > 0, 'Overview opens with what needs Nick');
+  check((await p.locator('[data-testid="promises"] .promise').count()) === 4, 'one strip of promise numbers');
+  const badge = Number((await p.locator('.nav button[data-section="overview"] .badge, .nav button[data-section="overview"] .count').first().innerText().catch(() => '0')).replace(/\D/g, '')) || 0;
+  const rows = await p.locator('[data-testid="needs-you"] .ny-row .ny-n').allInnerTexts();
+  const total = rows.reduce((n, t) => n + (Number(t.replace(/\D/g, '')) || 0), 0);
+  check(!badge || badge === total, `sidebar badge matches the decisions waiting (${badge} vs ${total})`);
+  await p.locator('details.ov-more > summary').click();
+  check((await p.locator('.viz-card svg[role=img]').count()) >= 5, 'charts render (folded under Flow and workload charts)');
   await p.locator('.viz-card rect[tabindex]').first().hover();
   check(await p.locator('.viz-tip').isVisible(), 'hover shows a tooltip');
   const flow = p.locator('section.viz-card', { hasText: 'Flow: opened vs closed' });

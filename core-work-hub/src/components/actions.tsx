@@ -60,7 +60,7 @@ interface PendingOverride {
 }
 
 export function UiProvider({ children }: { children: ReactNode }) {
-  const { state, me, grader, readOnly, commit } = useHub();
+  const { state, me, grader, readOnly, commit, store } = useHub();
   const sdPickup = useSdPickup();
   const [itemId, setItemId] = useState<string>();
   const [itemTab, setItemTab] = useState<'grade' | undefined>();
@@ -87,7 +87,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const requestMove = useCallback(
     async (item: WorkItem, to: Column, opts: MoveOpts = {}): Promise<boolean> => {
       if (readOnly) {
-        toast('Read-only: you can view the board but not change it.');
+        toast(store.kind === 'folder' ? 'View only in Edge: open the hub from your desktop icon to make changes.' : 'Read-only: you can view the board but not change it.');
         return false;
       }
       if (to === item.column && (!isRanked(to) || opts.index === undefined)) return false;

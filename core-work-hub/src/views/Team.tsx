@@ -57,7 +57,7 @@ export function Team() {
                 <div>
                   <div style={{ fontWeight: 800 }}>{p.name}{p.level ? <span className="small muted" style={{ fontWeight: 600 }}> · {LEVEL_LABEL[p.level]}</span> : null}</div>
                   <FocusChip user={p.username} />
-                  {role === 'dispatch' && <span className="chip p3">On dispatch</span>}
+                  {role === 'dispatch' && <span className="chip p3">On support</span>}
                   {role === 'backup' && <span className="chip src">Dispatch backup</span>}
                 </div>
               </div>

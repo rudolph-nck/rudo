@@ -46,7 +46,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
 
   // Re-prioritize down: reason required, logged with requester told / manager aware
   // A P2 a few days past its 3-day target: as a P4 (20-day target, counted from when it opened) it's back on track.
-  const row = past.locator('li.su-row').filter({ hasText: /Day [4-9] of 3/ }).first();
+  const row = past.locator('li.su-row').filter({ hasText: /\b[1-6] days? past target \(3-day target\)/ }).first();
   const title2 = (await row.locator('.su-title').innerText()).trim();
   await row.getByRole('button', { name: 'Priority', exact: true }).click();
   const dlg = p.locator('dialog[open]');

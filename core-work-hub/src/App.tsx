@@ -6,9 +6,7 @@ import { Training } from './views/Training';
 import { PandaHQ } from './views/PandaHQ';
 import { TourHost } from './training/Tour';
 import { lessonsFor } from './training/lessons';
-import { standup } from './model/priority';
 import { ProfileDialog, toAvatarPhoto } from './components/Profile';
-import { isOn } from './model/features';
 import { FeedbackDialog } from './components/Feedback';
 import { OutagePill } from './components/Assist';
 import { CommandPalette, showPalette } from './components/Palette';
@@ -47,6 +45,7 @@ import { Priorities } from './views/Priorities';
 import { TeamScore } from './views/TeamScore';
 import { Notifications, useDesktopAlerts, useNow } from './views/Notifications';
 import { noticesFor } from './model/comms';
+import { decisionsFor, decisionTotal } from './model/decisions';
 import { Audit } from './views/Audit';
 import { Rules } from './views/Rules';
 import { asksForMe } from './model/asks';
@@ -63,7 +62,7 @@ import { Routines, RoutineRunner } from './views/Routines';
 import { Report } from './views/Report';
 import { BulkGrade } from './views/BulkGrade';
 import { MyWork } from './views/MyWork';
-import { canOpen, homeFor, isAdmin, sectionOf, sectionsFor, type Section } from './sections';
+import { canOpen, homeFor, sectionOf, sectionsFor, type Section } from './sections';
 import { myWork } from './model/mywork';
 import { AWAY_LABEL, LEVEL_LABEL } from './model/types';
 
@@ -88,7 +87,8 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
   const disp = currentDispatch(cfg);
   const next = nextDispatch(cfg);
   const sup = supportNow(state, now);
-  const mustDiscuss = useMemo(() => (isAdmin(role) && isOn(cfg, 'standup') ? standup(state, now).mustDiscuss : 0), [state, now, role, cfg]);
+  // The manager's badge is the whole "Needs you" list on the Overview (decisions waiting on them).
+  const needsMe = useMemo(() => (role === 'manager' ? decisionTotal(decisionsFor(state, me, role, now)) : 0), [state, now, role, me]);
   // The intake count is the dispatcher's job; everyone else doesn't need the number staring at them.
   const showIntake = disp?.analyst === me || sup.analyst === me;
   const myFocus = useMemo(() => myWork(state, me, now).focus.length, [state, me, now]);
@@ -97,7 +97,7 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
   const sections = sectionsFor(role, cfg);
   const current = sectionOf(role, view, sectionId, cfg);
   const counts: Record<string, [number, string] | undefined> = {
-    overview: mustDiscuss ? [mustDiscuss, `${mustDiscuss} to discuss at stand-up`] : undefined,
+    overview: needsMe ? [needsMe, `${needsMe} decision${needsMe === 1 ? '' : 's'} waiting on you`] : undefined,
     mine: myFocus + askedOfMe + toApprove ? [myFocus + askedOfMe + toApprove, [myFocus && `${myFocus} need focus`, askedOfMe && `${askedOfMe} teammate${askedOfMe === 1 ? '' : 's'} asking for help`, toApprove && `${toApprove} change${toApprove === 1 ? '' : 's'} to approve`].filter(Boolean).join(' · ')] : undefined,
     board: intake && showIntake ? [intake, `${intake} in intake`] : undefined,
   };
@@ -165,7 +165,7 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
 
       <div className="sidebar-foot">
         {store.kind === 'demo' && <span className="chip warn" style={{ alignSelf: 'flex-start' }}>Demo<span className="lbl">&nbsp;data</span></span>}
-        {readOnly && <span className="chip src" style={{ alignSelf: 'flex-start' }}>Read-only</span>}
+        {readOnly && <span className="chip src" style={{ alignSelf: 'flex-start' }} title={store.kind === 'folder' ? 'Opened in Edge without the desktop icon: you can look but not change anything. Use the desktop icon to make changes.' : undefined}>Read-only</span>}
       </div>
     </aside>
   );
@@ -453,11 +453,12 @@ type Gate =
 
 const params = new URLSearchParams(location.search);
 
+/** The Edge fallback (no desktop icon) is view-only: identity there is a name picked from a list,
+ *  so it can't be trusted to write. Changes go through the desktop icon, which writes as the Windows user. */
 async function openFolder(handle: FileSystemDirectoryHandle): Promise<HubStore> {
-  let rw = (await handle.queryPermission({ mode: 'readwrite' })) === 'granted';
-  if (!rw) rw = (await handle.requestPermission({ mode: 'readwrite' })) === 'granted';
-  if (!rw && (await handle.requestPermission({ mode: 'read' })) !== 'granted') throw new Error('Folder access was not granted.');
-  return new FolderStore(handle, 'folder', rw);
+  if ((await handle.queryPermission({ mode: 'read' })) !== 'granted' && (await handle.requestPermission({ mode: 'read' })) !== 'granted')
+    throw new Error('Folder access was not granted.');
+  return new FolderStore(handle, 'folder', false);
 }
 
 export function App() {
@@ -491,8 +492,6 @@ export function App() {
         if (!fsAccessSupported()) return setGate({ k: 'connect', unsupported: true });
         const h = await loadHandle();
         if (!h) return setGate({ k: 'connect', unsupported: false });
-        const perm = await h.queryPermission({ mode: 'readwrite' });
-        if (perm === 'granted') return withStore(new FolderStore(h, 'folder', true));
         if ((await h.queryPermission({ mode: 'read' })) === 'granted') return withStore(new FolderStore(h, 'folder', false));
         setGate({ k: 'reconnect', handle: h });
       } catch (e) {
@@ -504,7 +503,7 @@ export function App() {
 
   const pick = async () => {
     try {
-      const h = await window.showDirectoryPicker({ id: 'core-work-hub', mode: 'readwrite' });
+      const h = await window.showDirectoryPicker({ id: 'core-work-hub', mode: 'read' });
       await saveHandle(h);
       await withStore(await openFolder(h));
     } catch (e) {
@@ -546,7 +545,7 @@ export function App() {
           {gate.k === 'reconnect' ? (
             <>
               <h1>Reconnect to the shared folder</h1>
-              <p className="muted" style={{ margin: 0 }}>Edge needs your OK once per session to read and write <strong>{gate.handle.name}</strong>. Choose “Allow on every visit” to skip this next time.</p>
+              <p className="muted" style={{ margin: 0 }}>Edge needs your OK once per session to read <strong>{gate.handle.name}</strong>. Choose “Allow on every visit” to skip this next time.</p>
               <button className="btn primary" onClick={async () => { try { await withStore(await openFolder(gate.handle)); } catch (e) { setGate({ k: 'connect', unsupported: false, err: (e as Error).message }); } }}>
                 <Icon name="folder" /> Reconnect to {gate.handle.name}
               </button>
@@ -562,7 +561,7 @@ export function App() {
             <>
               <h1>Connect the shared folder</h1>
               <p className="muted" style={{ margin: 0 }}>
-                Pick the Core Work Hub folder on the shared drive (the folder that holds this page and <code>hub-config.json</code>). Edge asks once and remembers it.
+                Pick the Core Work Hub folder on the shared drive (the folder that holds this page and <code>hub-config.json</code>). Edge asks once and remembers it. In Edge the hub is view only; to make changes, open it from the <strong>Core Work Hub</strong> desktop icon.
               </p>
               {gate.err && <div className="banner error" role="alert">{gate.err}</div>}
               <button className="btn primary" onClick={pick}><Icon name="folder" /> Choose the shared folder</button>

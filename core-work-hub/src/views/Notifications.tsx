@@ -6,6 +6,7 @@ import { LogUpdateDialog, sourceText } from '../components/Comm';
 import { copyAndOpenChannel, digestText, nudgeText, TeamsButton } from '../components/Teams';
 import { fmtBusiness, noticesFor, standardOf, type CommNotice } from '../model/comms';
 import { findPerson } from '../model/logic';
+import { responseTargets } from '../model/priority';
 import type { WorkItem } from '../model/types';
 
 const fmtDue = (d: Date) => d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -31,6 +32,7 @@ export function Notifications() {
   const { openItem } = useUi();
   const now = useNow();
   const std = standardOf(state.config);
+  const tg = responseTargets(state.config);
   const name = (u?: string) => findPerson(state.config, u)?.name ?? u ?? '—';
   const notices = useMemo(() => noticesFor(state, me, now), [state, me, now]);
   const [logging, setLogging] = useState<WorkItem | null>(null);
@@ -43,7 +45,7 @@ export function Notifications() {
         <div>
           <h1>Notifications</h1>
           <div className="sub">
-            Keeps us to the Core Team Communication Standards: first response within 2 business hours (P1) or 1 business day, updates at least weekly (P1: every {std.p1UpdateHours} business hours), and requester follow-ups every {std.followUpHours} hours.
+            Keeps us to the Core Team Communication Standards: first response within {tg.p1First} (P1) or {tg.first} (P3/P4), updates every {tg.p1Update} for P1 and at least every {tg.update} for P3, and requester follow-ups every {std.followUpHours} hours.
           </div>
         </div>
         {typeof Notification !== 'undefined' && (

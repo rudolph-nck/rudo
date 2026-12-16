@@ -45,10 +45,9 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check((await p.locator('#lb-h').innerText()).includes('Only you can see this'), 'Nick still sees the leaderboard, marked private');
 
   // Overview analytics
-  await p.goto(file + '?demo&as=nick#/overview'); await p.waitForSelector('#unassigned-h');
-  check((await p.locator('#ranks-h').count()) === 1, 'Overview has closed tickets by person');
-  await p.locator('section', { has: p.locator('#ranks-h') }).getByRole('radio', { name: 'All time' }).click();
-  check((await p.locator('section', { has: p.locator('#ranks-h') }).locator('tbody tr').count()) >= 6, 'rankings switch period');
+  await p.goto(file + '?demo&as=nick#/overview'); await p.waitForSelector('.hero');
+  check((await p.locator('#ranks-h').count()) === 0, 'the Overview has no closed-by-person ranking (it lives on Panda HQ)');
+  await p.locator('details.ov-more > summary').click();
   check(/Time to assign/.test(await p.locator('main').innerText()), 'Overview shows time to assign');
   {
     const q = await ctx.newPage(); q.on('pageerror', (e) => errs.push(e.message));

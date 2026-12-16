@@ -689,8 +689,10 @@ export function needsAck(state: HubState, me: string, role: Role | undefined) {
     (i) => !i.stale && i.owner && !i.acked && i.column !== 'Done' && i.column !== 'Intake' && (role === 'manager' || role === 'viewer' || i.owner === me),
   );
 }
+/** The hub's one meaning of "no owner": graded, open, nobody owns it here and no team member owns it in the source.
+ *  (Intake is counted separately: grading sets the owner.) The Assign page's graded rows are exactly these. */
 export function noOwner(state: HubState) {
-  return [...state.items.values()].filter((i) => !i.stale && !i.owner && !i.source_owner && i.column !== 'Done' && i.column !== 'Intake');
+  return [...state.items.values()].filter((i) => !i.stale && !i.owner && !i.ownerFromSource && i.column !== 'Done' && i.column !== 'Intake');
 }
 export function readyToClose(state: HubState, me: string, role: Role | undefined) {
   const items = [...state.items.values()];

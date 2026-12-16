@@ -85,7 +85,7 @@ export function Report() {
         <div className="rp-kpis">
           <div><span className="n">{r.closed}</span><span className="l">tickets closed</span>{delta(r.closed, r.prevClosed)}</div>
           <div><span className="n">{r.opened}</span><span className="l">new tickets</span>{delta(r.opened, r.prevOpened, '', false)}</div>
-          <div><span className="n">{r.closed ? `${r.onTime}%` : '—'}</span><span className="l">closed on time</span>{r.prevClosed ? delta(r.onTime, r.prevOnTime, ' pts') : null}</div>
+          <div><span className="n">{r.closed ? `${r.onTime}%` : '—'}</span><span className="l">closed within target</span>{r.prevClosed ? delta(r.onTime, r.prevOnTime, ' pts') : null}</div>
           <div><span className="n">{r.closed ? r.medianDays : '—'}</span><span className="l">median business days to close</span></div>
           <div><span className="n">{r.openStart} → {r.openEnd}</span><span className="l">open tickets, start → end</span></div>
           <div><span className="n">{r.p1}</span><span className="l">P1s resolved</span></div>

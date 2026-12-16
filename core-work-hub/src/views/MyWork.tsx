@@ -2,8 +2,9 @@
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
-import { Icon, Modal, PriorityChip, SourceBadge, toast } from '../components/ui';
+import { Icon, Modal, PriorityChip, SourceBadge, openLink, toast } from '../components/ui';
 import { PointsChip, PointsGuide } from '../components/Points';
+import { MoveMenu } from '../components/Card';
 import { MyTodos, ScratchNotes } from '../components/Todos';
 import { AsksPanel } from '../components/Asks';
 import { ApprovalsPanel } from '../components/Approvals';
@@ -122,13 +123,34 @@ export function MyWork() {
 
   const ack = (i: WorkItem) => commit([{ type: 'item.ack', item: i.id, data: {} }]);
 
+  // One main action per row (the most useful next step) plus a "…" menu with everything else, so nothing needs
+  // the drawer: start, finish, park, log an update, open the source.
+  const primary = (x: MyItem) => {
+    const i = x.item;
+    if (x.reasons.some((r) => r.key === 'ack')) return { label: 'Acknowledge', run: () => void ack(i), cls: 'primary' };
+    if (x.reasons.some((r) => r.key === 'comm' || r.key === 'commSoon')) return { label: 'Log update', run: () => setLogging(i), cls: '' };
+    if ((i.column === 'To Do' || i.column === 'Ready') && !i.statusDriven) return { label: 'Start', run: () => void requestMove(i, 'Doing'), cls: '' };
+    if (i.column === 'Waiting' || i.column === 'On Hold') return { label: 'Resume', run: () => void requestMove(i, 'Doing'), cls: '' };
+    return undefined;
+  };
   const actions = (x: MyItem) => {
     if (readOnly) return null;
     const i = x.item;
-    if (x.reasons.some((r) => r.key === 'ack')) return <button className="btn sm primary" onClick={() => void ack(i)}>Acknowledge</button>;
-    if (x.reasons.some((r) => r.key === 'comm' || r.key === 'commSoon')) return <button className="btn sm" onClick={() => setLogging(i)}>Log update</button>;
-    if ((i.column === 'To Do' || i.column === 'Ready') && !i.statusDriven) return <button className="btn sm" onClick={() => void requestMove(i, 'Doing')}>Start</button>;
-    return null;
+    const p = primary(x);
+    const more: { label: string; run: () => void }[] = [];
+    const add = (label: string, run: () => void) => { if (label !== p?.label) more.push({ label, run }); };
+    if (i.column !== 'Doing' && i.column !== 'Done') add('Start', () => void requestMove(i, 'Doing'));
+    add('Log update', () => setLogging(i));
+    if (i.column !== 'Done') add('Mark done', () => void requestMove(i, 'Done'));
+    if (i.column !== 'Waiting') add('Waiting on someone', () => void requestMove(i, 'Waiting'));
+    if (i.column !== 'On Hold') add('Put on hold', () => void requestMove(i, 'On Hold'));
+    if (i.source_url) add(`Open in ${i.source === 'SD' ? 'Service Desk' : i.source}`, () => openLink(i.source_url!));
+    return (
+      <div className="mw-acts">
+        {p && <button className={`btn sm ${p.cls}`} onClick={p.run}>{p.label}</button>}
+        <MoveMenu item={i} actions={more} />
+      </div>
+    );
   };
 
   const row = (x: MyItem, n?: number, escalated = false) => (
@@ -143,9 +165,9 @@ export function MyWork() {
           <span className="chip src mw-col">{COLUMN_LABEL[x.item.column]}</span>
         </div>
         <button className="mw-title" onClick={() => openItem(x.item.id)}>{x.item.title}</button>
-        {x.reasons.length > 0 && (
+        {x.reasons.some((r) => r.key !== 'p1') && (
           <div className="mw-reasons">
-            {x.reasons.map((r) => <span key={r.key} className={`chip ${r.tone === 'info' ? 'src' : r.tone === 'good' ? 'ok' : r.tone}`}>{r.label}</span>)}
+            {x.reasons.filter((r) => r.key !== 'p1').map((r) => <span key={r.key} className={`chip ${r.tone === 'info' ? 'src' : r.tone === 'good' ? 'ok' : r.tone}`}>{r.label}</span>)}
           </div>
         )}
       </div>
@@ -219,7 +241,7 @@ export function MyWork() {
         )}
       </div>
 
-      <div className="mw-tiles" role="group" aria-label="Show">
+      <div className="mw-tiles compact" role="group" aria-label="Show">
         {tiles.map(([f, label, n, tone, sub]) => (
           <button key={f} className={`mw-tile ${tone}`} aria-pressed={filter === f} onClick={() => { setFilter(filter === f && f !== 'all' ? 'all' : f); setShowAll(true); }}>
             <span className="t">{label}</span>
@@ -230,13 +252,40 @@ export function MyWork() {
         <div className="mw-tile static good">
           <span className="t">Closed this week</span>
           <span className="n">{standing?.closes ?? 0}{doneToday > 0 && <span className="mw-today"> · {doneToday} today</span>}</span>
-          <span className="d">{standing ? `${pointsOn ? `${standing.points} pts · ` : ''}${Math.round(standing.onTimePct * 100)}% on time` : pointsOn ? 'Every close goes in the dumpster' : 'Nice work so far'}</span>
+          <span className="d">{standing?.closes ? 'Nice work' : 'Your closes show here'}</span>
           {pointsOn && <button className="linkish small mw-how" onClick={() => setHowOpen(true)}>How points work</button>}
         </div>
       </div>
 
       <div className="mw-grid">
         <div className="mw-col-main">
+          <section className="panel mw-panel mw-focus" aria-labelledby="mw-focus-h" data-testid="focus-plan">
+            <div className="mw-panel-head wrap">
+              <h2 id="mw-focus-h"><Icon name="target" size={18} /> {viewAs ? 'Their focus' : 'Your focus'}</h2>
+              <span className="muted small">
+                {plan.now.length} of {plan.limit} in progress{plan.free ? ` · room for ${plan.free} more` : ' · full'}
+              </span>
+              <LoadBar load={plan.load} />
+            </div>
+            <h3 className="mw-fh">Now</h3>
+            {plan.now.length ? list(plan.now) : <div className="mw-empty muted">Nothing in progress. Start the first one below.</div>}
+            <h3 className="mw-fh">Up next{plan.free === 0 && plan.next.length ? <span className="muted small"> · when something in Now is done</span> : null}</h3>
+            {plan.next.length ? (
+              <ol className="mw-list">{plan.next.map((x, k) => row(x, k + 1, isEscalated(x)))}</ol>
+            ) : <div className="mw-empty muted">Nothing waiting for you. Pick something up from the Board.</div>}
+            {plan.parked.length > 0 && (
+              <>
+                <h3 className="mw-fh">Waiting on others <span className="muted small">· nudge or resume when you hear back</span></h3>
+                <ol className="mw-list mw-parked" data-testid="waiting-on">{plan.parked.map((x) => row(x))}</ol>
+              </>
+            )}
+            <div className="mw-fold">
+              <button className="linkish" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+                {showAll ? 'Hide the rest' : `Everything else you own (${plan.later.length})`}
+              </button>
+                          </div>
+          </section>
+<div className="mw-needs">
           {!readOnly && <SdConnectNudge />}
           <PausedToTell />
           <MyDirectives />
@@ -262,27 +311,7 @@ export function MyWork() {
               </ul>
             </section>
           )}
-          <section className="panel mw-panel mw-focus" aria-labelledby="mw-focus-h" data-testid="focus-plan">
-            <div className="mw-panel-head wrap">
-              <h2 id="mw-focus-h"><Icon name="target" size={18} /> {viewAs ? 'Their focus' : 'Your focus'}</h2>
-              <span className="muted small">
-                {plan.now.length} of {plan.limit} in progress{plan.free ? ` · room for ${plan.free} more` : ' · full'}
-              </span>
-              <LoadBar load={plan.load} />
-            </div>
-            <h3 className="mw-fh">Now</h3>
-            {plan.now.length ? list(plan.now) : <div className="mw-empty muted">Nothing in progress. Start the first one below.</div>}
-            <h3 className="mw-fh">Up next{plan.free === 0 && plan.next.length ? <span className="muted small"> · when something in Now is done</span> : null}</h3>
-            {plan.next.length ? (
-              <ol className="mw-list">{plan.next.map((x, k) => row(x, k + 1, isEscalated(x)))}</ol>
-            ) : <div className="mw-empty muted">Nothing waiting for you. Pick something up from the Board.</div>}
-            <div className="mw-fold">
-              <button className="linkish" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-                {showAll ? 'Hide the rest' : `Everything else you own (${plan.later.length + plan.parked.length})`}
-              </button>
-              {plan.parked.length > 0 && <span className="small muted"> · {plan.parked.length} waiting or on hold</span>}
-            </div>
-          </section>
+          </div>
 
           {showAll && <section className="panel mw-panel" aria-labelledby="mw-all-h">
             <div className="mw-panel-head wrap">

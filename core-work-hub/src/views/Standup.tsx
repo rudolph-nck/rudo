@@ -1,6 +1,7 @@
 // Daily stand-up: one agenda of what must be discussed today, run by Nick and whoever is on support.
 // Each row gets a quick check-in (On track / At risk / Blocked, with an optional note), a commit date, or a new priority.
 import { PostToTeams } from '../components/TeamsPost';
+import { PromiseStrip } from '../components/Promises';
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
@@ -145,6 +146,8 @@ export function Standup() {
           </span>
         </div>
       )}
+
+      <PromiseStrip compact />
 
       <section className="panel su-progress" aria-label="Today's progress">
         <div className="row wrap" style={{ gap: 18, alignItems: 'center' }}>
