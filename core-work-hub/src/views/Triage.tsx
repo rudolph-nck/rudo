@@ -9,6 +9,7 @@ import { DuplicateNote, OutageBanner, SeenBefore } from '../components/Assist';
 import { FocusChip } from '../components/Wellbeing';
 import { GradeForm, draftFrom, effectiveGrade, type Draft } from '../components/GradeForm';
 import { SdStatusDialog, useProjectHandoff, useSd, useSdAssign, wrikeHome } from '../components/ServiceDesk';
+import { IntakeSourceSwitch, INTAKE_SOURCE_LABEL, intakeSourceMatch, readIntakeSource, type IntakeSource } from '../components/IntakeSource';
 import { Avatar, BucketDot, Icon, PriorityChip, SourceBadge, openLink, toast } from '../components/ui';
 import { analysts, computeScore, doingFor, findPerson, fmtAge, fmtShortDate, isOverdue, personWipLimit, rankedList, suggestOwner, suggestPriority, suggestedRankIndex } from '../model/logic';
 import { BUCKETS, BUCKET_LABEL, PRIORITIES, type Bucket, type Priority, type WorkItem } from '../model/types';
@@ -71,10 +72,15 @@ export function Triage() {
   const { state, grader, readOnly, commit } = useHub();
   const { openItem } = useUi();
   const { go } = useNav();
-  const queue = useMemo(
+  const allQueue = useMemo(
     () => [...state.items.values()].filter((i) => i.column === 'Intake' && !i.stale).sort((a, b) => a.created.localeCompare(b.created)),
     [state.items],
   );
+  // Service Desk / Wrike switch (remembered on this computer). Hub-made items count with Service Desk.
+  const [srcFilter, setSrcFilterState] = useState<IntakeSource>(() => readIntakeSource());
+  const setSrcFilter = (v: IntakeSource) => { setSrcFilterState(v); try { localStorage.setItem('cwh.intake.src', v); } catch { /* ignore */ } };
+  const queue = useMemo(() => allQueue.filter((i) => intakeSourceMatch(srcFilter, i)), [allQueue, srcFilter]);
+  const srcCount = (v: IntakeSource) => allQueue.filter((i) => intakeSourceMatch(v, i)).length;
   const [selId, setSelId] = useState<string | undefined>(queue[0]?.id);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [listBucket, setListBucket] = useState<Bucket>('Support');
@@ -216,8 +222,9 @@ export function Triage() {
             <h2 id="q-h" className="grow">Intake queue</h2>
             <span className="chip src">{queue.length} waiting</span>
           </div>
+          <IntakeSourceSwitch value={srcFilter} onChange={setSrcFilter} count={srcCount} />
           <ul className="queue" role="listbox" aria-label="Intake items" aria-activedescendant={selId ? `q-${selId}` : undefined}>
-            {queue.length === 0 && <li className="muted" style={{ padding: 24, textAlign: 'center' }}>Intake is empty. Nice.</li>}
+            {queue.length === 0 && <li className="muted" style={{ padding: 24, textAlign: 'center' }}>{allQueue.length ? `Nothing from ${INTAKE_SOURCE_LABEL[srcFilter]} waiting. ${allQueue.length} in the other.` : 'Intake is empty. Nice.'}</li>}
             {queue.map((it) => {
               const isSel = it.id === selId;
               return (

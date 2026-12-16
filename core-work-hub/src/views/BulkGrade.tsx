@@ -5,6 +5,7 @@ import { useHub } from '../store/hub';
 import { useNav } from '../nav';
 import { useUi } from '../components/actions';
 import { useProjectHandoff, useSdAssign } from '../components/ServiceDesk';
+import { IntakeSourceSwitch, intakeSourceMatch, readIntakeSource, type IntakeSource } from '../components/IntakeSource';
 import { Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { bulkCandidates } from '../model/bulkgrade';
 import { assignable, computeScore, fmtAge, rankedList, suggestPriority, suggestedRankIndex } from '../model/logic';
@@ -26,6 +27,8 @@ export function BulkGrade() {
   const [off, setOff] = useState<Set<string>>(new Set());
   const [bucketF, setBucketF] = useState<Bucket | ''>('');
   const [q, setQ] = useState('');
+  const [srcF, setSrcFState] = useState<IntakeSource>(() => readIntakeSource());
+  const setSrcF = (v: IntakeSource) => { setSrcFState(v); try { localStorage.setItem('cwh.intake.src', v); } catch { /* ignore */ } };
   const [busy, setBusy] = useState(false);
   const canAct = grader && !readOnly;
   const rowOf = (id: string, s: Grade): Row => edits[id] ?? { ...s };
@@ -34,7 +37,7 @@ export function BulkGrade() {
     if (!next.priorityTouched && (patch.impact || patch.urgency || patch.effort)) next.priority = suggestPriority(computeScore(next.impact, next.urgency, next.effort)) ?? next.priority;
     setEdits({ ...edits, [id]: next });
   };
-  const shown = cands.filter(({ item, s }) => (!bucketF || (edits[item.id]?.bucket ?? s.bucket) === bucketF) && (!q || `${item.source_id ?? ''} ${item.title}`.toLowerCase().includes(q.toLowerCase())));
+  const shown = cands.filter(({ item, s }) => intakeSourceMatch(srcF, item) && (!bucketF || (edits[item.id]?.bucket ?? s.bucket) === bucketF) && (!q || `${item.source_id ?? ''} ${item.title}`.toLowerCase().includes(q.toLowerCase())));
   const selected = shown.filter(({ item }) => !off.has(item.id));
   const counts = PRI.map((p) => [p, selected.filter(({ item, s }) => rowOf(item.id, s).priority === p).length] as const);
 
@@ -94,7 +97,8 @@ export function BulkGrade() {
 
       <section className="panel bulk-bar" aria-label="Summary">
         <div className="row wrap" style={{ gap: 8 }}>
-          <strong>{selected.length} of {cands.length} selected</strong>
+          <IntakeSourceSwitch value={srcF} onChange={setSrcF} count={(v) => cands.filter(({ item }) => intakeSourceMatch(v, item)).length} />
+          <strong>{selected.length} of {shown.length} selected</strong>
           {counts.map(([p, n]) => n > 0 && <span key={p} className="row" style={{ gap: 4 }}><PriorityChip p={p} /><span className="small">{n}</span></span>)}
         </div>
         <div className="row wrap" style={{ gap: 8, marginLeft: 'auto' }}>
@@ -104,7 +108,7 @@ export function BulkGrade() {
           </select>
           <input className="input" style={{ width: 200, minHeight: 38 }} placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
           <button className="btn sm ghost" onClick={() => setOff(new Set())}>Select all</button>
-          <button className="btn sm ghost" onClick={() => setOff(new Set(cands.map((c) => c.item.id)))}>Select none</button>
+          <button className="btn sm ghost" onClick={() => setOff(new Set(shown.map((c) => c.item.id)))}>Select none</button>
           <button className="btn primary" disabled={!canAct || !selected.length || busy} onClick={() => void gradeAll()}>
             <Icon name="check" size={16} /> {busy ? 'Grading…' : `Grade ${selected.length} into To Do`}
           </button>

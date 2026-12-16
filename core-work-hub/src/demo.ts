@@ -94,6 +94,16 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     last_note: ({ '48174': ago(9), '48151': ago(8), '48118': ago(6) } as Record<string, string>)[id] ?? (age > 2 ? ago(2) : undefined),
   }));
 
+  // Wrike items the sync reads from the team folder: a request for the team (Intake), and work that only people
+  // outside the team are on (hidden, counted on the Overview).
+  const wk = (id: string, title: string, age: number, extra: Partial<SourceTicket>): SourceTicket =>
+    ({ source: 'Wrike', source_id: id, source_url: `https://www.wrike.com/open.htm?id=${id}`, title, source_status: 'Active', created: ago(age, 4), source_space: 'IT Core', ...extra }) as SourceTicket;
+  tickets.push(
+    wk('4412001', 'Set up SFTP folder for the new card vendor', 1, { team_request: true, requester: 'Matt' }),
+    wk('4412002', 'Network closet cleanup at Main branch', 9, { source_owner: 'Riley Outside' }),
+    wk('4412003', 'Quote for replacement door badge readers', 14, { source_owner: 'Riley Outside' }),
+  );
+
   const events: HubEvent[] = [];
   const grade = (item: string, d: number, bucket: Bucket, priority: Priority, i: number, u: number, e: number, system: string, owner?: string) =>
     events.push(ev('nick', d, { type: 'item.grade', item, data: { bucket, priority, impact: i, urgency: u, effort: e, system, owner } } as never));

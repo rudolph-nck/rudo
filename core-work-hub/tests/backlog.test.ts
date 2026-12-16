@@ -74,6 +74,29 @@ describe('Wrike work created by other teams', () => {
     expect(w.stale).toBeFalsy();
     expect(w.source_space).toBe('IT - Projects');
   });
+  it('assigned only to people outside the team: hidden, flagged for the Overview count', () => {
+    const w = replay(defaultConfig(), wr('Active', { source_owner: 'Harri Rrapaj' }), []).items.get('Wrike:IEAAA1')!;
+    expect(w.outsideTeam).toBe(true);
+    expect(w.stale).toBe(true);
+  });
+  it('a teammate on it alongside outsiders makes it the team\'s work', () => {
+    const w = replay(defaultConfig(), wr('Active', { source_owner: 'Harri Rrapaj, Wes' }), []).items.get('Wrike:IEAAA1')!;
+    expect(w.outsideTeam).toBeFalsy();
+    expect(w.stale).toBeFalsy();
+    expect(w.owner).toBeTruthy();
+  });
+  it('no assignee or a team request still goes to Intake', () => {
+    for (const extra of [{ source_owner: undefined }, { source_owner: undefined, team_request: true }]) {
+      const w = replay(defaultConfig(), wr('Active', extra), []).items.get('Wrike:IEAAA1')!;
+      expect(w.outsideTeam).toBeFalsy();
+      expect(w.column).toBe('Intake');
+    }
+  });
+  it('the hub giving it an owner brings it back', () => {
+    const own = ev('nick', { type: 'item.update', item: 'Wrike:IEAAA1', data: { owner: 'wes' } });
+    const w = replay(defaultConfig(), wr('Active', { source_owner: 'Harri Rrapaj' }), [own]).items.get('Wrike:IEAAA1')!;
+    expect(w.outsideTeam).toBeFalsy();
+  });
   it('finishing it in Wrike closes it', () => {
     const done = replay(defaultConfig(), wr('Completed', { closed: '2026-12-15T15:00:00.000Z' }), []).items.get('Wrike:IEAAA1')!;
     expect(done.column).toBe('Done');

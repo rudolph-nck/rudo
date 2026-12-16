@@ -72,6 +72,8 @@ export interface SourceTicket {
   changed?: { source_owner?: string; source_priority?: string; source_status?: string };
   /** Wrike: the space it came from ("IT Core", "IT - Projects"). */
   source_space?: string;
+  /** Wrike: assigned only to Nick or the team group (a request for the team: Intake, no owner). */
+  team_request?: boolean;
   /** Service Desk: the Wrike project the sync created from this ticket ("Wrike:123456"). */
   moved_to?: string;
 }
@@ -592,6 +594,8 @@ export interface WorkItem {
   comments: Comment[];
   /** Snapshot no longer lists the item (e.g. aged out after 90 days closed). */
   stale?: boolean;
+  /** Wrike item in the team folder assigned only to people outside the team: hidden (stale), counted on the Overview. */
+  outsideTeam?: boolean;
   /** Source says closed (auto-Done). */
   sourceClosed?: boolean;
   sourceResolved?: boolean;

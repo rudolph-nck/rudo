@@ -1,4 +1,5 @@
 import { WinsStrip } from '../components/Wins';
+import type { WorkItem } from '../model/types';
 import { TakeoverPanel } from '../components/PriorityAlert';
 import { TeamCloseOuts } from '../components/CloseOut';
 import { useMemo, useState } from 'react';
@@ -98,6 +99,7 @@ export function Overview() {
         </div>
       </div>
       <WinsStrip />
+      <OutsideTeamWrike items={[...state.items.values()].filter((i) => i.outsideTeam && i.column !== 'Done' && !i.sourceClosed)} />
 
       <div className="toolbar" role="group" aria-label="Filters">
         <div className="seg" role="group" aria-label="Bucket">
@@ -415,5 +417,33 @@ export function Overview() {
         </section>
       )}
     </div>
+  );
+}
+
+/** Wrike items in the team folder that only people outside the team are on: hidden from the hub, counted here. */
+function OutsideTeamWrike({ items }: { items: WorkItem[] }) {
+  if (!items.length) return null;
+  const by = new Map<string, WorkItem[]>();
+  for (const i of items) {
+    const k = (i.source_owner ?? '').split(',')[0].trim() || 'Someone';
+    by.set(k, [...(by.get(k) ?? []), i]);
+  }
+  const groups = [...by.entries()].sort((a, b) => b[1].length - a[1].length);
+  return (
+    <details className="panel outside-wrike" data-testid="outside-wrike">
+      <summary>
+        <strong>{items.length}</strong> item{items.length === 1 ? '' : 's'} in your Wrike folder belong{items.length === 1 ? 's' : ''} to people outside the team ({groups.slice(0, 3).map(([n, l]) => `${n} ${l.length}`).join(', ')}{groups.length > 3 ? ', …' : ''}). They’re left out of the team’s work, Intake and capacity, and come back on their own if a teammate is added in Wrike.
+      </summary>
+      {groups.map(([n, list]) => (
+        <div key={n} className="outside-group">
+          <h3 className="small">{n} · {list.length}</h3>
+          <ul className="plain-list small">
+            {list.map((i) => (
+              <li key={i.id}>{i.source_url ? <a href={i.source_url} target="_blank" rel="noreferrer">{i.title}</a> : i.title}{i.source_status ? <span className="muted"> · {i.source_status}</span> : null}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </details>
   );
 }

@@ -898,6 +898,17 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   // ---- A hub ticket the hub also created in Service Desk: once that ticket syncs in, it's the one that counts.
   for (const i of items.values()) if (i.sdTicket && !i.duplicateOf && items.has(`SD:${i.sdTicket.id}`)) i.duplicateOf = `SD:${i.sdTicket.id}`;
 
+  // ---- Wrike work in the team folder that only people outside the team are on: not the team's work. Hidden
+  // everywhere (counted on the Overview) until a teammate is added in Wrike or the hub gives it an owner.
+  for (const [id, t] of tickets) {
+    const w = items.get(id)!;
+    if (t.source !== 'Wrike' || t.team_request || w.movedFrom || w.owner || !t.source_owner?.trim() || hubSet.get(id)?.owner) continue;
+    if (ownersFromSource(config, t.source_owner).matched.length) continue;
+    w.outsideTeam = true;
+    w.stale = true;
+    w.backlog = false;
+  }
+
   // ---- Duplicate work counts once: the copy is hidden everywhere (it can be un-marked on the Duplicates page).
   for (const i of items.values()) if (i.duplicateOf && items.has(i.duplicateOf)) { i.stale = true; i.backlog = false; }
 

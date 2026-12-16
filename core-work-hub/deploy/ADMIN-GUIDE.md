@@ -271,6 +271,8 @@ If any check fails, the license limits the API: Wrike items are entered by hand 
 3. **Makes a Wrike project in IT Core → Projects from each Service Desk ticket moved to project** (status "Closed - Moved to Project", which the hub sets when a ticket is graded **Project**: Triage, bulk grading or the ticket's Grade tab). Only tickets moved after the Wrike sync first ran; each one once. The hub then hides the ticket from the backlog and shows the Wrike card with the ticket's grade, owner and requester, linked both ways. To stop the hub closing project tickets, set `"wrike": { "handoff": false }`.
 4. **Reads everything in IT Core → Projects** (open, plus finished in the last 90 days) into `tickets.json`.
 
+**Who it belongs to.** The sync reads every assignee on a task (the creator only shows as "requested by"). The hub owner is the first team member among them, so work shared with someone outside the team is the team's. Matching people to Wrike accounts tries email, then name / Service Desk name / `aliases`, then the part of the Wrike email before the @ against the hub email or Windows username, then last name plus the first three letters of the first name; anyone it can't match is named in the sync log. Items in the folder that **only people outside the team** are on are left out of the team's work, Intake and capacity, and counted in one line at the top of the **Overview** (open it for the list with Wrike links). They come back on their own if a teammate is added in Wrike. **Intake** and **Grade in bulk** have an **All / Service Desk / Wrike** switch (remembered per computer).
+
 Steps 2 and 3 change Wrike, so they stay off until you turn them on. First see what they'd do:
 
 ```powershell
