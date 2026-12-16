@@ -11,7 +11,7 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
   await n.goto(file + '?demo&as=nick');
   await n.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.')).forEach((k) => localStorage.removeItem(k)));
   await n.goto(file + '?demo&as=nick#/routines'); await n.reload(); await n.waitForSelector('#rt-h');
-  check((await n.locator('.section-tabs button[aria-current="page"]').innerText()) === 'Routine work', 'Routine work is a tab under Team');
+  check((await n.locator('.section-tabs button[aria-current="page"]').innerText()) === 'Routine work', 'Routine work is a tab under Plan');
   check(/Experian certificate/.test(await n.locator('#rt-h').locator('..').locator('..').innerText()) && (await n.locator('.chip.bad', { hasText: 'Expiry' }).count()) > 0, 'upcoming routines and expiries are listed');
 
   // A new expiry due in 10 days, ticket 14 days ahead: it turns into a ticket straight away.
@@ -34,7 +34,7 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
   await n.getByRole('button', { name: 'Monthly report' }).click();
   await n.waitForSelector('.rp-sheet');
   check(/tickets closed/.test(await n.locator('.rp-kpis').innerText()) && /Where tickets came from/.test(await n.locator('.rp-sheet').innerText()), 'the monthly report shows the headline numbers and where work came from');
-  check((await n.locator('.section-tabs button[aria-current="page"]').count()) === 0 && (await n.locator('.nav button[aria-current="page"]').innerText()).startsWith('Overview'), 'it sits under Overview');
+  check((await n.locator('.section-tabs button[aria-current="page"]').count()) === 0 && (await n.locator('.nav button[aria-current="page"]').innerText()).startsWith('Today'), 'it sits under Today');
   const w = await ctx.newPage(); w.on('pageerror', (e) => errs.push(e.message));
   await w.goto(file + '?demo&as=wes#/report'); await w.waitForTimeout(400);
   check(/#\/mine$/.test(w.url()), 'the team can’t open the monthly report');

@@ -11,8 +11,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await n.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.')).forEach((k) => localStorage.removeItem(k)));
   await n.goto(file + '?demo&as=nick#/overview'); await n.reload(); await n.waitForSelector('.stat-link');
   const ua = Number((await n.locator('.stat-link .v').innerText()).trim());
-  await n.goto(file + '?demo&as=nick#/audit'); await n.waitForSelector('.section-tabs');
-  await n.locator('.section-tabs button', { hasText: 'Behind the curtain' }).click();
+  await n.goto(file + '?demo&as=nick#/audit'); await n.waitForSelector('.sub-tabs');
+  await n.locator('.sub-tabs button', { hasText: 'Behind the curtain' }).click();
   await n.waitForSelector('h1:text("Behind the curtain")');
   const title = await n.locator('.rules-rule summary strong').first().innerText();
   check(/^Unassigned in Service Desk: \d+$/.test(title) && ua >= 0, `the reconciliation shows Service Desk's own unassigned count (${title}; No owner tile ${ua})`);

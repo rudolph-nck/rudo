@@ -654,6 +654,25 @@ export function Settings() {
       <SystemsSettings />
       <SprintSettings />
       <PeopleSettings />
+      <AboutBuild />
     </div>
+  );
+}
+
+/** Which build is running, so "which version are you on?" has a one-line answer. */
+function AboutBuild() {
+  const b = typeof __BUILD__ === 'undefined' ? null : __BUILD__;
+  return (
+    <section className="panel" aria-labelledby="about-build" data-testid="build-info">
+      <div className="panel-head"><h2 id="about-build">About this version</h2></div>
+      {b ? (
+        <p className="small">
+          Build <strong className="mono">{b.id}</strong> · version {b.version} · built {new Date(b.built).toLocaleString()}.{' '}
+          <span className="muted">Older versions are kept in the hub folder under <span className="mono">versions\</span>; “Switch Core Work Hub version.bat” goes back to one in a step.</span>
+        </p>
+      ) : (
+        <p className="small muted">Development build.</p>
+      )}
+    </section>
   );
 }

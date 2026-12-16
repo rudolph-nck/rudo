@@ -9,8 +9,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(file + '?demo&as=nick');
   await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.demo.')).forEach((k) => localStorage.removeItem(k)));
-  await p.goto(file + '?demo&as=nick#/overview'); await p.reload(); await p.waitForSelector('.section-tabs');
-  check((await p.locator('.section-tabs button').allInnerTexts()).join('|') === 'Dashboard|Trends|Ask|Off-path|Duplicates|All tickets|Stand-up|Panda HQ', 'Overview tabs: Dashboard, Trends, Ask, Off-path, Duplicates, All tickets, Stand-up, Panda HQ');
+  await p.goto(file + '?demo&as=nick#/trends'); await p.reload(); await p.waitForSelector('.section-tabs');
+  check((await p.locator('.section-tabs button').allInnerTexts()).join('|') === 'Trends|Ask|Off-path|Interruptions|Panda HQ', 'Insights tabs: Trends, Ask, Off-path, Interruptions, Panda HQ');
 
   // Trends
   await p.locator('.section-tabs').getByRole('button', { name: 'Trends' }).click();
@@ -45,15 +45,12 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   for (const s of ['Closed, last 90 days', 'Closed this year', 'Open now']) await p.getByRole('radio', { name: s }).click();
   check(/%/.test(await p.locator('.tr-tiles .n').first().innerText()), 'and switches between open and closed work');
 
-  // All tickets lives in Overview too, without jumping the menu
-  await p.locator('.section-tabs').getByRole('button', { name: 'All tickets' }).click();
-  await p.waitForSelector('h1:text("All tickets")');
-  check((await p.locator('.nav button[aria-current="page"]').innerText()).startsWith('Overview') && (await p.locator('.section-tabs button[aria-current="page"]').innerText()) === 'All tickets', 'All tickets opens under Overview (menu stays on Overview)');
+  // All tickets lives under Work
   await p.locator('.nav button[data-section="board"]').click();
   await p.waitForSelector('h1:text("Board")');
   await p.locator('.section-tabs').getByRole('button', { name: 'All tickets' }).click();
   await p.waitForSelector('h1:text("All tickets")');
-  check((await p.locator('.nav button[aria-current="page"]').innerText()).startsWith('Board'), 'and under Board from the Board');
+  check((await p.locator('.nav button[aria-current="page"]').innerText()).startsWith('Work') && (await p.locator('.section-tabs button[aria-current="page"]').innerText()) === 'All tickets', 'All tickets opens under Work');
 
   // The team doesn't see these
   const w = await ctx.newPage(); w.on('pageerror', (e) => errs.push(e.message));

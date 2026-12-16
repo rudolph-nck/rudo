@@ -20,6 +20,7 @@ Usage (the .bat does this):  pythonw hub_server.py [--folder <shared folder>] [-
 import argparse
 import datetime
 import getpass
+import hashlib
 import http.server
 import json
 import os
@@ -71,6 +72,70 @@ def log(msg):
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
     except OSError:
         pass
+
+
+HASH_TAIL = re.compile(r',"_h":"([0-9a-f]{64})"\}\s*$')
+
+
+def line_hash(line):
+    """The chain hash a change-file line ends with, or (older, unstamped lines) the SHA-256 of the line itself."""
+    m = HASH_TAIL.search(line)
+    return m.group(1) if m else hashlib.sha256(line.strip().encode("utf-8")).hexdigest()
+
+
+def last_line(path):
+    """The last non-empty line of a file (reads only the tail)."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            back = min(size, 65536)
+            f.seek(size - back)
+            tail = f.read().decode("utf-8", "replace")
+    except FileNotFoundError:
+        return ""
+    lines = [x for x in tail.split("\n") if x.strip()]
+    return lines[-1] if lines else ""
+
+
+def stamp_lines(lines, prev, witness):
+    """Tamper-evident change lines. Each event gets the helper's clock (_t, so a PC clock set back can't backdate
+    anything), the previous line's hash (_p), the latest hash of every other change file (_w: other files vouch for
+    this one and the other way round), and its own hash (_h) over the exact bytes before it. Whatever the page sent
+    in those fields is dropped first."""
+    out = []
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    for ln in lines:
+        obj = json.loads(ln)
+        if not isinstance(obj, dict):
+            raise ValueError("each line must be a JSON object")
+        for k in ("_t", "_p", "_h", "_w"):
+            obj.pop(k, None)
+        obj["_t"] = now
+        obj["_p"] = prev or "start"
+        if witness:
+            obj["_w"] = witness
+        body = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+        h = hashlib.sha256(body.encode("utf-8")).hexdigest()
+        out.append(body[:-1] + ',"_h":"' + h + '"}')
+        prev = h
+    return out
+
+
+def witness_of(changes_dir, me):
+    """First 16 hex of the latest hash of every other person's change file."""
+    w = {}
+    try:
+        names = sorted(os.listdir(changes_dir))
+    except FileNotFoundError:
+        return w
+    for fn in names:
+        if not fn.endswith(".jsonl") or fn[:-6] == me or not SAFE_NAME.match(fn[:-6]):
+            continue
+        ll = last_line(os.path.join(changes_dir, fn))
+        if ll:
+            w[fn[:-6]] = line_hash(ll)[:16]
+    return w
 
 
 def replace_file(tmp, dest, tries=15):
@@ -391,11 +456,11 @@ def make_handler(hub, port):
             if url.path != "/api/changes/append":
                 return self.json(404, {"error": "unknown"})
             try:
-                lines = self.body(2 * 1024 * 1024).decode("utf-8")
+                raw = self.body(2 * 1024 * 1024).decode("utf-8")
                 # Every line must be a JSON event; the file is always the logged-in user's own.
-                for ln in lines.splitlines():
-                    if ln.strip():
-                        json.loads(ln)
+                incoming = [ln for ln in raw.splitlines() if ln.strip()]
+                for ln in incoming:
+                    json.loads(ln)
                 d = hub.path("changes")
                 os.makedirs(d, exist_ok=True)
                 p = os.path.join(d, hub.user + ".jsonl")
@@ -406,8 +471,10 @@ def make_handler(hub, port):
                             f.seek(-1, os.SEEK_END)
                             if f.read(1) != b"\n":
                                 prefix = "\n"
+                    ll = last_line(p)
+                    lines = "\n".join(stamp_lines(incoming, line_hash(ll) if ll else None, witness_of(d, hub.user))) + "\n"
                     with open(p, "a", encoding="utf-8", newline="\n") as f:
-                        f.write(prefix + lines if lines.endswith("\n") else prefix + lines + "\n")
+                        f.write(prefix + lines)
                         f.flush()
                         os.fsync(f.fileno())
                 return self.json(200, {"ok": True, "file": f"changes/{hub.user}.jsonl"})

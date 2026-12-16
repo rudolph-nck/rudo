@@ -12,7 +12,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check((await p.locator('h1').first().innerText()) === 'Overview', 'Nick (manager) lands on the Overview');
   check((await p.locator('[data-testid="needs-you"] .ny-row').count()) > 0, 'Overview opens with what needs Nick');
   check((await p.locator('[data-testid="promises"] .promise').count()) === 4, 'one strip of promise numbers');
-  const badge = Number((await p.locator('.nav button[data-section="overview"] .badge, .nav button[data-section="overview"] .count').first().innerText().catch(() => '0')).replace(/\D/g, '')) || 0;
+  const badge = Number((await p.locator('.nav button[data-section="today"] .badge, .nav button[data-section="today"] .count').first().innerText().catch(() => '0')).replace(/\D/g, '')) || 0;
   const rows = await p.locator('[data-testid="needs-you"] .ny-row .ny-n').allInnerTexts();
   const total = rows.reduce((n, t) => n + (Number(t.replace(/\D/g, '')) || 0), 0);
   check(!badge || badge === total, `sidebar badge matches the decisions waiting (${badge} vs ${total})`);
@@ -41,7 +41,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const w = await b.newPage(); await w.goto(file + '?demo&as=wes'); await w.waitForSelector('h1');
   check(/#\/mine$/.test(w.url()) || (await w.locator('.my-work').count()) === 1, 'analysts land on My work');
   check(/Good (morning|afternoon|evening), Wes/.test(await w.locator('h1').first().innerText()), 'My work greets them by name');
-  check((await w.locator('.nav button').allInnerTexts()).map((t) => t.replace(/\d+/g, '').trim()).join('|') === 'My work|Board|Team', 'the team menu is short: My work, Board, Team');
+  check((await w.locator('.nav button').allInnerTexts()).map((t) => t.replace(/\d+/g, '').trim()).join('|') === 'My work|Work|Plan', 'the team menu is short: My work, Work, Plan');
   check((await w.locator('.mw-tile').count()) === 5 && (await w.locator('.mw-row').count()) > 0, 'My work shows the summary tiles and the line-up');
   check((await w.locator('[data-testid="focus-plan"]').count()) === 1, 'My work opens on the focus plan (Now / Up next)');
   await w.getByRole('button', { name: /Everything else you own/ }).click(); 

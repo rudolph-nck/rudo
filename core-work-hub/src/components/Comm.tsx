@@ -5,7 +5,7 @@ import { addBusinessDays, commStatus, commTemplate, fmtBusiness, standardOf, typ
 import { findPerson, todayISO } from '../model/logic';
 import { responseTargets } from '../model/priority';
 import type { NewEvent, WorkItem } from '../model/types';
-import { Icon, Modal, Tip, toast } from './ui';
+import { Icon, Modal, Tip, openLink, toast } from './ui';
 
 const dateIso = (d: Date) => todayISO(d);
 const fmtDue = (d: Date) => d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -79,6 +79,15 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
     }
   };
 
+  // No "I posted it" click needed: the sync reads the ticket's last note, so the reminder clears by itself at the
+  // next sync once the note is on the ticket.
+  const copyAndOpen = async () => {
+    try { await navigator.clipboard?.writeText(text.trim()); } catch { /* clipboard blocked: the note is still on screen */ }
+    openLink(item.source_url!);
+    toast('Note copied. Paste it on the ticket; the reminder clears by itself at the next sync (within 15 minutes).');
+    onClose();
+  };
+
   const postToSd = async () => {
     if (!sd.api || !text.trim()) return;
     setPosting(true);
@@ -101,13 +110,19 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
       footer={direct ? (
         <>
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn" onClick={() => save(false)} title="You already put this note on the ticket yourself">I already posted it</button>
+          <button className="btn" onClick={() => save(false)} title="You already put a note on the ticket, or called, emailed or messaged them">Already updated them</button>
           <button className="btn primary" disabled={posting || !text.trim()} onClick={postToSd}><Icon name="check" size={16} /> {posting ? 'Posting…' : 'Post to Service Desk as you'}</button>
+        </>
+      ) : item.source === 'SD' && item.source_url ? (
+        <>
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn" onClick={() => save(false)} title="A phone call, Teams or email: record it here so the clock resets">Updated them another way</button>
+          <button className="btn primary" onClick={copyAndOpen}><Icon name="link" size={16} /> Copy note and open the ticket</button>
         </>
       ) : (
         <>
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" onClick={() => save(false)}><Icon name="check" size={16} /> I posted it in Service Desk</button>
+          <button className="btn primary" onClick={() => save(false)}><Icon name="check" size={16} /> I updated the requester</button>
         </>
       )}
     >

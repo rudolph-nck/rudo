@@ -37,7 +37,7 @@ export function describeItem(state: HubState, i: WorkItem, now = new Date()): My
   const r: Reason[] = [];
   if (i.expedite) r.push({ key: 'expedite', label: 'Drop everything', tone: 'bad' });
   if (i.priority === 'P1') r.push({ key: 'p1', label: 'P1', tone: 'bad' });
-  if (i.owner && !i.acked && i.column !== 'Done') r.push({ key: 'ack', label: 'Acknowledge', tone: 'warn' });
+  if (i.owner && !i.acked && i.column !== 'Done') r.push({ key: 'ack', label: i.handoff?.to === i.owner ? `Handed to you · next: ${i.handoff.next.length > 50 ? i.handoff.next.slice(0, 50) + '…' : i.handoff.next}` : 'Acknowledge', tone: 'warn' });
   if (comm && comm.level !== 'ok' && comm.level !== 'soon') r.push({ key: 'comm', label: `${comm.label} late`, tone: 'bad' });
   else if (comm?.level === 'soon') r.push({ key: 'commSoon', label: `${comm.label} due soon`, tone: 'warn' });
   else if (!comm && isOverdue(i, today)) r.push({ key: 'comm', label: 'Update overdue', tone: 'bad' });

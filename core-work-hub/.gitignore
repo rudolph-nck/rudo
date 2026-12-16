@@ -5,3 +5,5 @@ build
 __pycache__/
 release/CoreWorkHub-training-videos.zip
 test-results/
+release/versions/
+release/.tests-passed.json

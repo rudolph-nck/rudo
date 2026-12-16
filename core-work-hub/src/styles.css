@@ -133,6 +133,8 @@ textarea.input { min-height: 84px; resize: vertical; }
 .banner { border-radius: var(--radius-sm); padding: 10px 14px; font-weight: 600; display: flex; gap: 10px; align-items: center; }
 .banner.warn { background: var(--warn-soft); color: var(--warn); }
 .banner.error { background: var(--danger-soft); color: var(--danger); }
+.banner.ok { background: var(--success-soft); color: var(--success); }
+.trail-result { display: grid; gap: 8px; }
 .banner.info { background: var(--accent-soft); color: var(--accent-text); }
 
 /* ---------- avatars, chips */
@@ -1783,3 +1785,4 @@ details.ov-more[open] > summary { margin-bottom: 16px; }
 .cap-bar span { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
 .cap-bar .exp { background: var(--border-strong); }
 .cap-bar .done { background: var(--success); }
+.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.95em; }

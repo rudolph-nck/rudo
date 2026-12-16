@@ -14,8 +14,10 @@ CoreWorkHub-v1.x/
     Install desktop icon.bat   each person double-clicks this once
     Restart Core Work Hub.bat  stops a stuck helper and starts a fresh one (also in the Start menu)
     Stop Core Work Hub.bat     stops the helper on this PC (also in the Start menu)
+    Switch Core Work Hub version.bat  checks a version and makes it live; also the rollback (managers)
+    versions/<build>/          each version kept whole, with SHA256SUMS.txt and RELEASE.json
     app/hub_server.py          the local helper (Python standard library only)
-    app/Install-DesktopIcon.ps1, app/CoreWorkHub.ico
+    app/Install-DesktopIcon.ps1, app/CoreWorkHub.ico, app/Update-Hub.ps1
     hub-config.json            settings: people, roles, rotation, standards (edit this)
     changes/                   each person's change file is created here automatically
   Setup/
@@ -334,7 +336,20 @@ When the app changes, re-record the videos from the source: `npm run build` then
 
 ## 12. Updating the app
 
-Replace `index.html` (and the `app\` folder, if the release notes say it changed) in the shared folder. Desktop icons don't need reinstalling. `hub-config.json`, `tickets.json` and `changes/` stay as they are; everyone’s board picks up the new version on their next reload.
+Each update is one version folder, `versions\<build>\` (for example `versions\1.2.0-20261216-abc1234\`). It holds `index.html`, `app\hub_server.py`, `RELEASE.json` (the build, when it was made and which tests passed) and `SHA256SUMS.txt` (a checksum for every file). A release folder is only made after the type check, all unit tests, the build and every end-to-end test pass (`npm run release`). A trial build made without them says **NOT TESTED** in `RELEASE.json` and in the switcher.
+
+**To update:**
+1. Unzip the update into the hub folder. That adds a new folder under `versions\`; nothing live changes yet.
+2. Double-click **Switch Core Work Hub version.bat** in the hub folder (as a manager) and press Enter to take the newest. It:
+   - checks every file against its checksum, and stops without changing anything if one differs;
+   - keeps a copy of the live version in `versions\` if one isn't there already (the first time: `versions\before-<date>`);
+   - copies the new files in;
+   - notes the switch in `versions\history.txt`.
+3. Everyone gets it on their next reload (Ctrl+F5). If it says the helper changed, each person runs **Restart Core Work Hub** once.
+
+**To roll back:** run the same .bat and pick the earlier version, or run `app\Update-Hub.ps1 -Rollback` to undo the last switch. `-List` shows what's kept (`*` = live).
+
+`hub-config.json`, `tickets.json` and `changes\` are never touched. Desktop icons don't need reinstalling. **Settings → About this version** shows the build each person is running.
 
 ## 13. Data, privacy and security
 
@@ -342,6 +357,7 @@ Replace `index.html` (and the `app\` folder, if the release notes say it changed
 - **Token:** only in Credential Manager on the sync PC; read-only technician.
 - **Access:** NTFS on the folder, set by `Set-HubPermissions.ps1`: the team reads everything and adds only to its own change file; only managers change the app, Settings and `tickets.json`; Matt reads only.
 - **Identity:** with the desktop icon, from the Windows sign-in (each helper writes only its own user's file). The Edge fallback (no desktop icon) is view only: it can't make changes, because there the name is picked from a list rather than taken from the Windows sign-in. The change file’s owner on disk shows who wrote it, and the **Audit log** shows every change with before → after.
+- **Tamper-evident trail:** the helper, not the page, stamps each change with the PC's clock (`_t`) and links it to the line before (`_p`, the previous line's SHA-256), to the latest line of everyone else's file (`_w`), and to itself (`_h`). The page's own clock is kept as `clientTs`. **Audit log → Check the audit trail** recomputes everything and reports a line edited after it was saved, lines removed or moved, a hand-written line slipped in, time going backwards, or a whole file rewritten (the other files no longer find the line they vouched for). Limits: there's no secret key, so someone with write access who rewrites a file and every file that vouches for it, consistently, could pass the check; the share's backups and the NTFS lockdown (each person can only add to their own file) are what stop that. Lines written before this update are counted as "older" and not judged.
 - **Avatars:** people can pick a colour, emoji or photo for themselves (never for someone else). A photo is cropped and shrunk to 128 px (about 10 KB) and stored in that person's change file. “Use my Windows picture” reads only the account picture Windows keeps for the signed-in user (`C:\Users\Public\AccountPictures\<SID>` or `%APPDATA%\Microsoft\Windows\AccountPictures`); it is not uploaded anywhere else.
 - **Backups:** covered by the share’s backup. Size grows slowly (a few MB a year).
 

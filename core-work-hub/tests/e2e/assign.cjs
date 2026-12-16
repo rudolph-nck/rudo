@@ -12,7 +12,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.goto(file + '?demo&as=nick#/board'); await p.reload(); await p.waitForSelector('h1');
   await p.evaluate(() => localStorage.setItem('cwh.demo.sdConnected', '1')); // after the demo reset, which clears it
   await p.reload(); await p.waitForSelector('h1');
-  await p.locator('.section-tabs').getByRole('button', { name: 'Assign' }).click();
+  await p.locator('.section-tabs').getByRole('button', { name: 'Intake' }).click();
+  await p.locator('.sub-tabs').getByRole('button', { name: 'Assign' }).click();
   await p.waitForSelector('h1:has-text("Assign")');
   const rows = p.locator('.assign-table tbody tr');
   const n = await rows.count();

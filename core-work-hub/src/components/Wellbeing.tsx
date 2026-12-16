@@ -116,6 +116,21 @@ export function InterruptTally() {
     if (!open) return;
     if (await commit([{ type: 'interrupt.note', data: { id: open, ...(who ? { who } : {}), ...(dept.trim() ? { dept: dept.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}) } }])) reset();
   };
+  // An interruption that needs follow-up becomes a to-do or new work in one click, instead of typing it again.
+  const followUp = async (x: Interrupt, as: 'todo' | 'work', text?: string) => {
+    const what = (text ?? x.note ?? '').trim() || INTERRUPT_LABEL[x.kind];
+    const from = interruptFrom(state, x);
+    const ok = as === 'todo'
+      ? await commit([{ type: 'todo.add', data: { id: `td-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, text: from ? `${what} (${from})` : what } }])
+      : await commit([{ type: 'item.create', item: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2), data: { source: 'Hub', title: what.slice(0, 200), ...(from ? { requester: from } : {}) } }]);
+    if (ok) toast(as === 'todo' ? 'Added to your to-do.' : 'Added to Intake as new work.');
+  };
+  const saveAnd = async (as: 'todo' | 'work') => {
+    const x = mine.find((m) => m.id === open);
+    const text = note.trim();
+    await save();
+    if (x) await followUp({ ...x, who: who || undefined, dept: dept.trim() || undefined, note: text || undefined }, as, text);
+  };
   const recent = [...mine].filter((x) => x.id).sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 4);
   const current = mine.find((x) => x.id === open);
   return (
@@ -144,6 +159,8 @@ export function InterruptTally() {
           <input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save(); }} placeholder="What about? A few words (no member details)" aria-label="Note" />
           <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
             <button className="btn sm ghost" onClick={reset}>Skip</button>
+            {note.trim() && <button className="btn sm" onClick={() => void saveAnd('todo')} title="Save, and put it on your to-do list">+ To-do</button>}
+            {note.trim() && <button className="btn sm" onClick={() => void saveAnd('work')} title="Save, and add it to Intake as new work">+ New work</button>}
             <button className="btn sm primary" onClick={() => void save()} disabled={!who && !dept.trim() && !note.trim()}>Save</button>
           </div>
         </div>
@@ -156,6 +173,7 @@ export function InterruptTally() {
               {interruptFrom(state, x) ? <> · <span className="strong">{interruptFrom(state, x)}</span></> : null}
               {x.note ? <span className="muted"> · {x.note}</span> : null}
               {!readOnly && <button className="linkish small" onClick={() => edit(x)}>{x.who || x.dept || x.note ? 'Edit' : 'Add who'}</button>}
+              {!readOnly && x.note && <> <button className="linkish small" onClick={() => void followUp(x, 'todo')}>To-do</button> <button className="linkish small" onClick={() => void followUp(x, 'work')}>New work</button></>}
             </li>
           ))}
         </ul>

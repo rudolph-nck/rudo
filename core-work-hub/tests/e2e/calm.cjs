@@ -30,25 +30,32 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await n.goto(file + '?demo&as=nick#/settings'); await n.waitForSelector('#ro-h');
   await n.getByRole('button', { name: /Stage 1: the basics/ }).click();
   await n.waitForTimeout(300);
-  await n.locator('.nav button[data-section="overview"]').click();
+  await n.locator('.nav button[data-section="today"]').click();
+  await n.waitForSelector('h1', { timeout: 5000 }); await n.waitForTimeout(300);
   const tabs = (await n.locator('.section-tabs button').allInnerTexts()).join('|');
-  check(!/Stand-up|Panda HQ/.test(tabs), `stage 1 hides Stand-up and Panda HQ (${tabs})`);
+  await n.locator('.nav button[data-section="insights"]').click();
+  await n.waitForSelector('.section-tabs button:text("Trends"), .section-tabs button:text("Interruptions")', { timeout: 5000 }).catch(() => {});
+  const itabs = (await n.locator('.section-tabs button').allInnerTexts()).join('|');
+  check(!/Stand-up/.test(tabs) && !/Panda HQ/.test(itabs), `stage 1 hides Stand-up and Panda HQ (${tabs} / ${itabs})`);
   await n.locator('.nav button[data-section="board"]').click();
-  check(!/Priorities/.test((await n.locator('.section-tabs button').allInnerTexts()).join('|')), 'and Priorities');
+  check(!/By priority/.test((await n.locator('.sub-tabs button, .sub-tabs a').allInnerTexts()).join('|')), 'and By priority');
   check((await n.locator('.card .chip', { hasText: /Day \d+ of/ }).count()) === 0, 'cards show no “Day N of M” targets');
   const w = await ctx.newPage(); w.on('pageerror', (e) => errs.push(e.message));
   await w.goto(file + '?demo&as=wes#/mine'); await w.waitForSelector('.my-work');
   check((await w.locator('.pts-chip').count()) === 0 && !/Past target/.test(await w.locator('.my-work').innerText()), 'My work drops points and target warnings in stage 1');
-  check((await w.locator('.nav button[data-section="team"]').count()) === 1, 'the Team area is still there');
+  check((await w.locator('.nav button[data-section="plan"]').count()) === 1, 'the Plan area is still there');
   await w.goto(file + '?demo&as=wes#/pandahq'); await w.waitForTimeout(400);
   check(/#\/mine$/.test(w.url()), 'a link to a switched-off page goes to My work');
   await n.goto(file + '?demo&as=nick#/settings'); await n.waitForSelector('#ro-h');
   await n.getByRole('button', { name: /^Everything/ }).click();
   await n.waitForTimeout(300);
-  await n.locator('.nav button[data-section="overview"]').click();
+  await n.locator('.nav button[data-section="today"]').click();
   await n.waitForSelector('.section-tabs button:text("Stand-up")', { timeout: 5000 }).catch(() => {});
   const back = (await n.locator('.section-tabs button').allInnerTexts()).join('|');
-  check(/Stand-up\|Panda HQ/.test(back), `Everything brings it all back (${back})`);
+  await n.locator('.nav button[data-section="insights"]').click();
+  await n.waitForSelector('.section-tabs button:text("Panda HQ")', { timeout: 5000 }).catch(() => {});
+  const iback = (await n.locator('.section-tabs button').allInnerTexts()).join('|');
+  check(/Stand-up/.test(back) && /Panda HQ/.test(iback), `Everything brings it all back (${back} / ${iback})`);
 
   // My work: requesters waiting
   await w.goto(file + '?demo&as=trey#/mine'); await w.waitForSelector('.my-work');

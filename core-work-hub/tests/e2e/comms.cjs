@@ -22,7 +22,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const lateFor = async (t) => (await trey.locator('.notice').allInnerTexts()).filter((x) => x.includes(t) && /Escalated|Overdue|late/.test(x)).length;
   await trey.locator('.notice').first().getByRole('button', { name: /Log update|Follow up/ }).click();
   check(/IT Core/.test(await trey.locator('dialog[open] textarea').inputValue()), 'log dialog offers a ready-to-paste note');
-  await trey.getByRole('button', { name: 'I posted it in Service Desk' }).click();
+  await trey.getByRole('button', { name: /Updated them another way|I updated the requester/ }).click();
   await trey.waitForTimeout(300);
   // The late notice goes; a P1 may come straight back as "Due soon" for its next 2-hour update, depending on the time of day.
   check((await trey.locator('.notice').count()) <= before && (await lateFor(firstTitle)) === 0, 'logging the update clears the late notification');

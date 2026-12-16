@@ -17,6 +17,7 @@ import { StatusFlow } from './StatusFlow';
 import { PriorityAndScore } from './PriorityExplain';
 import { AskSection, MentionText } from './Asks';
 import { MentionTextarea } from './MentionInput';
+import { HandoffDialog } from './Handoff';
 import { SdStatusDialog, useProjectHandoff, useSd, wrikeHome } from './ServiceDesk';
 
 export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
@@ -26,6 +27,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
   const [repri, setRepri] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [handing, setHanding] = useState(false);
   const sd = useSd();
   const { openNew, openItem } = useUi();
   const cfg = state.config;
@@ -73,6 +75,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
     >
       <ExpediteBanner item={item} />
       {item.source === 'SD' && <SdStatusDialog item={item} open={statusOpen} onClose={() => setStatusOpen(false)} />}
+      {handing && <HandoffDialog item={item} onClose={() => setHanding(false)} />}
       {conflicts.map((c) => (
         <div key={c.ts + c.field} className="banner warn">
           Sync conflict on {c.field}: Service Desk changed it to “{c.field === 'owner' ? name(String(c.sourceValue ?? '')) || '—' : String(c.sourceValue ?? '—')}” after {name(c.hubUser)} set “{c.field === 'owner' ? name(String(c.hubValue ?? '')) || '—' : String(c.hubValue ?? '—')}”. The source value is kept.
@@ -80,8 +83,18 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
       ))}
 
       <DirectiveNote item={item} />
+      {item.handoff && (item.handoff.to === item.owner || item.handoff.from === item.owner) && (
+        <div className="banner info" data-testid="handoff-note">
+          {item.handoff.to === item.owner
+            ? <><strong>Handed to {name(item.handoff.to)} by {name(item.handoff.from)}</strong> on {new Date(item.handoff.ts).toLocaleDateString()}.</>
+            : <><strong>Being handed to {name(item.handoff.to)}</strong>: Service Desk still shows {name(item.owner)}. It moves at the next sync once the technician is changed there.</>}
+          <div>Where it stands: {item.handoff.where}</div>
+          <div>Next step: <strong>{item.handoff.next}</strong></div>
+        </div>
+      )}
       <OwnershipCard item={item} onClose={onClose} />
 
+      {canEdit && item.column !== 'Done' && <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setHanding(true)}>Hand off…</button>}
       {item.source_url && (
         <a className="btn primary" style={{ alignSelf: 'flex-start' }} href={item.source_url} target="_blank" rel="noreferrer">
           Open {item.source === 'SD' ? `#${item.source_id} in Service Desk` : item.source === 'Wrike' ? 'in Wrike' : 'link'} <Icon name="link" size={16} />

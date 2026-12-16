@@ -416,8 +416,15 @@ export interface HubConfig {
 interface EventBase {
   /** Random id, unique per event. */
   id: string;
-  /** ISO timestamp from the writer's clock. */
+  /** When it happened. For changes saved by the desktop helper this is the helper's clock (_t), not the page's. */
   ts: string;
+  /** The page's own clock, kept when the helper's time replaced it. */
+  clientTs?: string;
+  /** Tamper-evident fields the helper adds: its clock, the previous line's hash, other files' latest hashes, this line's hash. */
+  _t?: string;
+  _p?: string;
+  _w?: Record<string, string>;
+  _h?: string;
   /** Username of the writer. Replay trusts the *file name* over this field. */
   user: string;
   /** Values of the touched fields just before the change, for the audit trail. */
@@ -444,6 +451,7 @@ export type HubEvent = EventBase &
     | { type: 'item.update'; item: string; data: { owner?: string | null; /** The same owner was already set in Service Desk by the hub. */ sentToSd?: boolean; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string } }
     | { type: 'item.ack'; item: string; data: Record<string, never> }
     | { type: 'item.comment'; item: string; data: { text: string } }
+    | { type: 'item.handoff'; item: string; data: { to: string; where: string; next: string; sentToSd?: boolean } }
     | { type: 'item.reply'; item: string; data: { via: string; kind?: 'first' | 'update' | 'follow-up' | 'internal'; nextUpdate?: string; note?: string } }
     | { type: 'time.log'; item?: string; data: { bucket: TimeBucket; hours: number; date: string; note?: string } }
     | { type: 'profile.set'; data: { color?: string | null; emoji?: string | null; photo?: string | null; appearance?: import('./appearance').Appearance | null } }
@@ -595,6 +603,8 @@ export interface WorkItem {
   /** Last time anything happened to the item (any event or source change). */
   touched: string;
   comments: Comment[];
+  /** The last hand-off: who passed it on, where it stood and the next step, so the new owner can pick it up cold. */
+  handoff?: { from: string; to: string; where: string; next: string; ts: string };
   /** Snapshot no longer lists the item (e.g. aged out after 90 days closed). */
   stale?: boolean;
   /** Wrike item in the team folder assigned only to people outside the team: hidden (stale), counted on the Overview. */

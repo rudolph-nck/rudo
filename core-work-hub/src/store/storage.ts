@@ -36,6 +36,8 @@ export interface HubStore {
   /** A file in the hub folder's import\ folder: size and time without reading it, then its bytes. */
   statImport?(name: string): Promise<{ lastModified: number; size: number } | undefined>;
   readImport?(name: string): Promise<ArrayBuffer>;
+  /** Every change file's full text, for checking the audit trail's hash chain. */
+  readRawChanges?(): Promise<{ user: string; text: string }[]>;
 }
 
 export interface SdStatus {
@@ -111,6 +113,9 @@ function parseLines(text: string, file: string, startLine: number, problems: str
     try {
       const e = JSON.parse(l) as HubEvent;
       if (!e || typeof e.type !== 'string' || typeof e.ts !== 'string' || typeof e.id !== 'string') throw new Error('missing fields');
+      // The helper's clock wins over the page's: a PC clock set back can't backdate a change (e.g. to a day
+      // someone was on support and could grade).
+      if (typeof e._t === 'string' && !Number.isNaN(Date.parse(e._t))) { if (e._t !== e.ts) e.clientTs = e.ts; e.ts = e._t; }
       out.push({ event: e, file });
     } catch {
       problems.push(`${CHANGES_DIR}/${file}.jsonl line ${startLine + i + 1} is not valid and was skipped.`);
@@ -204,6 +209,16 @@ export class FolderStore implements HubStore {
       if ((e as DOMException).name === 'NotFoundError') return undefined;
       throw e;
     }
+  }
+
+  async readRawChanges() {
+    const dir = await this.changesDir(false);
+    const out: { user: string; text: string }[] = [];
+    if (!dir) return out;
+    for await (const [name, handle] of dir.entries()) {
+      if (handle.kind === 'file' && name.endsWith('.jsonl')) out.push({ user: name.slice(0, -6), text: await (await (handle as FileSystemFileHandle).getFile()).text() });
+    }
+    return out;
   }
 
   async readEvents() {
@@ -536,6 +551,10 @@ export class LauncherStore implements HubStore {
     const r = await this.call('/api/file?name=tickets.json', { method: 'PUT', body: JSON.stringify(s, null, 1) + '\n' });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Could not save tickets.json');
     this.snap = undefined;
+  }
+  async readRawChanges() {
+    const list = (await (await this.call('/api/changes')).json()) as { user: string }[];
+    return Promise.all(list.map(async (f) => ({ user: f.user, text: await (await this.call(`/api/changes/read?user=${encodeURIComponent(f.user)}&offset=0`)).text() })));
   }
   async readEvents() {
     const list = (await (await this.call('/api/changes')).json()) as { user: string; size: number }[];

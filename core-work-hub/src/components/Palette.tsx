@@ -4,7 +4,7 @@ import { useHub } from '../store/hub';
 import { useNav, type View } from '../nav';
 import { useUi } from './actions';
 import { sectionsFor } from '../sections';
-import { Icon } from './ui';
+import { Icon, toast } from './ui';
 
 let openPalette: (() => void) | undefined;
 export const showPalette = () => openPalette?.();
@@ -12,7 +12,7 @@ export const showPalette = () => openPalette?.();
 interface Hit { key: string; icon: string; label: string; hint?: string; run: () => void }
 
 export function CommandPalette() {
-  const { state, role } = useHub();
+  const { state, role, commit, readOnly, viewAs } = useHub();
   const { go } = useNav();
   const { openItem, openNew } = useUi();
   const [open, setOpen] = useState(false);
@@ -41,8 +41,22 @@ export function CommandPalette() {
       .sort((a, b) => Number(b.column !== 'Done') - Number(a.column !== 'Done') || b.created.localeCompare(a.created))
       .slice(0, 8)
       .map((i) => ({ key: 'i' + i.id, icon: 'list', label: i.title, hint: `${i.source === 'SD' ? 'SD' : i.source} #${i.source_id ?? i.id}${i.column === 'Done' || i.sourceClosed ? ' · closed' : ''}`, run: () => openItem(i.id) }));
-    return [...[...actions, ...pages].filter((h) => match(h.label)), ...items].slice(0, 14);
-  }, [q, state, role, go, openItem, openNew]);
+    // Quick add: whatever you typed becomes new work in Intake, or a to-do, without opening a form.
+    const raw = q.trim();
+    const quick: Hit[] = raw.length >= 3 && !readOnly && !viewAs
+      ? [
+          { key: 'qnew', icon: 'plus', label: `Add “${raw}” as new work`, hint: 'Quick add · Intake', run: () => {
+            const id = crypto.randomUUID?.() ?? Math.random().toString(36).slice(2);
+            void commit([{ type: 'item.create', item: id, data: { source: 'Hub', title: raw.slice(0, 200) } }]).then((ok) => ok && toast('Added to Intake.'));
+          } },
+          { key: 'qtodo', icon: 'check', label: `Add “${raw}” to my to-do`, hint: 'Quick add · only you see it', run: () => {
+            void commit([{ type: 'todo.add', data: { id: `td-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, text: raw.slice(0, 300) } }]).then((ok) => ok && toast('Added to your to-do.'));
+          } },
+        ]
+      : [];
+    const found = [...[...actions, ...pages].filter((h) => match(h.label)), ...items].slice(0, 12);
+    return [...found, ...quick];
+  }, [q, state, role, go, openItem, openNew, commit, readOnly, viewAs]);
   if (!open) return null;
   const run = (h?: Hit) => { if (!h) return; setOpen(false); h.run(); };
   return (
@@ -54,7 +68,7 @@ export function CommandPalette() {
             ref={input}
             value={q}
             onChange={(e) => { setQ(e.target.value); setSel(0); }}
-            placeholder="Search pages and tickets (number or words)…"
+            placeholder="Search pages and tickets, or type something to add…"
             aria-label="Search"
             onKeyDown={(e) => {
               if (e.key === 'Escape') setOpen(false);

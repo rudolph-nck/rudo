@@ -54,7 +54,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await w.goto(file + '?demo&as=wes#/mine'); await w.waitForSelector('[data-testid=out-today]');
   const out = await w.locator('[data-testid=out-today]').innerText();
   check(/Out today:/.test(out) && /Noelle until/.test(out) && /Michael covering/.test(out), 'My work says who is out today, until when, and who covers');
-  check(!/\d/.test(await w.locator('.nav button', { hasText: 'Team' }).innerText()), 'no badge on Team for people out');
+  check(!/\d/.test(await w.locator('.nav button', { hasText: 'Plan' }).innerText()), 'no badge on Team for people out');
   await w.goto(file + '?demo&as=noelle#/mine'); await w.waitForSelector('.mw-tiles');
   check(!/Noelle until/.test(await w.locator('.page-head').innerText()), 'Noelle doesn’t see herself listed');
   console.log('errors', errs);

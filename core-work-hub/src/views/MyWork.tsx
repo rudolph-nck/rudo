@@ -4,6 +4,7 @@ import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
 import { Icon, Modal, PriorityChip, SourceBadge, openLink, toast } from '../components/ui';
 import { PointsChip, PointsGuide } from '../components/Points';
+import { HandoffDialog } from '../components/Handoff';
 import { MoveMenu } from '../components/Card';
 import { MyTodos, ScratchNotes } from '../components/Todos';
 import { AsksPanel } from '../components/Asks';
@@ -87,6 +88,7 @@ export function MyWork() {
   const [bucket, setBucket] = useState<Bucket | 'all'>('all');
   const [q, setQ] = useState('');
   const [logging, setLogging] = useState<WorkItem | null>(null);
+  const [handing, setHanding] = useState<WorkItem | null>(null);
   const [howOpen, setHowOpen] = useState(false);
   const { go } = useNav();
   // Folded in from Notifications: what requesters are waiting on from this person (the bell counts the same).
@@ -144,6 +146,7 @@ export function MyWork() {
     if (i.column !== 'Done') add('Mark done', () => void requestMove(i, 'Done'));
     if (i.column !== 'Waiting') add('Waiting on someone', () => void requestMove(i, 'Waiting'));
     if (i.column !== 'On Hold') add('Put on hold', () => void requestMove(i, 'On Hold'));
+    if (i.column !== 'Done') add('Hand off…', () => setHanding(i));
     if (i.source_url) add(`Open in ${i.source === 'SD' ? 'Service Desk' : i.source}`, () => openLink(i.source_url!));
     return (
       <div className="mw-acts">
@@ -454,6 +457,7 @@ export function MyWork() {
         </aside>
       </div>
       {logging && <LogUpdateDialog item={logging} onClose={() => setLogging(null)} />}
+      {handing && <HandoffDialog item={handing} onClose={() => setHanding(null)} />}
       <Modal open={howOpen} onClose={() => setHowOpen(false)} title="How points work"><PointsGuide /></Modal>
     </div>
   );

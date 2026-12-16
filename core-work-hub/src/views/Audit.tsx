@@ -6,6 +6,7 @@ import { Avatar, download, Icon } from '../components/ui';
 import { describeEvent } from '../components/describe';
 import { findPerson, todayISO } from '../model/logic';
 import { toCsv } from '../model/csv';
+import { verifyChains, type ChainReport } from '../model/chain';
 
 /** Decisions: priority changes, forced priorities, holds with a reason, team scores, commitments, rollout and standard changes, feedback handled. */
 const DECISION_TYPES = new Set(['item.reprioritize', 'item.expedite', 'team.score', 'item.commit', 'config.features', 'config.priorityStandard', 'feedback.resolve', 'config.rotation']);
@@ -60,6 +61,7 @@ export function Audit() {
           <button className="btn" onClick={exportCsv}><Icon name="download" /> Export CSV</button>
         </div>
       </div>
+      <TrailCheck name={name} />
       {problems.length > 0 && (
         <div className="banner error" role="alert">
           <div>{problems.slice(0, 5).map((p) => <div key={p}>{p}</div>)}</div>
@@ -117,5 +119,56 @@ export function Audit() {
         {rows.length > limit && <div style={{ padding: 12, textAlign: 'center' }}><button className="btn" onClick={() => setLimit((l) => l + 300)}>Show more</button></div>}
       </section>
     </div>
+  );
+}
+
+/** Checks the helper's hash chain over the raw change files: edits, removals, hand-written lines and rewrites show. */
+function TrailCheck({ name }: { name: (u?: string) => string }) {
+  const { store } = useHub();
+  const [busy, setBusy] = useState(false);
+  const [r, setR] = useState<ChainReport | null>(null);
+  const [err, setErr] = useState('');
+  if (!store.readRawChanges) return null;
+  const run = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      setR(await verifyChains(await store.readRawChanges!()));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const ok = r && r.problems.length === 0;
+  return (
+    <section className="panel" aria-labelledby="trail" data-testid="trail-check">
+      <div className="panel-head">
+        <h2 id="trail">Audit trail check</h2>
+        <span className="small muted">The helper stamps each change with its own clock and links it to the one before. This checks nothing was edited, removed or slipped in.</span>
+        <button className="btn sm" onClick={run} disabled={busy}>{busy ? 'Checking…' : r ? 'Check again' : 'Check the audit trail'}</button>
+      </div>
+      {err && <div className="banner error">Couldn't read the change files: {err}</div>}
+      {r && (
+        <div className="trail-result">
+          <div className={ok ? 'banner ok' : 'banner error'} role="status">
+            {ok
+              ? `Intact. ${r.stamped} stamped change${r.stamped === 1 ? '' : 's'} across ${r.files} file${r.files === 1 ? '' : 's'} check out${r.witnessed ? `, ${r.witnessed} cross-checked against other people's files` : ''}.`
+              : `${r.problems.length} problem${r.problems.length === 1 ? '' : 's'} found. Someone may have changed a change file by hand.`}
+            {r.legacy > 0 && <span className="muted"> {r.legacy} older change{r.legacy === 1 ? '' : 's'} from before the check started can't be verified.</span>}
+          </div>
+          {r.problems.length > 0 && (
+            <table className="table">
+              <thead><tr><th>Whose file</th><th>Line</th><th>What's wrong</th></tr></thead>
+              <tbody>
+                {r.problems.slice(0, 50).map((p) => (
+                  <tr key={p.user + p.line + p.what}><td>{name(p.user)}</td><td>{p.line}</td><td>{p.what}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

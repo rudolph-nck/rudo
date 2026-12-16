@@ -49,6 +49,8 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
     }
     case 'item.ack':
       return 'acknowledged the assignment';
+    case 'item.handoff':
+      return `handed it off to ${who(e.data.to)}: “${e.data.next.slice(0, 80)}”`;
     case 'item.comment':
       return `commented: “${e.data.text.length > 80 ? e.data.text.slice(0, 80) + '…' : e.data.text}”`;
     case 'item.reply':

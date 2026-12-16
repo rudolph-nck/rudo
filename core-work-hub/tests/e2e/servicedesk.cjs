@@ -23,7 +23,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   };
   await openTicket('Shared mailbox permissions');
   await p.locator('dialog[open]').getByRole('button', { name: 'Log update' }).click();
-  check(await p.getByRole('button', { name: 'I posted it in Service Desk' }).count() === 1, 'not connected: the manual “I posted it” flow stays');
+  check(await p.getByRole('button', { name: /Updated them another way|I updated the requester/ }).count() === 1, 'not connected: copy-and-open plus “Updated them another way”');
   check(await p.getByRole('button', { name: 'Connect Service Desk' }).count() === 1, 'not connected: the dialog offers to connect');
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
 
@@ -44,7 +44,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.locator('dialog[open]').getByRole('button', { name: 'Log update' }).click();
   const post = p.getByRole('button', { name: 'Post to Service Desk as you' });
   check(await post.count() === 1, 'connected: the main button posts to Service Desk');
-  check(await p.getByRole('button', { name: 'I already posted it' }).count() === 1, 'connected: “I already posted it” is still there');
+  check(await p.getByRole('button', { name: 'Already updated them' }).count() === 1, 'connected: “Already updated them” is still there');
   await p.locator('dialog[open] textarea').first().fill('Hi Priya,\nPermissions are added. <b>Please</b> try again.');
   await post.click();
   await p.waitForTimeout(400);
@@ -79,7 +79,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await sw.uncheck(); await nick.waitForTimeout(300);
   await openTicket('Shared mailbox permissions');
   await p.locator('dialog[open]').getByRole('button', { name: 'Log update' }).click();
-  check(await p.getByRole('button', { name: 'Post to Service Desk as you' }).count() === 0 && await p.getByRole('button', { name: 'I posted it in Service Desk' }).count() === 1, 'switched off: back to the manual flow');
+  check(await p.getByRole('button', { name: 'Post to Service Desk as you' }).count() === 0 && await p.getByRole('button', { name: /Updated them another way|I updated the requester/ }).count() === 1, 'switched off: back to the manual flow');
   await sw.check(); await nick.waitForTimeout(200);
 
   // Profile menu has the connection.

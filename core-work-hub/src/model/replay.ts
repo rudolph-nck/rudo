@@ -115,6 +115,10 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
   switch (e.type) {
     case 'item.create':
       return e.data.column && e.data.column !== 'Intake' && !e.data.parent_id ? 'Analysts submit new work to Intake' : undefined;
+    case 'item.handoff':
+      if (!findPerson(config, e.data.to)) return `"${e.data.to}" is not in hub-config.json`;
+      if (!e.data.where?.trim() || !e.data.next?.trim()) return 'A hand-off says where it stands and the next step';
+      return own || grader ? undefined : 'Only the owner (or Nick, or the person on support) hands work off';
     case 'item.comment':
     case 'item.reply':
     case 'time.log':
@@ -465,6 +469,21 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       case 'item.comment':
         it!.comments.push({ id: e.id, ts: e.ts, user: file, text: e.data.text });
         break;
+      case 'item.handoff': {
+        const w = it!;
+        const d = e.data;
+        if (!findPerson(config, d.to) || !d.where?.trim() || !d.next?.trim()) break;
+        const where = d.where.trim().slice(0, 500), next = d.next.trim().slice(0, 300);
+        const from = w.owner ?? file;
+        w.handoff = { from, to: d.to, where, next, ts: e.ts };
+        w.comments.push({ id: e.id, ts: e.ts, user: file, text: `Handed off to ${findPerson(config, d.to)?.name ?? d.to}. Where it stands: ${where} Next step: ${next}` });
+        if (w.owner !== d.to) {
+          w.owner = d.to;
+          w.acked = d.to === file;
+          markHubSet(w.id, 'owner', e.ts, file, d.sentToSd === true);
+        }
+        break;
+      }
       case 'item.reply': {
         const w = it!;
         w.commLog = [...(w.commLog ?? []), { ts: e.ts, user: file, kind: e.data.kind ?? 'update', note: e.data.note }];
