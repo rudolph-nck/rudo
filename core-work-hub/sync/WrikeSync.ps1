@@ -78,16 +78,42 @@ function Invoke-WrikeSync {
   foreach ($c in $contacts) { $byId[$c.id] = $c }
   $contactFor = @{}   # hub username -> contact id
   $personFor = @{}    # contact id -> hub person
+  # Matching, strongest first: email; full name / Service Desk name / alias; the part of the Wrike email before
+  # the @ against the hub email's or Windows username (nrudolph = nrudolph@...); last name + same first three letters of the first name (Nick = Nicholas) when
+  # only one Wrike person fits. People with no match are logged with the closest Wrike names.
+  $users = @($contacts | Where-Object { $_.type -ne 'Group' -and -not ($_.PSObject.Properties['deleted'] -and $_.deleted) })
+  $full = { param($c) ("$($c.firstName) $($c.lastName)" -replace '\s+', ' ').Trim().ToLower() }
+  $mails = { param($c) @($c.profiles | Where-Object { $_.email } | ForEach-Object { "$($_.email)".ToLower() }) }
+  $norm = { param($s) ("$s" -replace '[^a-zA-Z ]', '' -replace '\s+', ' ').Trim().ToLower() }
+  $unmatched = @()
   foreach ($p in $people) {
-    $names = @($p['name'], $p['sdName']) + @($p['aliases']) | Where-Object { $_ } | ForEach-Object { "$_".Trim().ToLower() }
-    $hit = $contacts | Where-Object {
-      ($p['email'] -and @($_.profiles | Where-Object { $_.email -and $_.email.ToLower() -eq "$($p['email'])".ToLower() }).Count) -or
-      ($names -contains ("$($_.firstName) $($_.lastName)".Trim().ToLower()))
-    } | Select-Object -First 1
+    $names = @($p['name'], $p['sdName']) + @($p['aliases']) | Where-Object { $_ } | ForEach-Object { & $norm $_ }
+    $email = "$($p['email'])".Trim().ToLower()
+    $locals = @($(if ($email -match '^([^@]+)@') { $Matches[1] }), "$($p['username'])".Trim().ToLower()) | Where-Object { $_ }
+    $hit = $null
+    if ($email) { $hit = $users | Where-Object { (& $mails $_) -contains $email } | Select-Object -First 1 }
+    if (-not $hit) { $hit = $users | Where-Object { $names -contains (& $norm (& $full $_)) } | Select-Object -First 1 }
+    if (-not $hit -and $locals.Count) {
+      $c = @($users | Where-Object { @(& $mails $_ | ForEach-Object { ($_ -split '@')[0] } | Where-Object { $locals -contains $_ }).Count })
+      if ($c.Count -eq 1) { $hit = $c[0] }
+    }
+    if (-not $hit) {
+      $c = @($users | Where-Object {
+          $wf = (& $norm $_.firstName); $wl = (& $norm $_.lastName)
+          $wl -and $wf -and @($names | Where-Object { $parts = $_ -split ' '; $parts.Count -ge 2 -and $parts[-1] -eq $wl -and $(($n = [Math]::Min(3, [Math]::Min($parts[0].Length, $wf.Length))) -gt 1) -and $parts[0].Substring(0, $n) -eq $wf.Substring(0, $n) }).Count
+        })
+      if ($c.Count -eq 1) { $hit = $c[0] }
+    }
     if ($hit) { $contactFor[$p['username']] = $hit.id; $personFor[$hit.id] = $p }
+    else {
+      $last = @($names | ForEach-Object { ($_ -split ' ')[-1] } | Where-Object { $_.Length -gt 1 })
+      $near = @($users | Where-Object { $last -contains (& $norm $_.lastName) } | ForEach-Object { "$($_.firstName) $($_.lastName)".Trim() } | Select-Object -First 3)
+      $unmatched += "$($p['name'])$(if ($near.Count) { " (Wrike has: $($near -join ', '))" } else { ' (no one in Wrike with that last name)' })"
+    }
   }
   $team = @($contactFor.Values)
-  $log.Add("Wrike: matched $($team.Count) of $($people.Count) people to Wrike accounts")
+  $log.Add("Wrike: matched $($team.Count) of $($people.Count) people to Wrike accounts (Wrike lists $($users.Count) people)")
+  if ($unmatched.Count) { $log.Add("Wrike: not matched: $($unmatched -join '; '). Fix: in hub-config.json, give that person an email (their work email) or add their Wrike name to aliases.") }
   $groupIds = @()
   foreach ($g in $TeamGroups) {
     $hit = $contacts | Where-Object { $_.type -eq 'Group' -and "$($_.firstName) $($_.lastName)".Trim() -eq $g } | Select-Object -First 1
