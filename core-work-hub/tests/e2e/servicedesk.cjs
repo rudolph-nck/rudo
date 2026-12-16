@@ -87,10 +87,14 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.locator('dialog[open]').last().getByLabel('Where it lives').selectOption('SDnew');
   const nt = p.locator('dialog[open]').last();
   check(await nt.locator('[data-testid=new-ticket]').count() === 1 && /Detailed description of issue/.test(await nt.getByLabel('Description').inputValue()), 'New Service Desk ticket opens the incident form, with the description template');
-  check(await nt.locator('[data-testid=new-ticket-save]').isDisabled(), 'it needs the required fields first');
+  await nt.locator('[data-testid=new-ticket-save]').click(); await p.waitForTimeout(200);
+  check(/Still needed: Requester name, Category, Sub Category, Subject/.test(await nt.locator('[data-testid=new-ticket-error]').innerText()), 'Create with fields missing says which ones, next to the button');
   await nt.getByLabel(/Requester name/).fill('Jo Teller');
   await nt.getByLabel(/^Category/).fill('Core Systems');
   await nt.getByLabel(/Sub Category/).fill('Symitar Quest');
+  await nt.getByLabel(/Subject/).fill('REFUSE this one');
+  await nt.locator('[data-testid=new-ticket-save]').click(); await p.waitForTimeout(400);
+  check(/Service Desk didn’t create it: Requester “Nobody Real”/.test(await nt.locator('[data-testid=new-ticket-error]').innerText()) && await nt.locator('[data-testid=new-ticket]').count() === 1, 'when Service Desk refuses, the reason shows in the dialog and the form stays filled in');
   await nt.getByLabel(/Subject/).fill('Teller drawer won’t open at Branch 2');
   check(/Intake/.test(await nt.locator('[data-testid=new-ticket]').innerText()) && !/Grade it now/.test(await nt.innerText()), 'an analyst can’t grade: it goes to Intake');
   await nt.locator('[data-testid=new-ticket-save]').click(); await p.waitForTimeout(500);

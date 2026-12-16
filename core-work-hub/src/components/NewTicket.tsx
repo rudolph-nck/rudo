@@ -41,6 +41,7 @@ export function NewSdTicketDialog({ initialTitle, onClose }: { initialTitle?: st
   const [group, setGroup] = useState(teamGroup(state) ?? '');
   const [grading, setGrading] = useState(grader);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   const [made, setMade] = useState<{ id: string; url: string; note?: string; graded: boolean } | null>(null);
 
   // Suggestions from tickets the sync has seen (Service Desk checks the names when it saves).
@@ -62,16 +63,24 @@ export function NewSdTicketDialog({ initialTitle, onClose }: { initialTitle?: st
   const d = draft.system || !system ? draft : { ...draft, system };
   const grade = grading ? effectiveGrade(d) : undefined;
 
-  const filled = requester.trim() && category.trim() && subcategory.trim() && subject.trim().length > 2 && description.trim() && group.trim();
-  const ready = !!filled && !busy && (!grading || !!grade);
+  const missing = [
+    !requester.trim() && 'Requester name', !category.trim() && 'Category', !subcategory.trim() && 'Sub Category',
+    subject.trim().length <= 2 && 'Subject', !description.trim() && 'Description', !group.trim() && 'Group',
+    grading && !grade && 'the grade (bucket and the three scores)',
+  ].filter(Boolean) as string[];
 
+  // Every way this can stop says why, inside the dialog (a message behind the dialog is easy to miss).
   const save = async () => {
-    if (!ready || !sd.api?.create) return;
+    if (busy) return;
+    if (missing.length) return setErr(`Still needed: ${missing.join(', ')}.`);
+    if (!sd.api?.create) return setErr('Service Desk isn’t connected on this PC: connect it on My work (Connect Service Desk), then try again.');
+    setErr('');
     setBusy(true);
+    let res: Awaited<ReturnType<NonNullable<typeof sd.api.create>>>;
     try {
       const owner = grade?.owner ? findPerson(state.config, grade.owner) : undefined;
       const desc = description.trim() + (vendorId.trim() ? `\n\nVendor Ticket ID: ${vendorId.trim()}` : '');
-      const res = await sd.api.create({
+      res = await sd.api.create({
         subject: subject.trim().replace(/[<>"{}]/g, '').slice(0, 250),
         description: desc,
         group: group.trim(),
@@ -82,6 +91,11 @@ export function NewSdTicketDialog({ initialTitle, onClose }: { initialTitle?: st
         item: sdItem.trim() || undefined,
         tech: owner ? { id: techIdFor(state, owner.username), email: owner.email, name: owner.sdName || owner.name } : undefined,
       });
+    } catch (e) {
+      setBusy(false);
+      return setErr(`Service Desk didn’t create it: ${(e as Error).message}`);
+    }
+    try {
       const id = `SD:${res.id}`;
       // In the hub: the ticket's metadata only (no description), graded and in To Do, or in Intake for grading.
       const events: NewEvent[] = [
@@ -92,7 +106,8 @@ export function NewSdTicketDialog({ initialTitle, onClose }: { initialTitle?: st
       await commit(events);
       setMade({ id: res.id, url: res.url ?? '', note: res.note, graded: !!grade });
     } catch (e) {
-      toast(`Service Desk didn’t create it: ${(e as Error).message}`);
+      // The ticket exists in Service Desk; only the hub's copy failed. Don't let them create it twice.
+      setMade({ id: res.id, url: res.url ?? '', note: `created in Service Desk, but the hub couldn’t save its card (${(e as Error).message}); it shows up at the next sync`, graded: false });
     } finally {
       setBusy(false);
     }
@@ -134,7 +149,7 @@ export function NewSdTicketDialog({ initialTitle, onClose }: { initialTitle?: st
   const req = <span className="danger-text" aria-hidden>*</span>;
   return (
     <Modal open onClose={onClose} title="New Service Desk ticket"
-      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ready} onClick={save} data-testid="new-ticket-save">{busy ? 'Creating…' : grading ? 'Create, graded' : 'Create and send to Intake'}</button></>}>
+      footer={<>{err && <span className="danger-text grow" role="alert" data-testid="new-ticket-error" style={{ fontWeight: 600, fontSize: 13 }}>{err}</span>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy} onClick={save} data-testid="new-ticket-save">{busy ? 'Creating…' : grading ? 'Create, graded' : 'Create and send to Intake'}</button></>}>
       <div className="stack" data-testid="new-ticket">
         <p className="small muted" style={{ margin: 0 }}>Created in Service Desk under your name and filed under <strong>{newTicketUnder(state)}</strong>. Same fields as the incident form.</p>
         <label className="field"><span>Requester name {req}</span>

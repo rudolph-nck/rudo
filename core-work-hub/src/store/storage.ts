@@ -350,6 +350,7 @@ export class DemoStore implements HubStore {
     },
     setStatus: async (rid, status, resolution) => { demoSdLog.push({ action: 'status', rid, text: resolution ? `${status}: ${resolution}` : status }); },
     create: async (req) => {
+      if (/^REFUSE/.test(req.subject)) throw new Error('Requester “Nobody Real” isn’t in Service Desk'); // for tests: a refusal must show
       const id = String(49000 + demoSdLog.filter((x) => x.action === 'create').length);
       demoSdLog.push({ action: 'create', rid: '9' + id, text: `${req.subject} → ${req.tech?.name ?? req.tech?.email ?? 'no technician'}`, group: req.group, under: req.under, requester: req.requester, category: req.category, subcategory: req.subcategory } as never);
       return { rid: '9' + id, id, url: `https://servicedesk.example.com/app/itdesk/ui/requests/9${id}/details`, ...(req.under ? { under: 'template' } : {}) };

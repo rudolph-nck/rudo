@@ -307,6 +307,8 @@ dialog.drawer { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min
 .people button:hover { border-color: var(--accent); background: var(--accent-soft); }
 
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 12px 18px; border-radius: 12px; font-weight: 600; z-index: 100; box-shadow: var(--shadow-lg); }
+.toast[popover] { inset: auto auto 20px 50%; margin: 0; border: 0; max-width: min(640px, calc(100vw - 32px)); overflow: visible; }
+.toast[hidden] { display: none; }
 
 @media (max-width: 1100px) {
   .team-row { grid-template-columns: 1fr 1fr; }

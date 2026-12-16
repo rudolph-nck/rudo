@@ -277,6 +277,16 @@ export function useCopyLinks() {
 }
 export function Toaster() {
   const [msg, setMsg] = useState<string>();
+  // A popover sits in the browser's top layer, so the message shows above an open dialog (a z-index can't).
+  const pop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = pop.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+    if (!el?.showPopover) return;
+    try {
+      if (el.matches(':popover-open')) el.hidePopover?.();
+      if (msg) el.showPopover(); // shown again each time, so it lands above a dialog opened since
+    } catch { /* older browser: the plain fixed toast below still shows */ }
+  }, [msg]);
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
     pushToast = (s) => {
@@ -290,7 +300,7 @@ export function Toaster() {
   }, []);
   return (
     <div role="status" aria-live="polite">
-      {msg && <div className="toast">{msg}</div>}
+      <div ref={pop} className="toast" popover="manual" hidden={!msg}>{msg}</div>
     </div>
   );
 }
