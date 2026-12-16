@@ -45,10 +45,30 @@ $would | ForEach-Object { if ($_ -match "\(from (.+)\) into") { $Matches[1] } } 
   ForEach-Object { Write-Host ("  {0,5}  {1}" -f $_.Count, $_.Name) }
 
 $open = @($r.Rows | Where-Object { -not $_.PSObject.Properties['closed'] })
+# The hub takes the first TEAM member among all assignees as the owner, so count every assignee, not just the first.
+$cfg = Get-Content (Join-Path $HubFolder 'hub-config.json') -Raw | ConvertFrom-Json -AsHashtable
+$teamNames = @($cfg['people'] | Where-Object { $_ -and $_['role'] -ne 'viewer' } | ForEach-Object { @($_['name'], $_['sdName']) + @($_['aliases']) } | Where-Object { $_ })
+$mine = 0; $outside = 0; $intake = 0; $per = @{}; $others = @{}
+foreach ($i in $open) {
+  $names = @(if ($i.PSObject.Properties['source_owner']) { $i.source_owner -split ', ' })
+  if (-not $names.Count) { $intake++; continue }
+  $t = @($names | Where-Object { $teamNames -contains $_ })
+  if ($t.Count) { $mine++; foreach ($n in $t) { $per[$n] = 1 + [int]$per[$n] } }
+  else { $outside++; $others[$names[0]] = 1 + [int]$others[$names[0]] }
+}
 Write-Host ''
-Write-Host "The hub will show $($open.Count) open Wrike item(s). By person:"
-$open | ForEach-Object { if ($_.PSObject.Properties['source_owner']) { ($_.source_owner -split ', ')[0] } else { '(no one yet: Intake)' } } |
-  Group-Object | Sort-Object Count -Descending | ForEach-Object { Write-Host ("  {0,5}  {1}" -f $_.Count, $_.Name) }
+Write-Host "The hub will show $($open.Count) open Wrike item(s):"
+Write-Host ("  {0,5}  assigned to someone on the team (alone or with others)" -f $mine)
+Write-Host ("  {0,5}  no one yet: Intake" -f $intake)
+Write-Host ("  {0,5}  assigned only to people outside the team" -f $outside)
+Write-Host ''
+Write-Host 'Team members, counting every item they are an assignee on:'
+$per.GetEnumerator() | Sort-Object Value -Descending | ForEach-Object { Write-Host ("  {0,5}  {1}" -f $_.Value, $_.Key) }
+if ($others.Count) {
+  Write-Host ''
+  Write-Host 'Outside the team (items with no team member on them):'
+  $others.GetEnumerator() | Sort-Object Value -Descending | ForEach-Object { Write-Host ("  {0,5}  {1}" -f $_.Value, $_.Key) }
+}
 
 Write-Host ''
 Write-Host 'Copy the counts above back to Claude (names and counts only, no task titles).' -ForegroundColor Green
