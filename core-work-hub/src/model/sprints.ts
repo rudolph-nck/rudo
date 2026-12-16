@@ -123,7 +123,10 @@ export interface SprintStats {
   added: WorkItem[];
   committedHours: number;
   addedHours: number;
+  /** Hours done: finished items in full, plus time logged on unfinished ones (up to their estimate). */
   doneHours: number;
+  /** Time logged on the sprint's items and their tasks. */
+  loggedHours: number;
   remainingHours: number;
   burn: BurnPoint[];
   people: PersonSprint[];
@@ -147,14 +150,27 @@ export function sprintStats(state: HubState, n: number, now = new Date()): Sprin
   const committedHours = sum(committed);
   // End of a workday = the next morning's handover, so a day's closes count on that day.
   const endOf = (d: string) => at(cfg, addDays(d, 1));
+  // Burn down by hours, not only whole items: time logged on an item (or its tasks) counts as progress, up to its
+  // estimate; a finished item counts in full.
+  const kidsOf = new Map<string, string[]>();
+  for (const i of all) if (i.parent_id) kidsOf.set(i.parent_id, [...(kidsOf.get(i.parent_id) ?? []), i.id]);
+  const loggedBy = (i: WorkItem, day: string) => {
+    const ids = new Set([i.id, ...(kidsOf.get(i.id) ?? [])]);
+    return state.time.reduce((t, e) => t + (e.item && ids.has(e.item) && e.date <= day ? e.hours : 0), 0);
+  };
+  const left = (i: WorkItem, t: Date, day: string) => (doneBy(i, t) ? 0 : Math.max(0, planHours(i) - loggedBy(i, day)));
+  const r1 = (n: number) => Math.round(n * 10) / 10;
   const burn: BurnPoint[] = days.map((d, k) => {
     const t = endOf(d);
     const inScope = items.filter((i) => new Date(i.sprint!.ts) <= t);
     const scope = sum(inScope);
-    const remaining = d > todayISO(now) ? null : sum(inScope.filter((i) => !doneBy(i, t)));
+    const remaining = d > todayISO(now) ? null : r1(inScope.reduce((a, i) => a + left(i, t, d), 0));
     return { day: d, scope, remaining, ideal: Math.round(committedHours * (1 - k / Math.max(1, days.length - 1)) * 10) / 10 };
   });
-  const doneHours = sum(items.filter((i) => doneBy(i, now < s.end ? now : s.end)));
+  const cutoff = now < s.end ? now : s.end;
+  const cutDay = todayISO(cutoff);
+  const doneHours = r1(items.reduce((a, i) => a + planHours(i) - left(i, cutoff, cutDay), 0));
+  const loggedHours = r1(items.reduce((a, i) => a + loggedBy(i, cutDay), 0));
   const users = cfg.people.filter((p) => p.role === 'analyst' || p.works).map((p) => p.username);
   const people: PersonSprint[] = users.map((u) => {
     let available = 0, supportDays = 0, offDays = 0;
@@ -178,5 +194,5 @@ export function sprintStats(state: HubState, n: number, now = new Date()): Sprin
   }));
   const unplannedDone = all.filter((i) => i.bucket === 'Project' && !i.sprint && i.done && new Date(i.done) > s.start && new Date(i.done) <= s.end);
   const carried = now > s.end ? items.filter((i) => !doneBy(i, s.end)) : [];
-  return { sprint: s, items, committed, added, committedHours, addedHours: sum(added), doneHours, remainingHours: sum(items) - doneHours, burn, people, flow, unplannedDone, carried };
+  return { sprint: s, items, committed, added, committedHours, addedHours: sum(added), doneHours, loggedHours, remainingHours: r1(sum(items) - doneHours), burn, people, flow, unplannedDone, carried };
 }

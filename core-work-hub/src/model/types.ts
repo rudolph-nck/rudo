@@ -342,6 +342,8 @@ export interface HubConfig {
   features?: Partial<Record<import('./features').FeatureKey, boolean>>;
   /** Routine work and expiry dates that turn into tickets by themselves. */
   routines?: import('./routines').Routine[];
+  /** Saved "Fit a project in" results: hours promised to named owners by a sprint, tracked as on track or slipping. */
+  commitments?: Commitment[];
   /** The team's default colour theme (e.g. the brand), for anyone who hasn't picked their own. */
   appearanceDefault?: import('./appearance').Appearance;
   /** Priority standard (P1-P4 response, update and resolution targets; aging and bump rules). */
@@ -493,6 +495,7 @@ export type HubEvent = EventBase &
     | { type: 'config.features'; data: Partial<Record<import('./features').FeatureKey, boolean>> }
     | { type: 'config.appearanceDefault'; data: { appearance: import('./appearance').Appearance | null } }
     | { type: 'config.routine'; data: import('./routines').Routine & { deleted?: boolean } }
+    | { type: 'config.commitment'; data: Omit<Commitment, 'at' | 'by'> & { deleted?: boolean } }
     | { type: 'item.standup'; item: string; data: { status: StandupStatus; note?: string } }
     | { type: 'item.commit'; item: string; data: { date: string | null; note?: string } }
     | { type: 'config.priorityStandard'; data: Partial<PriorityStandard> }
@@ -637,6 +640,24 @@ export interface AuditEntry {
   file: string;
   /** Set when replay refused the event (permission or validation). */
   rejected?: string;
+}
+
+/** A project fitted into capacity and promised: who does it, how many hours per sprint, done by which sprint. */
+export interface Commitment {
+  id: string;
+  title: string;
+  hours: number;
+  /** One or two named owners: a project goes to people, not to the whole team. */
+  owners: string[];
+  startN: number;
+  /** The sprint it was promised by (undefined when it didn't fit when saved). */
+  finishN?: number;
+  /** Planned hours per sprint per owner, as fitted when saved. */
+  take: { sprint: number; user: string; hours: number }[];
+  /** The project item it became, once there is one: its logged hours and finished tasks count as progress. */
+  item?: string;
+  at: string;
+  by: string;
 }
 
 export interface TimeEntry { id: string; ts: string; user: string; item?: string; bucket: TimeBucket; hours: number; date: string; note?: string }

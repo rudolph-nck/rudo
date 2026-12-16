@@ -118,6 +118,8 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return 'changed the Panda HQ goals and prizes';
     case 'config.routine':
       return e.data.deleted ? `removed the routine “${e.data.title}”` : `saved the routine “${e.data.title}”`;
+    case 'config.commitment':
+      return e.data.deleted ? `removed the commitment “${e.data.title}”` : `committed “${e.data.title}”: ${e.data.hours}h to ${e.data.owners.join(' and ')}${e.data.finishN ? ` by sprint ${e.data.finishN}` : ''}`;
     case 'config.appearanceDefault':
       return e.data.appearance ? `set the team's default theme to ${e.data.appearance.palette === 'addition' ? 'Addition Financial' : e.data.appearance.palette ?? 'custom'}` : "cleared the team's default theme";
     case 'config.serviceDesk':

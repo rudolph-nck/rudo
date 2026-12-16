@@ -92,7 +92,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
           In {item.statusDriven} because Service Desk says “{item.source_status}”. Change the status{sd.canWrite(item) ? ' (Change status below)' : ' in Service Desk'} to move it.
         </div>
       )}
-      {item.backlog && <div className="banner info">In the project backlog (closed in Service Desk as “{item.source_status}”). Reopen it from Board → Backlog when work starts.</div>}
+      {item.backlog && <div className="banner info">In the project backlog (closed in Service Desk as “{item.source_status}”). Reopen it from Work → Projects → Backlog when work starts.</div>}
       <StatusFlow item={item} />
       {item.hold && (
         <div className="banner warn">

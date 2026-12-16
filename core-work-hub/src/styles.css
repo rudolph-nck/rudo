@@ -1730,3 +1730,56 @@ details.ov-more[open] > summary { margin-bottom: 16px; }
 .my-work > .page-head > .topbar-actions { justify-self: end; }
 .mw-tiles.compact { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 @media (max-width: 860px) { .my-work > .page-head { grid-template-columns: 1fr; } .my-work > .page-head > .grow { grid-row: auto; } }
+
+/* ---- Sub-menu for pages that share a top-bar tab (Board / By priority, Intake / Assign / Duplicates) */
+.sub-tabs { display: inline-flex; flex: none; align-self: flex-start; gap: 2px; margin: 16px 28px -8px; padding: 3px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); max-width: calc(100% - 56px); overflow-x: auto; scrollbar-width: none; }
+.sub-tabs button { min-height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.sub-tabs button:hover { color: var(--text); }
+.sub-tabs button[aria-current='page'] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+@media (max-width: 760px) { .sub-tabs { margin: 12px 12px -8px; max-width: calc(100% - 24px); } }
+.lane-slot { display: flex; }
+.board-colpick { display: none; }
+
+/* ---- Phone: bottom tab bar, one Board column at a time, tables as cards */
+@media (max-width: 760px) {
+  .app, .app.collapsed { display: block; height: 100%; }
+  .main { height: 100%; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .sidebar, .app.collapsed .sidebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; flex-direction: row; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); gap: 0; border: 0; border-top: 1px solid var(--border); overflow: visible; box-shadow: 0 -4px 16px rgb(0 0 0 / 0.06); }
+  .sidebar > :not(.nav) { display: none !important; }
+  .nav, .app.collapsed .nav { flex-direction: row; flex: 1; gap: 2px; }
+  .nav .nav-sep, .nav .nav-group, .nav .nav-sep ~ button { display: none; }
+  .nav button, .app.collapsed .nav button { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 54px; padding: 4px 2px; position: relative; font-size: 11px; text-align: center; }
+  .nav button .lbl, .app.collapsed .sidebar .nav button .lbl { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav .count, .app.collapsed .nav .count { position: absolute; top: 2px; left: calc(50% + 6px); right: auto; margin: 0; min-width: 18px; height: 18px; padding: 0 4px; font-size: 10.5px; border-radius: 9px; }
+  .topbar .btn[aria-label="Refresh now"], .data-asof { display: none; }
+  .topbar { gap: 6px; }
+  .board-colpick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 10px; }
+  .board-colpick button { flex: none; min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 650; }
+  .board-colpick button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .board-colpick .n { opacity: 0.75; margin-left: 2px; }
+  .board, .board.flat { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .board .phone-hide { display: none !important; }
+  .board .lane-slot { grid-column: 1 !important; }
+  .board.flat > .cell { max-height: none; }
+  .board-scroll { overflow-x: visible; }
+  /* Tables become one card per row; each cell is labelled with its column (data-label, set by the app). */
+  .main table:not(.keep-table) { display: block; border: 0; }
+  .main table:not(.keep-table) thead { display: none; }
+  .main table:not(.keep-table) tbody { display: grid; gap: 8px; }
+  .main table:not(.keep-table) tr { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .main table:not(.keep-table) td, .main table:not(.keep-table) th[scope='row'] { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; padding: 2px 0; border: 0; text-align: right; min-width: 0; }
+  .main table:not(.keep-table) td::before { content: attr(data-label); flex: none; max-width: 45%; color: var(--text-3); font-size: 12px; font-weight: 650; text-align: left; }
+  .main table:not(.keep-table) td:not([data-label])::before, .main table:not(.keep-table) td[data-label='']::before { content: none; }
+  .main table:not(.keep-table) td:first-child { font-weight: 650; text-align: left; justify-content: flex-start; }
+  .main table:not(.keep-table) tfoot { display: block; }
+}
+.cap-reserve { padding: 8px 10px; border-radius: 8px; background: var(--surface-2); }
+.cap-owners { margin-top: 4px; }
+.cap-commits { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cap-commit { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.cap-commit.slipping { border-color: var(--danger); }
+.cap-commit.at-risk { border-color: var(--warn); }
+.cap-bar { position: relative; height: 8px; margin-top: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.cap-bar span { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+.cap-bar .exp { background: var(--border-strong); }
+.cap-bar .done { background: var(--success); }

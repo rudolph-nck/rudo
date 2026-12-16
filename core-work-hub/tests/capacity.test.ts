@@ -117,3 +117,55 @@ describe('routine owners and repeats', () => {
     expect(synced.items.get('rt-p-2026-12-08')!.duplicateOf).toBe('SD:49001');
   });
 });
+
+describe('credible capacity', () => {
+  const c = cfg();
+  const sp = sprintAt(c, now);
+  const base = [
+    ev('item.grade', 'Wrike:1', { bucket: 'Project', priority: 'P3', impact: 3, urgency: 3, effort: 5, owner: 'wes' }),
+    ev('sprint.plan', 'Wrike:1', { n: sp.n }),
+  ];
+  // Wes logged 10 workdays in the 6 weeks before his support-free days: 1h of projects a day.
+  const logs = Array.from({ length: 14 }, (_, d) => new Date(2026, 10, 2 + d, 12)).filter((d) => d.getDay() > 0 && d.getDay() < 6).map((d) => ({
+    file: 'wes', event: { id: `t${d.getDate()}`, ts: d.toISOString(), user: 'wes', type: 'time.log', item: 'Wrike:1', data: { bucket: 'projects', hours: 1, date: d.toISOString().slice(0, 10) } } as never,
+  }));
+  it('holds back the project time someone really doesn’t get, from what they logged', () => {
+    const f = capacityForecast(replay(c, snap, [...base, ...logs]), now, 4);
+    const r = f.reserve.wes;
+    expect(r.days).toBeGreaterThanOrEqual(8);
+    expect(r.actual).toBe(1);
+    expect(r.perDay).toBeCloseTo(r.planned - 1, 1);
+    expect(f.cells[f.users.indexOf('wes')].some((x) => x.reserve > 0)).toBe(true);
+  });
+  it('holds nothing back without enough history', () => {
+    const f = capacityForecast(replay(c, snap, base), now, 4);
+    expect(f.reserve.wes.perDay).toBe(0);
+  });
+  it('a saved commitment books its hours and reports progress', async () => {
+    const { commitmentProgress } = await import('../src/model/capacity');
+    const f0 = capacityForecast(replay(c, snap, base), now, 4);
+    const plan = fitProject(f0, 10, f0.sprints[1].n, ['trey']);
+    const save = { file: 'nick', event: { id: 'z1', ts: new Date(2026, 11, 1, 12).toISOString(), user: 'nick', type: 'config.commitment', data: { id: 'k1', title: 'Storage', hours: 10, owners: ['trey', 'wes', 'nick'], startN: plan.start.n, finishN: plan.finish?.n, take: plan.take } } as never };
+    const s = replay(c, snap, [...base, save]);
+    const k1 = s.config.commitments![0];
+    expect(k1.owners).toEqual(['trey', 'wes']); // two owners at most
+    const f = capacityForecast(s, now, 4);
+    const tr = f.cells[f.users.indexOf('trey')];
+    expect(tr[1].committed).toBeCloseTo(plan.take.filter((t) => t.sprint === f.sprints[1].n).reduce((a, t) => a + t.hours, 0), 1);
+    expect(tr[1].free).toBeCloseTo(f0.cells[f0.users.indexOf('trey')][1].free - tr[1].committed, 1);
+    expect(commitmentProgress(s, f, k1, now).status).toBe('not-started');
+    // Promised by a sprint that has ended → slipping.
+    const late = { ...k1, finishN: f.sprints[0].n - 1, take: [{ sprint: f.sprints[0].n - 1, user: 'trey', hours: 10 }] };
+    expect(commitmentProgress(s, f, late, now).status).toBe('slipping');
+  });
+  it('the sprint burns down by hours logged, before items finish', async () => {
+    const { sprintStats } = await import('../src/model/sprints');
+    const inSprint = Array.from({ length: 3 }, (_, d) => new Date(2026, 11, 1 + d, 12)).map((d, n) => ({
+      file: 'wes', event: { id: `s${n}`, ts: d.toISOString(), user: 'wes', type: 'time.log', item: 'Wrike:1', data: { bucket: 'projects', hours: 4, date: d.toISOString().slice(0, 10) } } as never,
+    }));
+    const st = sprintStats(replay(c, snap, [...base, ...inSprint]), sp.n, now);
+    expect(st.loggedHours).toBe(8); // Dec 1 and 2 count by today (Dec 2); Dec 3 is tomorrow
+    expect(st.doneHours).toBe(8);
+    expect(st.remainingHours).toBe(32);
+  });
+});

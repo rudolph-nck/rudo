@@ -71,12 +71,12 @@ function sortCell(items: WorkItem[], col: Column, lane: Lane) {
   return [...items].sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || a.created.localeCompare(b.created));
 }
 
-function Cell({ lane, col, items, highlight, readOnly }: { lane: Lane; col: Column; items: WorkItem[]; highlight?: 'ok' | 'blocked'; readOnly: boolean }) {
+function Cell({ lane, col, items, highlight, readOnly, hide }: { lane: Lane; col: Column; items: WorkItem[]; highlight?: 'ok' | 'blocked'; readOnly: boolean; hide?: boolean }) {
   const { setNodeRef } = useDroppable({ id: cellId(lane, col), data: { lane, col } });
   const shown = col === 'Done' ? items.slice(0, 12) : items;
   return (
     <SortableContext id={cellId(lane, col)} items={shown.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-      <div ref={setNodeRef} className={`cell ${highlight ? 'over' : ''} ${highlight === 'blocked' ? 'blocked' : ''}`} aria-label={`${col}${lane !== 'all' && lane !== 'intake' ? `, ${lane}` : ''}`} role="list">
+      <div ref={setNodeRef} className={`cell ${highlight ? 'over' : ''} ${highlight === 'blocked' ? 'blocked' : ''} ${hide ? 'phone-hide' : ''}`} aria-label={`${col}${lane !== 'all' && lane !== 'intake' ? `, ${lane}` : ''}`} role="list">
         {shown.map((i) => (
           <div role="listitem" key={i.id}>
             <SortableCard item={i} disabled={readOnly} />
@@ -101,6 +101,8 @@ export function Board() {
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const [active, setActive] = useState<WorkItem>();
   const [overCell, setOverCell] = useState<string>();
+  // On a phone the board shows one column at a time; this picks which.
+  const [phoneCol, setPhoneCol] = useState<Column>('Doing');
 
   const setB = (b: Bucket | 'all') => {
     setBucket(b);
@@ -289,10 +291,17 @@ export function Board() {
         </button>
       )}
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onStart} onDragOver={onOver} onDragEnd={onEnd} onDragCancel={() => { setActive(undefined); setOverCell(undefined); }}>
+        <div className="board-colpick" role="group" aria-label="Column to show">
+          {BOARD_COLS.map((c) => (
+            <button key={c} aria-pressed={phoneCol === c} onClick={() => setPhoneCol(c)}>
+              {COLUMN_LABEL[c]} <span className="n">{visible.filter((i) => i.column === c && (bucket === 'all' || i.bucket === bucket)).length}</span>
+            </button>
+          ))}
+        </div>
         <div className="board-scroll">
           <div className="board" role="presentation">
             {BOARD_COLS.map((c) => (
-              <div key={c} className="col-head">
+              <div key={c} className={`col-head ${c !== phoneCol ? 'phone-hide' : ''}`}>
                 {COLUMN_LABEL[c]}
                 <span className="n">{visible.filter((i) => i.column === c && (bucket === 'all' || i.bucket === bucket)).length}</span>
                 {c === 'Doing' && (
@@ -314,7 +323,7 @@ export function Board() {
                     {BUCKET_LABEL[b]}
                   </div>
                   {BOARD_COLS.map((c, n) => (
-                    <div key={c} className="lane-slot" style={{ gridColumn: n + 1, gridRow: k * 2 + 2, display: 'flex' }}>
+                    <div key={c} className={`lane-slot ${c !== phoneCol ? 'phone-hide' : ''}`} style={{ gridColumn: n + 1, gridRow: k * 2 + 2 }}>
                       <Cell lane={b} col={c} items={cellItemsFor(b, c)} readOnly={readOnly} highlight={overCell === cellId(b, c) ? 'ok' : undefined} />
                     </div>
                   ))}
@@ -324,7 +333,7 @@ export function Board() {
           ) : (
             <div className="board flat">
               {cells.map(([lane, c]) => (
-                <Cell key={c} lane={lane} col={c} items={cellItemsFor(lane, c)} readOnly={readOnly} highlight={overCell === cellId(lane, c) ? 'ok' : undefined} />
+                <Cell key={c} lane={lane} col={c} items={cellItemsFor(lane, c)} readOnly={readOnly} hide={c !== phoneCol} highlight={overCell === cellId(lane, c) ? 'ok' : undefined} />
               ))}
             </div>
           )}

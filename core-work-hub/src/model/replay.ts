@@ -618,6 +618,17 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         config.routines = deleted ? list : [...list, r];
         break;
       }
+      case 'config.commitment': {
+        const { deleted, ...c } = e.data;
+        if (typeof c.id !== 'string' || !c.id) break;
+        const list = (config.commitments ?? []).filter((x) => x.id !== c.id);
+        const owners = Array.isArray(c.owners) ? c.owners.filter((u) => typeof u === 'string').slice(0, 2) : [];
+        const ok = !deleted && owners.length > 0 && Number(c.hours) > 0 && Number.isInteger(c.startN);
+        config.commitments = ok
+          ? [...list, { id: c.id, title: String(c.title ?? '').slice(0, 120) || 'Project', hours: Number(c.hours), owners, startN: c.startN, ...(Number.isInteger(c.finishN) ? { finishN: c.finishN } : {}), take: (c.take ?? []).filter((t) => owners.includes(t.user) && t.hours > 0), ...(c.item ? { item: c.item } : {}), at: e.ts, by: file }]
+          : list;
+        break;
+      }
       case 'config.appearanceDefault': {
         const ap = e.data.appearance ? cleanAppearance({ ...e.data.appearance, mode: undefined }) : undefined;
         if (ap) config.appearanceDefault = ap;

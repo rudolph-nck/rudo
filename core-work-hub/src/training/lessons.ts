@@ -62,7 +62,7 @@ export const LESSONS: Lesson[] = [
       { task: 'Filter', steps: ['Use All / Projects / Maintenance / Support, or the analyst, priority, system and source filters.'] },
     ],
     tour: [
-      { view: 'board', target: '.section-tabs', title: 'The Board area', body: 'Three tabs: the Board itself, Intake (tickets waiting to be graded) and Priorities.' },
+      { view: 'board', target: '.section-tabs', title: 'The Work area', body: 'The Work area: the Board (and By priority), Intake (grade, assign, duplicates), Projects (active, backlog, team score) and All tickets.' },
       { view: 'board', target: '.page-head h1', title: 'The Board', body: 'Graded work from To Do to Done. Ungraded tickets wait in Intake instead.' },
       { view: 'board', target: '.intake-pill', title: 'Intake count', body: 'How many tickets are waiting to be graded. Click to open Intake.' },
       { view: 'board', target: '[aria-label="Bucket"]', title: 'Buckets', body: 'Show all work, or just Projects, Maintenance or Support.' },
@@ -117,7 +117,7 @@ export const LESSONS: Lesson[] = [
     audience: 'support',
     why: 'Every new ticket and project gets a bucket, impact, urgency and effort, which become its priority, score and place in line.',
     howTo: [
-      { task: 'Grade a ticket', steps: ['Open Board → Intake and select a ticket.', 'Pick the bucket, then impact, urgency and effort (hover any number to see what it means).', 'Check the suggested priority and owner, then Send to To Do.'] },
+      { task: 'Grade a ticket', steps: ['Open Work → Intake and select a ticket.', 'Pick the bucket, then impact, urgency and effort (hover any number to see what it means).', 'Check the suggested priority and owner, then Send to To Do.'] },
       { task: 'Go faster', steps: ['J / K move between tickets, 1–4 set priority, Enter sends, O opens it in Service Desk.'] },
     ],
     tour: [
@@ -133,7 +133,7 @@ export const LESSONS: Lesson[] = [
     audience: 'support',
     why: 'One agenda so nothing big or small slips: P1s, what is due today, what is past target, and what is coming up.',
     howTo: [
-      { task: 'Run stand-up', steps: ['Open Stand-up (Overview → Stand-up for Nick, Team → Stand-up for everyone else) and go down the list from the top.', 'Mark each item On track, At risk or Blocked; add a Note if useful.', 'Watch the counter: everything must-discuss should be discussed.'] },
+      { task: 'Run stand-up', steps: ['Open Stand-up (Today → Stand-up for Nick, Plan → Stand-up for everyone else) and go down the list from the top.', 'Mark each item On track, At risk or Blocked; add a Note if useful.', 'Watch the counter: everything must-discuss should be discussed.'] },
       { task: 'Agree a new date', steps: ['Press Date and pick the day. It comes off “past target” until then.'] },
       { task: 'Change a priority', steps: ['Press Priority. Lowering it needs a reason; tick “Requester told” and copy the message for them.'] },
       { task: 'Post to Teams', steps: ['Press Copy for Teams and paste into the channel.'] },
@@ -169,7 +169,7 @@ export const LESSONS: Lesson[] = [
     audience: 'everyone',
     why: 'The team rates projects together so every project gets a unique score and a clear order.',
     howTo: [
-      { task: 'Rate a project', steps: ['Open Team → Team score and pick a project.', 'Rate each criterion 1–5 (hover for what each number means). Ties are settled in the meeting.'] },
+      { task: 'Rate a project', steps: ['Open Work → Projects → Team score and pick a project.', 'Rate each criterion 1–5 (hover for what each number means). Ties are settled in the meeting.'] },
     ],
     tour: [{ view: 'teamscore', target: '.page-head h1', title: 'Team score', body: 'Rate projects 1–5 per criterion. Scores set the project order.' }],
   },

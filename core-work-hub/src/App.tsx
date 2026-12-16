@@ -62,7 +62,7 @@ import { Routines, RoutineRunner } from './views/Routines';
 import { Report } from './views/Report';
 import { BulkGrade } from './views/BulkGrade';
 import { MyWork } from './views/MyWork';
-import { canOpen, homeFor, sectionOf, sectionsFor, type Section } from './sections';
+import { canOpen, homeFor, sectionOf, sectionsFor, tabOf, type Section } from './sections';
 import { myWork } from './model/mywork';
 import { AWAY_LABEL, LEVEL_LABEL } from './model/types';
 
@@ -97,7 +97,7 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
   const sections = sectionsFor(role, cfg);
   const current = sectionOf(role, view, sectionId, cfg);
   const counts: Record<string, [number, string] | undefined> = {
-    overview: needsMe ? [needsMe, `${needsMe} decision${needsMe === 1 ? '' : 's'} waiting on you`] : undefined,
+    today: needsMe ? [needsMe, `${needsMe} decision${needsMe === 1 ? '' : 's'} waiting on you`] : undefined,
     mine: myFocus + askedOfMe + toApprove ? [myFocus + askedOfMe + toApprove, [myFocus && `${myFocus} need focus`, askedOfMe && `${askedOfMe} teammate${askedOfMe === 1 ? '' : 's'} asking for help`, toApprove && `${toApprove} change${toApprove === 1 ? '' : 's'} to approve`].filter(Boolean).join(' · ')] : undefined,
     board: intake && showIntake ? [intake, `${intake} in intake`] : undefined,
   };
@@ -299,7 +299,7 @@ function TopBar({ sectionId }: { sectionId?: string }) {
       {section && section.tabs.length > 1 ? (
         <nav className="section-tabs" aria-label={`${section.label} pages`}>
           {section.tabs.map((t) => (
-            <button key={t.view} aria-current={view === t.view || (view === 'list' && t.view === 'board') || (view === 'bulkgrade' && t.view === 'triage') ? 'page' : undefined} onClick={() => go(t.view)}>
+            <button key={t.view} aria-current={tabOf(section, view) === t || (view === 'list' && t.view === 'board') || (view === 'bulkgrade' && t.view === 'triage') ? 'page' : undefined} onClick={() => go(t.view)}>
               {t.label}
             </button>
           ))}
@@ -324,6 +324,46 @@ function TopBar({ sectionId }: { sectionId?: string }) {
         <ProfileMenu />
       </div>
     </header>
+  );
+}
+
+/** On a phone, tables show as one card per row; label each cell with its column header so the card reads on its own. */
+function useTableLabels() {
+  useEffect(() => {
+    const label = () => {
+      document.querySelectorAll<HTMLTableElement>('main table').forEach((t) => {
+        const heads = [...t.querySelectorAll('thead tr:last-child th')].map((h) => (h.textContent ?? '').replace(/[↕↑↓▲▼⇅⬍]/g, '').trim());
+        if (!heads.length) return;
+        t.querySelectorAll('tbody tr').forEach((r) => {
+          let col = 0;
+          for (const c of r.children as HTMLCollectionOf<HTMLTableCellElement>) {
+            const h = heads[col] ?? '';
+            if (c.getAttribute('data-label') !== h) c.setAttribute('data-label', h);
+            col += c.colSpan || 1;
+          }
+        });
+      });
+    };
+    let queued = 0;
+    const obs = new MutationObserver(() => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; label(); }); });
+    obs.observe(document.body, { childList: true, subtree: true });
+    label();
+    return () => { obs.disconnect(); cancelAnimationFrame(queued); };
+  }, []);
+}
+
+/** Pages that share a top-bar tab (Board / By priority, Intake / Assign / Duplicates, ...) switch here. */
+function SubTabs({ sectionId }: { sectionId?: string }) {
+  const { view, go } = useNav();
+  const { role, state } = useHub();
+  const tab = tabOf(sectionOf(role, view, sectionId, state.config), view);
+  if (!tab?.sub) return null;
+  return (
+    <nav className="sub-tabs" aria-label={`${tab.label} views`}>
+      {tab.sub.map((x) => (
+        <button key={x.view} aria-current={x.view === view ? 'page' : undefined} onClick={() => go(x.view)}>{x.label}</button>
+      ))}
+    </nav>
   );
 }
 
@@ -355,6 +395,7 @@ function Shell() {
   }, [viewAs, lastSync, readOnly, store, meP, me, commit]);
   useDesktopAlerts();
   useCopyLinks();
+  useTableLabels();
   const [route, setRoute] = useState(() => (location.hash.length > 2 ? parseHash(location.hash) : { view: homeFor(role), param: undefined }));
   const [collapsed, setCollapsed] = useState(getCollapsed);
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem('cwh.navCollapsed', c ? '0' : '1'); } catch { /* ignore */ } return !c; });
@@ -387,6 +428,7 @@ function Shell() {
           <Sidebar collapsed={collapsed} onToggle={toggle} sectionId={sectionId} />
           <main className="main" tabIndex={-1} style={{ outline: 'none' }}>
             <TopBar sectionId={sectionId} />
+            <SubTabs sectionId={sectionId} />
             {error && <div className="banner error row wrap" role="alert" style={{ margin: '16px 28px 0', gap: 12 }}><span className="grow">{error}</span><RestartButton store={store} /></div>}
             {allowed && <ErrorBoundary key={route.view}>
               {route.view === 'board' && <Board />}

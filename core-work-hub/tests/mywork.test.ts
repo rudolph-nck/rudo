@@ -50,17 +50,21 @@ describe('My work', () => {
 });
 
 describe('Navigation by role', () => {
-  it('managers start on Overview with Stand-up and Panda HQ as tabs, plus admin tools', () => {
+  it('managers start on Today (Overview, Stand-up), with menus by job, plus admin tools', () => {
     expect(homeFor('manager')).toBe('overview');
-    expect(sectionOf('manager', 'standup')?.id).toBe('overview');
-    expect(sectionOf('manager', 'pandahq')?.id).toBe('overview');
+    expect(sectionsFor('manager').filter((x) => !x.admin).map((x) => x.label)).toEqual(['Today', 'My work', 'Work', 'Plan', 'Insights']);
+    expect(sectionOf('manager', 'standup')?.id).toBe('today');
+    expect(sectionOf('manager', 'pandahq')?.id).toBe('insights');
+    expect(sectionOf('manager', 'assign')?.id).toBe('board');
+    expect(sectionOf('manager', 'timeoff')?.id).toBe('plan');
+    for (const s of sectionsFor('manager')) expect(s.tabs.length).toBeLessThanOrEqual(5);
     expect(sectionsFor('manager').filter((x) => x.admin).map((x) => x.id)).toEqual(['audit', 'settings']);
     expect(canOpen('manager', 'settings')).toBe(true);
   });
   it('the team starts on My work with a short menu and no admin pages', () => {
     expect(homeFor('analyst')).toBe('mine');
-    expect(sectionsFor('analyst').map((x) => x.label)).toEqual(['My work', 'Board', 'Team']);
-    expect(sectionOf('analyst', 'standup')?.id).toBe('team');
+    expect(sectionsFor('analyst').map((x) => x.label)).toEqual(['My work', 'Work', 'Plan']);
+    expect(sectionOf('analyst', 'standup')?.id).toBe('plan');
     for (const v of ['settings', 'audit', 'overview'] as const) expect(canOpen('analyst', v)).toBe(false);
     for (const v of ['mine', 'board', 'triage', 'priorities', 'standup', 'pandahq', 'teamscore', 'rotation', 'timeoff', 'notifications', 'training'] as const) expect(canOpen('analyst', v)).toBe(true);
   });

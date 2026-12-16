@@ -111,7 +111,7 @@ export function Sprint() {
         <div className="mw-tile static good">
           <span className="t">Done</span>
           <span className="n">{h(st.doneHours)}</span>
-          <span className="d">{st.items.filter(doneNow).length} item{st.items.filter(doneNow).length === 1 ? '' : 's'} finished</span>
+          <span className="d">{st.items.filter(doneNow).length} item{st.items.filter(doneNow).length === 1 ? '' : 's'} finished{st.loggedHours ? ` · ${h(st.loggedHours)} logged` : ''}</span>
         </div>
         <div className={`mw-tile static ${behind ? 'bad' : ''}`}>
           <span className="t">Left</span>
@@ -128,7 +128,7 @@ export function Sprint() {
       <div className="sprint-grid">
         <ChartCard
           title="Burndown"
-          sub="Hours of planned project work left at the end of each workday. The line should reach zero by the last day; a jump up is work added after the sprint started."
+          sub="Hours of planned project work left at the end of each workday. Time logged on an item counts as progress (up to its estimate), so the line moves before items finish. It should reach zero by the last day; a jump up is work added after the sprint started."
           legend={BURN}
           wide
           table={{ head: ['Day', 'Work left', 'Total planned', 'On pace'], rows: st.burn.map((b) => [day(b.day), b.remaining ?? '—', b.scope, b.ideal]) }}
