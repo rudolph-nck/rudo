@@ -33,3 +33,26 @@ it('a status saved from the hub shows until the sync brings it in', () => {
   const s2 = replay(d.config, d.snapshot ? { ...d.snapshot, generatedAt: new Date(Date.parse(later) + 60_000).toISOString() } : undefined, [...base, { file: 'trey', event: { id: 's1', ts: later, user: 'trey', type: 'item.sdstatus', item: t.id, data: { status: 'Resolved' } } as never }]);
   expect(pendingSdStatus(s2, s2.items.get(t.id)!)).toBeUndefined();
 });
+
+import { newTicketUnder, sdRid, teamGroup } from '../src/components/ServiceDesk';
+it('a Service Desk ticket made from the hub: settings, its ID, and no duplicate', () => {
+  const d = demoSeed();
+  const base: SourcedEvent[] = d.events.map((event) => ({ event, file: event.user }));
+  const ts = new Date().toISOString();
+  const e = (id: string, file: string, type: string, data: Record<string, unknown>, item?: string): SourcedEvent => ({ file, event: { id, ts, user: file, type, data, ...(item ? { item } : {}) } as never });
+  const s = replay(d.config, d.snapshot, [...base,
+    e('c1', 'nick', 'config.serviceDesk', { group: 'IT Core', newUnder: 'New Work' }),
+    e('n1', 'wes', 'item.create', { source: 'SD', title: 'Replace the core switch', source_id: '49123' }, 'SD:49123'),
+    e('n2', 'wes', 'item.sdlink', { rid: '160433000099', id: '49123' }, 'SD:49123'),
+  ]);
+  expect(teamGroup(s)).toBe('IT Core');
+  expect(newTicketUnder(s)).toBe('New Work');
+  expect(s.config.serviceDesk?.writes).not.toBe(false); // other settings untouched
+  const it = s.items.get('SD:49123')!;
+  expect(sdRid(it)).toBe('160433000099');
+  expect(it.duplicateOf).toBeUndefined();
+  const s2 = replay(s.config, d.snapshot, [...base, e('c2', 'nick', 'config.serviceDesk', { newUnder: null })]);
+  expect(newTicketUnder(s2)).toBe('New Work');
+  const s3 = replay(d.config, d.snapshot, [...base, e('c3', 'wes', 'config.serviceDesk', { group: 'Hackers' })]);
+  expect(s3.config.serviceDesk?.group).toBeUndefined(); // only the manager changes Settings
+});

@@ -387,6 +387,9 @@ export interface HubConfig {
     projectStatus?: string;
     /** Group for tickets the hub creates (routine work). Default: the group most of the team's tickets are in. */
     group?: string;
+    /** Where new tickets made from the hub are filed: a request template, request type, category or status name
+     *  (the helper finds which). Default "New Work". */
+    newUnder?: string;
   };
   /**
    * Wrike: where the team's project work lives (the sync reads and files work there). handoff: false stops the hub
@@ -520,7 +523,7 @@ export type HubEvent = EventBase &
     | { type: 'closeout.skip'; item: string; data: { until: string | null; note?: string } }
     | { type: 'item.direct'; item: string; data: { action: DirectiveAction | null; note?: string; to?: string; team?: string } }
     | { type: 'item.direct.done'; item: string; data: { note?: string } }
-    | { type: 'config.serviceDesk'; data: { writes: boolean } }
+    | { type: 'config.serviceDesk'; data: { writes?: boolean; group?: string | null; newUnder?: string | null } }
     | { type: 'config.features'; data: Partial<Record<import('./features').FeatureKey, boolean>> }
     | { type: 'config.appearanceDefault'; data: { appearance: import('./appearance').Appearance | null } }
     | { type: 'config.routine'; data: import('./routines').Routine & { deleted?: boolean } }

@@ -20,6 +20,7 @@ export function pendingSdStatus(state: HubState, item: WorkItem): { status: stri
 export function sdRid(item: WorkItem): string | undefined {
   if (item.source !== 'SD') return undefined;
   if (item.source_rid && /^\d+$/.test(item.source_rid)) return item.source_rid;
+  if (item.sdTicket?.rid && item.id === `SD:${item.sdTicket.id}`) return item.sdTicket.rid; // made from the hub, before the sync
   return item.source_url?.match(/\/requests\/(\d{6,})(?:[/?#]|$)/)?.[1];
 }
 
@@ -397,3 +398,13 @@ export function SdHistoryPanel({ item }: { item: WorkItem }) {
     </section>
   );
 }
+
+/** The group most of the team's Service Desk tickets sit in (for tickets the hub creates), unless set in Settings. */
+export function teamGroup(state: HubState): string | undefined {
+  if (state.config.serviceDesk?.group) return state.config.serviceDesk.group;
+  const n = new Map<string, number>();
+  for (const t of state.snapshot?.items ?? []) if (t.source === 'SD' && t.group) n.set(t.group, (n.get(t.group) ?? 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+/** Where new tickets from the hub are filed in Service Desk (a template, request type, category or status name). */
+export const newTicketUnder = (state: HubState) => state.config.serviceDesk?.newUnder ?? 'New Work';

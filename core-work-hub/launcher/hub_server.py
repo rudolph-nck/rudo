@@ -571,7 +571,9 @@ def make_handler(hub, port):
                     name = name if (0 < len(name) <= 100 and SD_NAME.match(name)) else ""
                     due = str(req.get("due") or "")
                     due = due if re.match(r"^\d{4}-\d{2}-\d{2}$", due) else ""
-                    res = hub.sd.create(subject, desc, group, tid, email, name, due)
+                    under = str(req.get("under") or "").strip()
+                    under = under if (0 < len(under) <= 100 and SD_NAME.match(under)) else ""
+                    res = hub.sd.create(subject, desc, group, tid, email, name, due, under)
                     log(f"service desk: created request {res.get('id')}" + (f" ({res['note']})" if res.get("note") else ""))
                     return self.json(200, res)
                 rid = str(req.get("rid") or "")
@@ -940,6 +942,7 @@ class ServiceDesk:
         self.callback_server = None
         self.cb_last = 0.0
         self.tech_cache = {}  # group -> (time, [technicians seen on recent tickets])
+        self.under_cache = {}  # "new work" -> (which field, the field to send)
         self.last_error = None
 
     # -- settings
@@ -1338,7 +1341,31 @@ class ServiceDesk:
             log(f"service desk: status {rid} sent {json.dumps({'status': status, 'resolution': bool(resolution)})} -> {e}")
             raise
 
-    def create(self, subject, description, group="", tid="", email="", name="", due=""):
+    def find_under(self, name):
+        # Which Service Desk field a name like "New Work" is: a request template, request type, category or status.
+        # Looked up once per helper run, read-only. Returns ("template", {"template": {"name": ...}}) or ("", {}).
+        key = name.lower()
+        hit = self.under_cache.get(key)
+        if hit is not None:
+            return hit
+        li = urllib.parse.quote(json.dumps({"list_info": {"row_count": 100, "start_index": 1}}))
+        found = ("", {})
+        for path, field, label in (("request_templates", "template", "template"), ("request_types", "request_type", "request type"),
+                                   ("categories", "category", "category"), ("statuses", "status", "status")):
+            try:
+                res = self.call("GET", f"{path}?input_data={li}", write=False) or {}
+            except Exception as e:  # noqa: BLE001
+                log(f"service desk: couldn't list {path} ({type(e).__name__})")
+                continue
+            rows = next((v for v in res.values() if isinstance(v, list)), [])
+            match = next((r for r in rows if isinstance(r, dict) and str(r.get("name") or "").strip().lower() == key), None)
+            if match:
+                found = (label, {field: {"name": match["name"]}})
+                break
+        self.under_cache[key] = found
+        return found
+
+    def create(self, subject, description, group="", tid="", email="", name="", due="", under=""):
         # New request as the signed-in technician (needs the CREATE scope). Extras (group, technician, due date) can
         # be refused by a template's rules, so if the full version fails we create it with subject and description
         # only and say so; the hub's normal assign step can set the technician afterwards.
@@ -1355,8 +1382,23 @@ class ServiceDesk:
                 extras["due_by_time"] = {"value": str(ms)}
             except ValueError:
                 pass
-        tries = [({**base, **extras}, "")] if extras else []
-        tries.append((base, "created without group/technician/due date; Service Desk refused them" if extras else ""))
+        placed, place = "", {}
+        if under:
+            placed, place = self.find_under(under)
+        lost = f" (couldn't find \u201c{under}\u201d in Service Desk, so it isn't filed under it)" if under and not placed else ""
+        tries = []
+        if extras or place:
+            tries.append(({**base, **place, **extras}, lost.strip(" ()")))
+        if place and extras.get("group"):
+            tries.append(({**base, **place, "group": extras["group"]}, "created without technician/due date; Service Desk refused them"))
+        if place:
+            tries.append(({**base, **place}, "created without group/technician/due date; Service Desk refused them"))
+        if extras:
+            tries.append(({**base, "group": extras["group"]} if extras.get("group") else base,
+                          f"created without {'the ' + placed + ', ' if placed else ''}technician or due date; Service Desk refused them"))
+        tries.append((base, ("created with subject and description only; Service Desk refused the rest" if (extras or place) else lost.strip(" ()"))))
+        seen_bodies = []
+        tries = [t for t in tries if not (t[0] in seen_bodies or seen_bodies.append(t[0]))]
         last = None
         for body, note in tries:
             try:
@@ -1364,7 +1406,7 @@ class ServiceDesk:
                 rid = str(r.get("id") or "")
                 if not SD_RID.match(rid):
                     raise RuntimeError("Service Desk didn't say which ticket it created.")
-                return {"rid": rid, "id": str(r.get("display_id") or rid), **({"note": note} if note else {})}
+                return {"rid": rid, "id": str(r.get("display_id") or rid), **({"note": note} if note else {}), **({"under": placed} if placed and any(k in body for k in ("template", "request_type", "category", "status")) else {})}
             except RuntimeError as e:
                 last = e
                 log(f"service desk: create sent {sorted(body)} -> {e}")  # field names only

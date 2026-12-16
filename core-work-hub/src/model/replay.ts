@@ -782,7 +782,16 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         break;
       }
       case 'config.serviceDesk':
-        config.serviceDesk = { ...(config.serviceDesk ?? {}), writes: !!e.data.writes };
+      {
+        const c = { ...(config.serviceDesk ?? {}) };
+        if (typeof e.data.writes === 'boolean') c.writes = e.data.writes;
+        for (const k of ['group', 'newUnder'] as const) {
+          const v = e.data[k];
+          if (v === null || v === '') delete c[k];
+          else if (typeof v === 'string' && v.trim().length <= 100) c[k] = v.trim();
+        }
+        config.serviceDesk = c;
+      }
         break;
       case 'config.cab':
         config.cab = { ...(config.cab ?? {}), alsoFrom: (e.data.alsoFrom ?? []).map((x) => String(x).trim()).filter(Boolean) };
@@ -1160,7 +1169,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   }
 
   // ---- A hub ticket the hub also created in Service Desk: once that ticket syncs in, it's the one that counts.
-  for (const i of items.values()) if (i.sdTicket && !i.duplicateOf && items.has(`SD:${i.sdTicket.id}`)) i.duplicateOf = `SD:${i.sdTicket.id}`;
+  for (const i of items.values()) if (i.sdTicket && !i.duplicateOf && i.id !== `SD:${i.sdTicket.id}` && items.has(`SD:${i.sdTicket.id}`)) i.duplicateOf = `SD:${i.sdTicket.id}`;
 
   // ---- Wrike work in the team folder that only people outside the team are on: not the team's work. Hidden
   // everywhere (counted on the Overview) until a teammate is added in Wrike or the hub gives it an owner.

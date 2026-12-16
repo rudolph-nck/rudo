@@ -95,6 +95,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
                 {"id": "6", "technician": {"id": "160433000037182996", "name": "Trey Clements"}},
                 {"id": "7", "technician": {"id": "160433000037199020", "name": "Tabitha Gibbens"}},
                 {"id": "8", "technician": None}], "list_info": {"has_more_rows": False}})
+        if "/api/v3/request_templates?" in self.path:
+            return self.reply(200, {"request_templates": [{"id": "1", "name": "Default Request"}, {"id": "2", "name": "New Work"}]})
+        if "/api/v3/request_types?" in self.path or "/api/v3/categories?" in self.path or "/api/v3/statuses?" in self.path:
+            return self.reply(200, {"x": [{"id": "3", "name": "Incident"}]})
         if "/requests/160433000056590070/notes?" in self.path:
             return self.reply(200, {"notes": [
                 {"id": "1", "description": "Called the member.<br>Card 4111 1111 1111 1111 <b>blocked</b> &amp; reissued", "show_to_requester": False, "created_by": {"name": "Trey Clements"}, "created_time": {"value": "1765900800000"}},
@@ -264,6 +268,12 @@ try:
     c, r = api("POST", "/api/sd/create", {"subject": "Routine: access review", "description": "x", "tech": {"name": "Nobody Here"}})
     made = [json.loads(s[2]["input_data"])["request"] for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
     check(c == 200 and len(made) == 2 and set(made[-1]) == {"subject", "description"} and "without" in r.get("note", ""), "if Service Desk refuses the extras, it creates it plain and says so")
+    c, r = api("POST", "/api/sd/create", {"subject": "Replace the core switch", "description": "Plan it", "group": "IT Core", "under": "new work"})
+    made = [json.loads(s[2]["input_data"])["request"] for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
+    check(c == 200 and made[-1].get("template") == {"name": "New Work"} and made[-1].get("group") == {"name": "IT Core"} and r.get("under") == "template", "a new ticket is filed under \u201cNew Work\u201d (found as a request template) in the team's group")
+    c, r = api("POST", "/api/sd/create", {"subject": "Something else", "description": "x", "group": "IT Core", "under": "Nowhere"})
+    made = [json.loads(s[2]["input_data"])["request"] for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
+    check(c == 200 and "template" not in made[-1] and made[-1].get("group") == {"name": "IT Core"} and "Nowhere" in r.get("note", ""), "if the name isn't in Service Desk it still creates the ticket in the group and says so")
     c, r = api("POST", "/api/sd/create", {"subject": "<script>", "description": "x"})
     check(c == 400, "Create refuses a bad subject")
     c, r = api("POST", "/api/sd/delete", {"rid": "123"})

@@ -1,4 +1,4 @@
-import { SdConnectDialog, techIdFor, useSd } from '../components/ServiceDesk';
+import { newTicketUnder, SdConnectDialog, teamGroup, techIdFor, useSd } from '../components/ServiceDesk';
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { Avatar, download, Icon, toast } from '../components/ui';
@@ -50,6 +50,27 @@ function SdWrites() {
         {sd.api && <button className="linkish small" onClick={() => setOpen(true)}>Manage</button>}
       </div>
       {open && <SdConnectDialog open onClose={() => setOpen(false)} />}
+      <NewTicketPlace />
+    </div>
+  );
+}
+
+/** Where tickets made from the hub (New work → New Service Desk ticket) go: group, and the "New Work" template etc. */
+function NewTicketPlace() {
+  const { state, commit } = useHub();
+  const auto = teamGroup({ ...state, config: { ...state.config, serviceDesk: { ...state.config.serviceDesk, group: undefined } } });
+  const [group, setGroup] = useState(state.config.serviceDesk?.group ?? '');
+  const [under, setUnder] = useState(newTicketUnder(state));
+  const dirty = group.trim() !== (state.config.serviceDesk?.group ?? '') || under.trim() !== newTicketUnder(state);
+  return (
+    <div className="stack" style={{ gap: 6, marginTop: 8 }} data-testid="sd-new-place">
+      <strong className="small">New tickets made from the hub</strong>
+      <div className="grid2">
+        <label className="field"><span>Group</span><input className="input" value={group} maxLength={100} placeholder={auto ? `${auto} (most of the team’s tickets)` : 'e.g. IT Core'} onChange={(e) => setGroup(e.target.value)} aria-label="Group for new tickets" /></label>
+        <label className="field"><span>File under <span className="muted">(template, request type, category or status)</span></span><input className="input" value={under} maxLength={100} placeholder="New Work" onChange={(e) => setUnder(e.target.value)} aria-label="File new tickets under" /></label>
+      </div>
+      <div className="row"><button className="btn sm" disabled={!dirty} onClick={async () => { if (await commit([{ type: 'config.serviceDesk', data: { group: group.trim() || null, newUnder: under.trim() || null } }])) toast('New tickets will go there.'); }}>Save</button>
+        <span className="small muted">Spelled as in Service Desk. The helper finds whether it’s a template, request type, category or status.</span></div>
     </div>
   );
 }

@@ -80,6 +80,21 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/now “Closed” in Service Desk/.test(await p.locator('.toast').last().innerText()), 'and says so');
   await p.keyboard.press('Escape');
 
+  // A brand-new Service Desk ticket from the hub: in the team's group, filed under "New Work", then in Intake.
+  await p.goto(file + '?demo&as=wes#/mine'); await p.waitForSelector('h1');
+  await p.getByRole('button', { name: 'New work' }).first().click();
+  const nw = p.locator('dialog[open]').last();
+  await nw.getByLabel('Where it lives').selectOption('SDnew');
+  check(/filed under New Work/.test(await nw.locator('[data-testid=sdnew-where]').innerText()), 'New work offers a new Service Desk ticket, filed under New Work');
+  await nw.getByLabel('Title').fill('Replace the core switch in the data center');
+  await nw.locator('[data-testid=new-submit]').click(); await p.waitForTimeout(500);
+  const made = (await sdLog()).filter((x) => x.action === 'create').pop();
+  check(made && made.under === 'New Work' && /Replace the core switch/.test(made.text), 'it is created in Service Desk under New Work');
+  check(/Service Desk ticket #\d+ created.*under “New Work”.*Intake/.test(await p.locator('.toast').last().innerText()), 'the toast gives the new ticket number');
+  await p.goto(file + '?demo&as=wes#/tickets'); await p.waitForSelector('h1');
+  await p.getByLabel('Search tickets').fill('Replace the core switch');
+  check(await p.locator('.tk-title', { hasText: 'Replace the core switch' }).count() === 1, 'and it shows once in the hub, as that Service Desk ticket');
+
   // Manager can switch it off for the team; then the hub goes back to the manual flow.
   const nick = await ctx.newPage(); nick.on('pageerror', (e) => errs.push(e.message));
   // Managers get Take it too (not just the owner dropdown).

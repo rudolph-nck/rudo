@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
-import { techIdFor, useSd } from '../components/ServiceDesk';
+import { teamGroup, techIdFor, useSd } from '../components/ServiceDesk';
 import { Avatar, Icon, toast } from '../components/ui';
 import { addDays, assignable, currentDispatch, findPerson, fmtShortDate, todayISO } from '../model/logic';
 import { dueToCreate, EVERY_LABEL, everyLabel, occurrences, routineDescription, routineRecord, upcoming, type Every, type Occurrence, type Routine } from '../model/routines';
@@ -36,14 +36,6 @@ export function routineOf(state: HubState, i: WorkItem): { routine: Routine; due
   const m = i.id.match(/^rt-(.+)-(\d{4}-\d{2}-\d{2})$/);
   const routine = m ? state.config.routines?.find((r) => r.id === m[1]) : undefined;
   return routine && m ? { routine, due: m[2] } : undefined;
-}
-
-/** The group most of the team's Service Desk tickets sit in (for tickets the hub creates), unless set. */
-function teamGroup(state: HubState): string | undefined {
-  if (state.config.serviceDesk?.group) return state.config.serviceDesk.group;
-  const n = new Map<string, number>();
-  for (const t of state.snapshot?.items ?? []) if (t.source === 'SD' && t.group) n.set(t.group, (n.get(t.group) ?? 0) + 1);
-  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
 const FAIL_KEY = 'cwh.routine.sdfail';
