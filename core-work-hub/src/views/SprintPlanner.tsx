@@ -11,7 +11,7 @@ import { useSdAssign } from '../components/ServiceDesk';
 import { Avatar, Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { findPerson } from '../model/logic';
 import { binItems } from '../model/pickup';
-import { planHours, suggestSprintPlan, workDone, type PlanPick, type SprintStats } from '../model/sprints';
+import { needsRollDecision, planHours, rollsOf, sprintAt, suggestSprintPlan, workDone, type PlanPick, type SprintStats } from '../model/sprints';
 import type { NewEvent, WorkItem } from '../model/types';
 
 const h = (n: number) => `${Math.round(n * 10) / 10}h`;
@@ -270,6 +270,11 @@ function Drop({ id, className, label, disabled, children }: { id: string; classN
 
 function PlanCard({ id, item, editable, onOpen, sub, size, action, done, draft }: { id: string; item: WorkItem; editable: boolean; onOpen: () => void; sub: string; size: ReactNode; action?: ReactNode; done?: boolean; draft?: boolean }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id, disabled: !editable });
+  const { state, me, grader, readOnly } = useHub();
+  const { openRollover, openSplit } = useUi();
+  const rolls = done || draft ? 0 : rollsOf(state.config, item);
+  const decide = !done && !draft && needsRollDecision(state.config, item);
+  const mayAct = !readOnly && (grader || item.owner === me);
   return (
     // The whole card drags (the grip is the hint); the size and "Plan for" lists don't start a drag.
     <li ref={setNodeRef} className={`planner-card ${editable ? 'can-drag' : ''} ${done ? 'done' : ''} ${draft ? 'draft' : ''} ${isDragging ? 'ghosted' : ''}`} data-item={item.id} {...(editable ? listeners : {})} {...(editable ? attributes : {})} aria-label={editable ? `${item.title}: drag onto a person` : undefined}>
@@ -279,10 +284,16 @@ function PlanCard({ id, item, editable, onOpen, sub, size, action, done, draft }
           <PriorityChip p={item.priority} />
           <SourceBadge item={item} />
           {done && <span className="chip ok">Done</span>}
+          {rolls > 0 && <span className={`chip ${decide ? 'bad' : 'warn'}`} title="Sprints it was in that ended without it being finished">Rolled {rolls}×</span>}
+          {item.rollDecision?.action === 'blocked' && item.rollDecision.n === sprintAt(state.config).n && <span className="chip warn" title={item.rollDecision.until ? `Chase on ${item.rollDecision.until}` : undefined}>Blocked: {item.rollDecision.blocker}</span>}
           <span className="small muted">{sub}</span>
         </div>
         <button className="linkish planner-title" onClick={onOpen} onPointerDown={(e) => e.stopPropagation()}>{item.title}</button>
-        <div className="row planner-card-acts" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>{size}{action}</div>
+        <div className="row planner-card-acts" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {size}{action}
+          {decide && mayAct && <button className="btn sm danger" onClick={() => openRollover(item)} data-testid="roll-decide">Decide</button>}
+          {!done && !draft && mayAct && (item.effort ?? 0) >= 4 && !item.parent_id && item.source !== 'SD' && <button className="btn sm ghost" onClick={() => openSplit(item)}>Split</button>}
+        </div>
       </div>
     </li>
   );

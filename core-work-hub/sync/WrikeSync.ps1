@@ -8,7 +8,10 @@
 #      bridge started (first run, or -WrikeBridgeSince), and marks the ticket row with the project it became.
 #   3. Reads every task and project in the folder, plus everything step 1 found, into tickets.json (active ones, and ones finished in the last
 #      90 days so the hub can close them).
-# Writes to Wrike are only: add to folder, create project. Nothing is ever deleted or edited.
+#   4. Links subtasks to their parent task, and tasks inside a project to the project, so the hub shows them together.
+#   5. Creates a Wrike subtask for each task split off a Wrike item in the hub (Split into tasks), assigned to the
+#      task's owner, so the work is visible in Wrike to everyone outside the team. Each one is made once.
+# Writes to Wrike are only: add to folder, create project, create subtask. Nothing is ever deleted or edited.
 # The token comes from Windows Credential Manager (CoreWorkHub-Wrike, saved by Save-WrikeToken.ps1).
 # Metadata only: titles, people, status, dates, links. Descriptions are not read.
 
@@ -192,12 +195,13 @@ function Invoke-WrikeSync {
   # --- 3. read the team folder: tasks (active, plus anything changed in the last $ClosedDays) and projects
   $cut = $now.AddDays(-$ClosedDays)
   $range = [uri]::EscapeDataString((ConvertTo-Json -Compress -InputObject @{ start = $cut.ToString('yyyy-MM-ddTHH:mm:ssZ') }))
-  $fields = Q @('responsibleIds', 'authorIds', 'parentIds')
+  $fields = Q @('responsibleIds', 'authorIds', 'parentIds', 'superTaskIds')
   $tasks = @{}
   foreach ($k in $assigned.Keys) { $tasks[$k] = $assigned[$k] }
   foreach ($t in (W-Get "/folders/$FolderId/tasks?descendants=true&subTasks=true&status=Active&fields=$fields&pageSize=1000")) { $tasks[$t.id] = $t }
   foreach ($t in (W-Get "/folders/$FolderId/tasks?descendants=true&subTasks=true&updatedDate=$range&fields=$fields&pageSize=1000")) { $tasks[$t.id] = $t }
   $rows = [System.Collections.Generic.List[object]]::new()
+  $rowOf = @{}  # task id -> its row (to add the parent link afterwards)
   foreach ($t in $tasks.Values) {
     $finished = $t.status -in @('Completed', 'Cancelled', 'Deferred')
     $closed = if ($t.PSObject.Properties['completedDate'] -and $t.completedDate) { Iso $t.completedDate } elseif ($finished) { Iso $t.updatedDate } else { $null }
@@ -224,8 +228,11 @@ function Invoke-WrikeSync {
     if ($t.PSObject.Properties['dates'] -and $t.dates -and $t.dates.PSObject.Properties['due'] -and $t.dates.due) { $o['due_by'] = Iso $t.dates.due }
     if ($t.updatedDate) { $o['last_modified'] = Iso $t.updatedDate }
     if ($closed -and $finished) { $o['closed'] = $closed }
-    $rows.Add([pscustomobject]$o)
+    $obj = [pscustomobject]$o
+    $rowOf[$t.id] = $obj
+    $rows.Add($obj)
   }
+  $projNum = @{}  # project folder id -> numeric id
   $projIds = @(W-Get "/folders/$FolderId/folders?project=true" | Where-Object { $_.id -ne $FolderId -and $_.PSObject.Properties['project'] } | ForEach-Object id)
   for ($i = 0; $i -lt $projIds.Count; $i += 100) {
     $batch = $projIds[$i..([Math]::Min($i + 99, $projIds.Count - 1))] -join ','
@@ -234,6 +241,7 @@ function Invoke-WrikeSync {
       $finished = $st -in @('Completed', 'Cancelled')
       $closed = if ($p.project.PSObject.Properties['completedDate'] -and $p.project.completedDate) { Iso $p.project.completedDate } elseif ($finished) { Iso $p.updatedDate } else { $null }
       if ($finished -and $closed -and ([DateTime]$closed) -lt $cut) { continue }
+      $projNum[$p.id] = NumId $p.permalink $p.id
       $owners = @($p.project.ownerIds | ForEach-Object { & $nameOf $_ } | Where-Object { $_ })
       $o = [ordered]@{
         source        = 'Wrike'
@@ -253,6 +261,70 @@ function Invoke-WrikeSync {
       $rows.Add([pscustomobject]$o)
     }
   }
+  # --- 4. structure: a subtask points at its parent task, a task inside a project at the project
+  $taskNum = @{}
+  foreach ($t in $tasks.Values) { $taskNum[$t.id] = NumId $t.permalink $t.id }
+  foreach ($t in $tasks.Values) {
+    $o = $rowOf[$t.id]
+    if (-not $o) { continue }
+    $sup = @($t.superTaskIds | Where-Object { $taskNum[$_] })
+    $proj = @($t.parentIds | Where-Object { $projNum[$_] })
+    $pid_ = if ($sup.Count) { $taskNum[$sup[0]] } elseif ($proj.Count) { $projNum[$proj[0]] } else { $null }
+    if ($pid_) { $o | Add-Member -NotePropertyName parent_source_id -NotePropertyValue $pid_ -Force }
+  }
+
+  # --- 5. tasks split off a Wrike item in the hub -> subtasks in Wrike (only ever adds; never edits or deletes)
+  if (-not $ws['made']) { $ws['made'] = @{} }
+  $numToTask = @{}; foreach ($k in $taskNum.Keys) { $numToTask[$taskNum[$k]] = $tasks[$k] }
+  $numToProj = @{}; foreach ($k in $projNum.Keys) { $numToProj[$projNum[$k]] = $k }
+  $roleOf = @{}; foreach ($p in $people) { $roleOf[[string]$p['username']] = [string]$p['role'] }
+  $changesDir = Join-Path $HubFolder 'changes'
+  $splits = @()
+  if (Test-Path $changesDir) {
+    foreach ($f in Get-ChildItem -Path $changesDir -Filter '*.jsonl' -File -ErrorAction SilentlyContinue) {
+      foreach ($line in [System.IO.File]::ReadAllLines($f.FullName)) {
+        if ($line -notmatch '"item\.split"') { continue }
+        try { $ev = $line | ConvertFrom-Json -AsHashtable } catch { continue }
+        if ($ev['type'] -ne 'item.split' -or "$($ev['item'])" -notmatch '^Wrike:(\d+)$') { continue }
+        $num = $Matches[1]
+        # The change file's owner wrote it; only the team (not viewers) can split work.
+        $author = [System.IO.Path]::GetFileNameWithoutExtension($f.Name)
+        if ($roleOf[$author] -notin @('manager', 'analyst')) { continue }
+        foreach ($t in @($ev['data']['tasks'])) { if ($t -and $t['id'] -and $t['title']) { $splits += @{ parent = $num; task = $t } } }
+      }
+    }
+  }
+  foreach ($sp in $splits) {
+    $hubId = [string]$sp.task['id']
+    if ($ws['made'][$hubId]) { continue }
+    $parentTask = $numToTask[$sp.parent]
+    $parentProj = $numToProj[$sp.parent]
+    if (-not $parentTask -and -not $parentProj) { continue }   # parent not in the team folder (yet)
+    $title = ([string]$sp.task['title']).Trim()
+    if ($ReadOnly) { $log.Add("Wrike (read-only): would add subtask '$(Hide-Numbers $title)' under Wrike $($sp.parent)"); continue }
+    $body = @{ title = $title; description = 'Split off in the Core Work Hub.' }
+    $cid = if ($sp.task['owner']) { $contactFor[[string]$sp.task['owner']] } else { $null }
+    if ($cid) { $body['responsibles'] = (ConvertTo-Json -Compress -InputObject @($cid)) }
+    try {
+      if ($parentProj) { $made = @(W-Send 'Post' "/folders/$parentProj/tasks" $body)[0] }
+      else {
+        $dest = @($parentTask.parentIds | Select-Object -First 1)[0]
+        if (-not $dest) { $dest = $FolderId }
+        $body['superTasks'] = (ConvertTo-Json -Compress -InputObject @($parentTask.id))
+        $made = @(W-Send 'Post' "/folders/$dest/tasks" $body)[0]
+      }
+      $mnum = NumId $made.permalink $made.id
+      $ws['made'][$hubId] = @{ num = $mnum; id = $made.id; at = $now.ToString('o') }
+      $o = [ordered]@{ source = 'Wrike'; source_id = $mnum; source_url = $made.permalink; title = Hide-Numbers $title; source_status = 'Active'; created = $now.ToString('o'); source_space = $Space; parent_source_id = $sp.parent }
+      if ($cid) { $o['source_owner'] = & $nameOf $cid }
+      $rows.Add([pscustomobject]$o)
+      $log.Add("Wrike: added subtask '$(Hide-Numbers $title)' under Wrike $($sp.parent)")
+    } catch { $log.Add("Wrike: WARN could not add subtask '$(Hide-Numbers $title)': $($_.Exception.Message)") }
+  }
+  # Every Wrike item the hub asked for carries the hub task's id, so the hub keeps one card for it.
+  $hubFor = @{}; foreach ($k in $ws['made'].Keys) { $hubFor[[string]$ws['made'][$k]['num']] = $k }
+  foreach ($r in $rows) { if ($hubFor[[string]$r.source_id]) { $r | Add-Member -NotePropertyName hub_id -NotePropertyValue $hubFor[[string]$r.source_id] -Force } }
+
   $log.Add("Wrike: read $($rows.Count) items from $Space/$Folder")
   [pscustomobject]@{ Rows = @($rows); Log = @($log); FolderId = $FolderId }
 }

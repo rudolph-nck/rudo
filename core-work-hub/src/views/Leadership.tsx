@@ -18,6 +18,10 @@ const SPRINT: Series[] = [
   { key: 'committed', label: 'Planned at start (h)', color: 'var(--chart-gray)' },
   { key: 'done', label: 'Planned and finished (h)', color: 'var(--accent)' },
 ];
+const PLAT: Series[] = [
+  { key: 'sd', label: 'Service Desk', color: 'var(--accent)' },
+  { key: 'wrike', label: 'Wrike', color: 'var(--chart-wrike)' },
+];
 const TONE_ICON: Record<string, string> = { good: 'check', bad: 'flag', warn: 'flag', neutral: 'eye' };
 
 export function Leadership() {
@@ -85,6 +89,8 @@ export function Leadership() {
           ))}
         </ul>
       </section>
+
+      <PlatformCompare P={L.platforms} />
 
       <div className="viz-grid">
         <ChartCard wide title="New vs closed, week by week" sub="Closed for good: moved-to-project, parked and duplicate tickets don't count." legend={FLOW}
@@ -201,3 +207,43 @@ function Kpi({ n, label, d, tone, onClick }: { n: number | string; label: string
   return onClick ? <button role="listitem" className="lead-kpi link" onClick={onClick}>{body}</button> : <div role="listitem" className="lead-kpi">{body}</div>;
 }
 
+
+/** Service Desk and Wrike side by side: what's coming in where, and how each is keeping up. */
+function PlatformCompare({ P }: { P: ReturnType<typeof leadership>['platforms'] }) {
+  const { sd, wrike } = P;
+  const rows: [string, string | number, string | number][] = [
+    ['New a week (12-week average)', sd.arrive, wrike.arrive],
+    ['New a week (last 4 weeks)', sd.arrive4, wrike.arrive4],
+    ['Closed a week (12-week average)', sd.close, wrike.close],
+    ['Open now', sd.open, wrike.open],
+    ['Open with no owner', sd.unowned, wrike.unowned],
+    ['Median age of open (days)', sd.medianAge, wrike.medianAge],
+    ['90% of open younger than (days)', sd.p90Age, wrike.p90Age],
+    ['Hours logged (4 weeks)', `${sd.hours28}h`, `${wrike.hours28}h`],
+    ['Closed on time (90 days)', sd.onTime === null ? '–' : `${sd.onTime}% of ${sd.onTimeOf}`, wrike.onTime === null ? '–' : `${wrike.onTime}% of ${wrike.onTimeOf}`],
+  ];
+  return (
+    <div className="plat-grid" data-testid="platform-compare">
+      <ChartCard title="Coming in: Service Desk vs Wrike" sub="New items each week by where they were raised. Service Desk tickets moved to Wrike as projects count once, in Service Desk." legend={PLAT}
+        table={{ head: ['Week of', 'Service Desk new', 'Wrike new', 'Service Desk closed', 'Wrike closed'], rows: sd.weeks.map((w, k) => [w.label, w.arrived, wrike.weeks[k]?.arrived ?? 0, w.closed, wrike.weeks[k]?.closed ?? 0]) }}>
+        <GroupedColumns label="New items per week, Service Desk and Wrike" series={PLAT} data={sd.weeks.map((w, k) => ({ label: w.label, tip: `Week of ${w.label}`, values: { sd: w.arrived, wrike: wrike.weeks[k]?.arrived ?? 0 } }))} />
+      </ChartCard>
+      <section className="panel" aria-label="Service Desk vs Wrike">
+        <h2>Side by side</h2>
+        <table className="table plat-table">
+          <thead><tr><th></th><th><span className="dot" style={{ background: 'var(--accent)' }} />Service Desk</th><th><span className="dot" style={{ background: 'var(--chart-wrike)' }} />Wrike</th></tr></thead>
+          <tbody>{rows.map(([l, a, b]) => <tr key={l}><td>{l}</td><td>{a}</td><td>{b}</td></tr>)}</tbody>
+        </table>
+        <p className="small muted">{P.promoted90} Service Desk ticket{P.promoted90 === 1 ? '' : 's'} became Wrike projects in 90 days. Hub-only work: {P.hubOnly.arrived90} new in 90 days, {P.hubOnly.open} open. On time: Service Desk by the priority's resolve target, Wrike by the due date.</p>
+        <div className="plat-from">
+          {[sd, wrike].map((x) => (
+            <div key={x.key}>
+              <h3>{x.label}: where it comes from (90 days)</h3>
+              {x.top.length ? <ul className="plat-top">{x.top.map((t) => <li key={t.name}><span className="grow">{t.name}</span><b>{t.n}</b></li>)}</ul> : <p className="small muted">Nothing new.</p>}
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

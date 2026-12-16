@@ -15,7 +15,7 @@ const h = (n: number) => `${Math.round(n * 10) / 10}h`;
 
 export function PickupBin({ n, label }: { n: number; label: string }) {
   const { state, me, commit, readOnly } = useHub();
-  const { openItem } = useUi();
+  const { openItem, openRollover } = useUi();
   const sdAssign = useSdAssign();
   const [asking, setAsking] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -43,6 +43,11 @@ export function PickupBin({ n, label }: { n: number; label: string }) {
     if (await commit([{ type: 'sprint.pick', item: i.id, data: { n: null } }])) toast(`Handed “${i.title}” back to the bin. You still own it; ask Nick to reassign it if someone else should.`);
   };
 
+  const committed = state.sprintCommits?.[String(n)]?.[me];
+  const confirmPlan = async () => {
+    if (await commit([{ type: 'sprint.commit', data: { n } }])) toast(`Plan confirmed: ${mine.length} item${mine.length === 1 ? '' : 's'}, ${h(mine.reduce((t, i) => t + planHours(i), 0))}.`);
+  };
+
   const pct = room.available ? Math.min(100, ((room.planned + room.held) / room.available) * 100) : 100;
   const heldPct = room.available ? Math.min(100, (room.held / room.available) * 100) : 0;
   return (
@@ -64,7 +69,12 @@ export function PickupBin({ n, label }: { n: number; label: string }) {
 
       {mine.length > 0 && (
         <div className="pickup-mine">
-          <h3>Your {label}</h3>
+          <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+            <h3 className="grow">Your {label}</h3>
+            {committed ? <span className="chip ok" data-testid="plan-committed">Plan confirmed {new Date(committed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+              : !readOnly && <button className="btn sm primary" data-testid="plan-commit" onClick={() => void confirmPlan()}>Confirm my plan</button>}
+          </div>
+          {!committed && <p className="small muted">Confirming tells Nick this is what you will work on this sprint. Anything that won't fit, hand back now rather than carry it.</p>}
           <ul className="planner-cards">
             {mine.map((i) => (
               <li key={i.id} className="planner-card">
@@ -88,7 +98,7 @@ export function PickupBin({ n, label }: { n: number; label: string }) {
                 <PriorityChip p={r.item.priority} />
                 <SourceBadge item={r.item} />
                 {r.item.expedite && <span className="chip bad">Expedited</span>}
-                {r.status === 'carried' && <span className="chip warn">Carried over</span>}
+                {(r.status === 'carried' || r.status === 'decide') && <span className="chip warn">Carried over</span>}
                 <span className="small muted">{r.item.effort ? h(r.hours) : 'no size yet: you size it'}{r.item.system ? ` · ${state.config.systems.find((s) => s.id === r.item.system)?.name ?? ''}` : ''}</span>
               </div>
               <button className="linkish planner-title" onClick={() => openItem(r.item.id)}>{r.item.title}</button>
@@ -118,6 +128,7 @@ export function PickupBin({ n, label }: { n: number; label: string }) {
               {readOnly ? null
                 : r.status === 'pick' ? <button className="btn sm primary" disabled={busy} onClick={() => void take(r)}>Take it</button>
                 : r.status === 'carried' ? <button className="btn sm primary" disabled={busy} onClick={() => void take(r)}>Keep it</button>
+                : r.status === 'decide' ? <button className="btn sm danger" onClick={() => openRollover(r.item)} data-testid="bin-decide">Rolled twice: decide</button>
                 : r.status === 'reach' ? <button className="btn sm" disabled={busy} onClick={() => setAsking(r.item.id)}>Take it…</button>
                 : <span className="small muted">{r.status === 'owned' ? `${name(r.item.owner)}’s` : r.status === 'split' ? 'Split into tasks first' : `Needs ${h(r.hours)}, you have ${h(Math.max(0, room.room))}`}</span>}
             </div>

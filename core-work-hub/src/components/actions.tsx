@@ -5,10 +5,15 @@ import { BUCKETS, BUCKET_LABEL, COLUMN_LABEL, isRanked, type Bucket, type Column
 import { Icon, Modal, toast } from './ui';
 import { ItemDrawer } from './ItemDrawer';
 import { useSdPickup } from './ServiceDesk';
+import { RolloverDialog, SplitDialog } from './Split';
 
 interface UiCtx {
   openItem: (id: string, tab?: 'grade') => void;
   openNew: (parent?: WorkItem) => void;
+  /** Split into tasks (Wrike items: created in Wrike as subtasks by the sync). */
+  openSplit: (item: WorkItem) => void;
+  /** Decide what happens to work that keeps rolling over. */
+  openRollover: (item: WorkItem) => void;
   /** Move with every rule applied: grading gate, ownership, WIP limit (+ override), rank placement, next-update default. */
   requestMove: (item: WorkItem, to: Column, opts?: MoveOpts) => Promise<boolean>;
   /** Claim a Ready (or To Do) card and start it: owner = me, then Doing, with the WIP check. */
@@ -235,10 +240,14 @@ export function UiProvider({ children }: { children: ReactNode }) {
   };
 
   const item = itemId ? state.items.get(itemId) : undefined;
+  const [splitId, setSplitId] = useState<string | undefined>();
+  const [rollId, setRollId] = useState<string | undefined>();
 
   return (
-    <Ctx.Provider value={{ openItem, openNew: (parent) => setNewOpen({ parent }), requestMove, pickUp }}>
+    <Ctx.Provider value={{ openItem, openNew: (parent) => setNewOpen({ parent }), openSplit: (i) => setSplitId(i.id), openRollover: (i) => setRollId(i.id), requestMove, pickUp }}>
       {children}
+      {splitId && state.items.get(splitId) && <SplitDialog item={state.items.get(splitId)!} onClose={() => setSplitId(undefined)} />}
+      {rollId && state.items.get(rollId) && <RolloverDialog item={state.items.get(rollId)!} onClose={() => setRollId(undefined)} onSplit={() => setSplitId(rollId)} />}
       {item && <ItemDrawer item={item} initialTab={itemTab} onClose={() => setItemId(undefined)} />}
       {newOpen && <NewWorkDialog parent={newOpen.parent} onClose={() => setNewOpen(null)} />}
       <Modal

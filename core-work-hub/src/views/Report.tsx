@@ -46,7 +46,16 @@ export function Report() {
     const decisions = state.audit.filter((a) => !a.rejected && (DECISIONS.has(a.event.type) || holds.includes(a)) && within(new Date(a.event.ts), start, end)).slice(-12).reverse();
     const fb = (state.feedback ?? []).filter((f) => within(new Date(f.ts), start, end));
     const f = forecast(items.filter((i) => i.source === 'SD'), 6, now);
+    const plat = (src: 'SD' | 'Wrike') => {
+      const top = (i: { parent_id?: string; source: string }) => !i.parent_id && i.source === src;
+      return {
+        opened: opened.filter((i) => top(i) && !i.movedFrom).length, prevOpened: prevOpened.filter((i) => top(i) && !i.movedFrom).length,
+        closed: closed.filter((c) => top(c.item) && !c.item.movedTo).length,
+        open: items.filter((i) => top(i) && new Date(i.created) < (end < now ? end : now) && !(isClosedItem(i) && closedAtOf(i) && closedAtOf(i)! < (end < now ? end : now)) && !i.movedTo && !i.duplicateOf).length,
+      };
+    };
     return {
+      sd: plat('SD'), wrike: plat('Wrike'),
       opened: opened.length, prevOpened: prevOpened.length, closed: closed.length, prevClosed: prevClosed.length,
       onTime: pct(closed.filter((c) => c.onTime).length, closed.length), prevOnTime: pct(prevClosed.filter((c) => c.onTime).length, prevClosed.length),
       medianDays: Math.round(median(days) * 10) / 10, p1: closed.filter((c) => c.priority === 'P1').length,
@@ -95,6 +104,19 @@ export function Report() {
           {r.backlogCleared ? ` ${r.backlogCleared} of the closes were from the old backlog.` : ''}
           {r.next4 !== undefined ? ` Next month we expect about ${r.next4} new tickets.` : ''}
         </p>
+        <section className="rp-plat" data-testid="report-platforms">
+          <h3>Service Desk vs Wrike</h3>
+          <table className="table plat-table">
+            <thead><tr><th></th><th>Service Desk</th><th>Wrike</th></tr></thead>
+            <tbody>
+              <tr><td>New this month</td><td>{r.sd.opened}</td><td>{r.wrike.opened}</td></tr>
+              <tr><td>New last month</td><td>{r.sd.prevOpened}</td><td>{r.wrike.prevOpened}</td></tr>
+              <tr><td>Closed this month</td><td>{r.sd.closed}</td><td>{r.wrike.closed}</td></tr>
+              <tr><td>Open at {partial ? 'today' : 'month end'}</td><td>{r.sd.open}</td><td>{r.wrike.open}</td></tr>
+            </tbody>
+          </table>
+          <p className="small muted">Service Desk tickets that became Wrike projects count as new in Service Desk only.</p>
+        </section>
         <div className="rp-grid">
           <section><h3>Where tickets came from</h3><ol className="rp-list">{r.depts.map(([k, v]) => <li key={k}><span>{k}</span><strong>{v}</strong></li>)}</ol></section>
           <section><h3>Busiest systems</h3><ol className="rp-list">{r.systems.map(([k, v]) => <li key={k}><span>{k}</span><strong>{v}</strong></li>)}</ol></section>

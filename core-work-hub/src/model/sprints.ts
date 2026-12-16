@@ -114,6 +114,18 @@ export const planHours = (i: { effort?: number }) => TICKET_EFFORT_HOURS[Math.mi
 
 /** Finished by t. A Service Desk ticket parked in the project backlog is closed there but the work isn't done. */
 export const workDone = (i: WorkItem) => !i.backlog && (i.column === 'Done' || !!i.sourceClosed);
+
+/** Sprints this open work was in that ended without it being finished (split-offs don't count against it). */
+export function rollsOf(cfg: HubConfig, i: WorkItem, now = new Date()): number {
+  if (workDone(i)) return 0;
+  const cur = sprintAt(cfg, now).n;
+  return new Set(sprintEntries(i).filter((x) => x.n < cur && !x.split && (!x.to || new Date(x.to) >= sprintByNumber(cfg, x.n).end)).map((x) => x.n)).size;
+}
+/** Rolled through two sprints with no decision for the current one: someone has to decide what happens to it. */
+export const ROLL_LIMIT = 2;
+export function needsRollDecision(cfg: HubConfig, i: WorkItem, now = new Date()): boolean {
+  return rollsOf(cfg, i, now) >= ROLL_LIMIT && i.rollDecision?.n !== sprintAt(cfg, now).n;
+}
 const doneBy = (i: WorkItem, t: Date) => workDone(i) && !!i.done && new Date(i.done) <= t;
 
 export interface BurnPoint { day: string; scope: number; remaining: number | null; ideal: number }
@@ -145,7 +157,7 @@ export interface SprintStats {
 }
 
 /** The sprints an item has been in. Items planned before the log existed have only `sprint`. */
-export const sprintEntries = (i: WorkItem): { n: number; from: string; to?: string; picked?: boolean }[] => i.sprintLog ?? (i.sprint ? [{ n: i.sprint.n, from: i.sprint.ts }] : []);
+export const sprintEntries = (i: WorkItem): { n: number; from: string; to?: string; picked?: boolean; split?: boolean }[] => i.sprintLog ?? (i.sprint ? [{ n: i.sprint.n, from: i.sprint.ts }] : []);
 
 export function sprintStats(state: HubState, n: number, now = new Date()): SprintStats {
   const cfg = state.config;
@@ -157,12 +169,20 @@ export function sprintStats(state: HubState, n: number, now = new Date()): Sprin
   // `from` is only checked against the sprint's end: pages pass a clock that ticks every few minutes, and work planned
   // a moment ago must show at once.
   const entryOf = (i: WorkItem) => sprintEntries(i).filter((x) => x.n === n && new Date(x.from) <= s.end && (!x.to || (now >= s.end && new Date(x.to) >= s.end))).at(-1);
-  const entries = new Map<string, { from: string; picked?: boolean }>();
+  const entries = new Map<string, { from: string; picked?: boolean; split?: boolean }>();
   for (const i of all) { const e = entryOf(i); if (e) entries.set(i.id, e); }
   const items = all.filter((i) => entries.has(i.id));
-  const committed = items.filter((i) => new Date(entries.get(i.id)!.from) <= s.start);
-  const added = items.filter((i) => new Date(entries.get(i.id)!.from) > s.start);
-  const descoped = all.filter((i) => !entries.has(i.id) && sprintEntries(i).some((x) => x.n === n && x.to && new Date(x.to) > s.start && new Date(x.to) < s.end));
+  // A task split off committed work is committed too (the parent was planned at the start, only its shape changed).
+  const startOf = (i: WorkItem): string => {
+    const e = entries.get(i.id)!;
+    if (!e.split || !i.parent_id) return e.from;
+    const p = state.items.get(i.parent_id);
+    const pe = p && sprintEntries(p).find((x) => x.n === n && x.split);
+    return pe ? pe.from : e.from;
+  };
+  const committed = items.filter((i) => new Date(startOf(i)) <= s.start);
+  const added = items.filter((i) => new Date(startOf(i)) > s.start);
+  const descoped = all.filter((i) => !entries.has(i.id) && sprintEntries(i).some((x) => x.n === n && !x.split && x.to && new Date(x.to) > s.start && new Date(x.to) < s.end));
   const sum = (xs: WorkItem[]) => xs.reduce((t, i) => t + planHours(i), 0);
   const days = sprintDays(cfg, s);
   const committedHours = sum(committed);

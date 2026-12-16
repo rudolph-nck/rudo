@@ -84,7 +84,7 @@ function allSections(role?: Role): Section[] {
         label: 'Plan',
         tabs: [
           { view: 'sprint', label: 'Sprint' },
-          { view: 'capacity', label: 'Capacity' },
+          { view: 'alloc', label: 'Allocation', sub: [{ view: 'alloc', label: 'Allocation' }, { view: 'capacity', label: 'Capacity' }] },
           { view: 'team', label: 'People' },
           CALENDAR,
           { view: 'routines', label: 'Routine work' },

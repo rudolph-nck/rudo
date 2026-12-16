@@ -10,6 +10,7 @@ import { standup } from './priority';
 import { takeoverReport } from './takeover';
 import { noOwner, readyToClose } from './logic';
 import type { HubState, Role, WorkItem } from './types';
+import { needsRollDecision } from './sprints';
 
 export interface Decision {
   key: string;
@@ -44,6 +45,8 @@ export function decisionsFor(state: HubState, me: string, role: Role | undefined
   let su = 0;
   try { su = standup(state, now).mustDiscuss; } catch { su = 0; }
   add({ key: 'standup', label: 'For stand-up', hint: 'past target, last day today, or P1', count: su, view: 'standup' });
+  const rolled = [...state.items.values()].filter((i) => !i.stale && i.sprint && needsRollDecision(state.config, i, now)).length;
+  add({ key: 'rolled', label: 'Rolled over twice', hint: 'split, unblock, re-size or send back', count: rolled, view: 'alloc' });
   add({ key: 'intake', label: 'To grade', hint: 'in Intake', count: intakeItems(state).length, view: 'triage' });
   add({ key: 'unowned', label: 'No owner', hint: 'graded work nobody owns', count: unowned(state).length, view: 'assign' });
   add({ key: 'close', label: 'Ready to close', hint: 'resolved, or every task under it done', count: readyToClose(state, me, role).length, view: 'list', param: 'close' });

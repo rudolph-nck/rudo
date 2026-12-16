@@ -76,6 +76,10 @@ export interface SourceTicket {
   team_request?: boolean;
   /** Service Desk: the Wrike project the sync created from this ticket ("Wrike:123456"). */
   moved_to?: string;
+  /** Wrike: the parent task or project's id (subtasks and tasks inside a project). */
+  parent_source_id?: string;
+  /** Wrike: the hub task this Wrike item was created for (split tasks). */
+  hub_id?: string;
 }
 
 export interface TicketsSnapshot {
@@ -497,6 +501,12 @@ export type HubEvent = EventBase &
     /** Link a Service Desk ticket to the Wrike item the work moved to (null = unlink). */
     | { type: 'item.link'; item: string; data: { to: string | null } }
     | { type: 'item.sweep'; item: string; data: { verdict: SweepVerdict; note?: string } }
+    /** Break work into tasks. Tasks of a Wrike item are created in Wrike as subtasks by the sync. */
+    | { type: 'item.split'; item: string; data: { tasks: { id: string; title: string; effort: number; owner?: string }[] } }
+    /** What to do about work that keeps rolling from sprint to sprint. */
+    | { type: 'item.rollover'; item: string; data: { action: RollAction; note?: string; blocker?: string; until?: string; effort?: number } }
+    /** An analyst confirms their plan for a sprint. */
+    | { type: 'sprint.commit'; item?: undefined; data: { n: number } }
     /** An analyst takes project work into their own sprint (n), or hands it back (n null). Reaching past the pick window needs a reason; the items passed over are recorded. */
     | { type: 'sprint.pick'; item: string; data: { n: number | null; reason?: string; skipped?: string[]; /** Size set by the picker for unsized work (1-4). */ effort?: number } }
     | { type: 'item.dup'; item: string; data: { of?: string | null; notDupOf?: string } }
@@ -589,7 +599,7 @@ export interface WorkItem {
   /** Every sprint it has been in (from / to), so moving it on doesn't rewrite the old sprint's history. */
   /** People who passed over this item in the pick-up bin, and why. */
   skips?: { user: string; reason: string; ts: string }[];
-  sprintLog?: { n: number; from: string; to?: string; by: string; picked?: boolean }[];
+  sprintLog?: { n: number; from: string; to?: string; by: string; picked?: boolean; /** Came from / left because of a split into tasks. */ split?: boolean }[];
   /** Wrike card created from a Service Desk ticket: that ticket's id ("SD:48093"). */
   movedFrom?: string;
   /** Everyone assigned in the source (Wrike can have several). */
@@ -651,11 +661,20 @@ export interface WorkItem {
   reopenedAt?: string;
   /** Last backlog-sweep decision: still needed, or the requester was asked. */
   swept?: { verdict: SweepVerdict; by: string; ts: string; note?: string };
+  /** Split into tasks: when and by whom. */
+  splitAt?: string;
+  /** A task split from a Wrike item that the sync hasn't created in Wrike yet. */
+  wrikePending?: boolean;
+  /** The Wrike subtask the sync made for this hub task ("Wrike:123"). */
+  wrikeTask?: string;
+  /** Latest decision on rolled-over work, for the sprint it was made in. */
+  rollDecision?: { n: number; action: RollAction; note?: string; blocker?: string; until?: string; by: string; ts: string };
   /** Times it was moved out of Done in the hub (re-open rate). */
   reopens?: number;
 }
 
 export type SweepVerdict = 'keep' | 'asked';
+export type RollAction = 'split' | 'blocked' | 'resize' | 'backlog' | 'keep';
 
 export interface Conflict { ts: string; item: string; field: string; hubValue: unknown; sourceValue: unknown; hubUser: string }
 
@@ -712,6 +731,8 @@ export interface HubState {
   kudos?: { id: string; from: string; to: string; text: string; item?: string; ts: string }[];
   /** Teammates asking each other for help, a second look, or to pair on a ticket. */
   asks?: Ask[];
+  /** Sprint plans confirmed by each person: sprint number -> username -> when. */
+  sprintCommits?: Record<string, Record<string, string>>;
   /** Priority takeovers: a newly graded or raised priority that the owner (and support) must acknowledge. */
   alerts?: PriorityAlert[];
 }

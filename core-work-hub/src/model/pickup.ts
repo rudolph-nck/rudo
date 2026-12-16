@@ -6,7 +6,7 @@
 //    you've already got planned;
 //  - unsized work is sized by whoever picks it; 40-hour items are split into tasks first (nobody has 40 project hours in a sprint);
 //  - work someone else owns isn't in your bin.
-import { offOn, planHours, sprintAt, sprintByNumber, sprintDays, sprintEntries, sprintStats, supportOn } from './sprints';
+import { needsRollDecision, offOn, planHours, sprintAt, sprintByNumber, sprintDays, sprintEntries, sprintStats, supportOn } from './sprints';
 import { criteriaOf, computeTeamScore } from './teamscore';
 import { unplannedReserve } from './capacity';
 import type { HubState, WorkItem } from './types';
@@ -19,9 +19,14 @@ const PRI: Record<string, number> = { P1: 0, P2: 1, P3: 2, P4: 3 };
 export function binItems(state: HubState, n: number): WorkItem[] {
   const crit = criteriaOf(state.config);
   const score = new Map<string, number>();
+  // Work that has been split is a container: its open tasks are planned, not the parent.
+  const openKids = new Set<string>();
+  for (const i of state.items.values()) if (i.parent_id && !i.stale && i.column !== 'Done' && !i.sourceClosed) openKids.add(i.parent_id);
   const out = [...state.items.values()].filter((i) => {
-    if (i.stale || i.movedTo || i.parent_id || i.duplicateOf) return false;
-    const project = i.bucket === 'Project' || i.source === 'Wrike' || i.backlog;
+    if (i.stale || i.movedTo || i.duplicateOf || openKids.has(i.id)) return false;
+    const parent = i.parent_id ? state.items.get(i.parent_id) : undefined;
+    if (i.parent_id && !parent) return false;
+    const project = i.bucket === 'Project' || i.source === 'Wrike' || i.backlog || (!!parent && (parent.bucket === 'Project' || parent.source === 'Wrike' || !!parent.backlog));
     const open = i.backlog ? !i.movedTo : i.column !== 'Done' && !i.sourceClosed;
     if (!project || !open || i.column === 'Intake') return false;
     return !i.sprint || i.sprint.n < n;
@@ -51,7 +56,7 @@ export function myRoom(state: HubState, u: string, n: number, now = new Date()):
   return { available, planned, held, room: Math.round((available - held - planned) * 10) / 10, days };
 }
 
-export type BinStatus = 'pick' | 'reach' | 'carried' | 'owned' | 'split' | 'no-room';
+export type BinStatus = 'pick' | 'reach' | 'carried' | 'decide' | 'owned' | 'split' | 'no-room';
 export interface BinRow { item: WorkItem; status: BinStatus; hours: number; position: number; skippedBy: { user: string; reason: string }[] }
 
 /** The bin as one person sees it: which items they can take now, which need a reason, which they can't. */
@@ -66,7 +71,7 @@ export function myBin(state: HubState, u: string, n: number, now = new Date()): 
     // Unsized work: the picker sizes it as they take it (smallest size has to fit).
     if ((item.effort ?? 0) >= 5) return { ...base, status: 'split' };
     if ((item.effort ? hours : 0.5) > room.room + 0.01) return { ...base, status: 'no-room' };
-    if (item.owner === u && item.sprint) return { ...base, status: 'carried' };
+    if (item.owner === u && item.sprint) return { ...base, status: needsRollDecision(state.config, item, now) ? 'decide' : 'carried' };
     if (windowLeft > 0) { windowLeft--; return { ...base, status: 'pick' }; }
     return { ...base, status: 'reach' };
   });

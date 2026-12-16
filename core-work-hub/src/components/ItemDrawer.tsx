@@ -19,6 +19,26 @@ import { AskSection, MentionText } from './Asks';
 import { MentionTextarea } from './MentionInput';
 import { HandoffDialog } from './Handoff';
 import { WrikeLinkCard } from './WrikeLink';
+import { needsRollDecision, rollsOf, sprintAt } from '../model/sprints';
+
+/** Work that keeps rolling from sprint to sprint: how often, the decision on it, and a way to make one. */
+function RollBanner({ item }: { item: WorkItem }) {
+  const { state, me, grader, readOnly } = useHub();
+  const { openRollover } = useUi();
+  const rolls = rollsOf(state.config, item);
+  if (!rolls) return null;
+  const decide = needsRollDecision(state.config, item);
+  const d = item.rollDecision?.n === sprintAt(state.config).n ? item.rollDecision : undefined;
+  const label: Record<string, string> = { split: 'split into tasks', blocked: `blocked on ${d?.blocker ?? ''}${d?.until ? ` (chase ${d.until})` : ''}`, resize: 're-sized', backlog: 'back to the backlog', keep: `keep going: ${d?.note ?? ''}` };
+  return (
+    <section className={`panel roll-banner ${decide ? 'bad' : ''}`} data-testid="roll-banner">
+      <div className="row">
+        <span className="grow"><b>Rolled over {rolls} sprint{rolls === 1 ? '' : 's'}.</b> {d ? `Decided by ${findPerson(state.config, d.by)?.name ?? d.by}: ${label[d.action]}.` : decide ? 'Two roll-overs need a decision: split it, mark what blocks it, re-size it, send it back, or say why it keeps going.' : 'One more and it needs a decision.'}</span>
+        {!readOnly && (grader || item.owner === me) && (decide || d) && <button className={`btn sm ${decide ? 'danger' : ''}`} onClick={() => openRollover(item)}>{d ? 'Change' : 'Decide'}</button>}
+      </div>
+    </section>
+  );
+}
 import { SdStatusDialog, useProjectHandoff, useSd, wrikeHome } from './ServiceDesk';
 
 export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
@@ -30,7 +50,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
   const [statusOpen, setStatusOpen] = useState(false);
   const [handing, setHanding] = useState(false);
   const sd = useSd();
-  const { openNew, openItem } = useUi();
+  const { openItem, openSplit } = useUi();
   const cfg = state.config;
   const [draft, setDraft] = useState<Draft>(() => draftFrom(item));
   const [gradeOpen, setGradeOpen] = useState(initialTab === 'grade' || (!item.graded && grader && item.column === 'Intake'));
@@ -94,6 +114,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         </div>
       )}
       <OwnershipCard item={item} onClose={onClose} />
+      <RollBanner item={item} />
       <WrikeLinkCard item={item} />
 
       {canEdit && item.column !== 'Done' && <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setHanding(true)}>Hand off…</button>}
@@ -237,9 +258,9 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
       <section className="stack">
         <div className="row">
           <h3 className="grow">Tasks ({kids.length})</h3>
-          {!readOnly && (
-            <button className="btn sm" onClick={() => openNew(item)}>
-              <Icon name="plus" size={16} /> Split into a task
+          {!readOnly && !item.parent_id && (item.owner === me || grader) && (
+            <button className="btn sm" onClick={() => openSplit(item)} data-testid="split-open">
+              <Icon name="plus" size={16} /> Split into tasks
             </button>
           )}
         </div>
@@ -247,7 +268,9 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
           <ul className="ranked" style={{ padding: 0 }}>
             {kids.map((k) => (
               <li key={k.id} className="r-item" style={{ paddingLeft: 12 }}>
-                <span className={`chip ${k.column === 'Done' ? 'ok' : 'src'}`}>{k.column}</span>
+                <span className={`chip ${k.column === 'Done' || k.sourceClosed ? 'ok' : 'src'}`}>{k.sourceClosed ? 'Done' : k.column}</span>
+                {k.wrikePending && <span className="chip warn" title="The next sync creates it in Wrike">Wrike: next sync</span>}
+                {k.wrikeTask && <span className="chip src" title="Created in Wrike as a subtask">Wrike #{k.wrikeTask.replace('Wrike:', '')}</span>}
                 <button className="t grow" style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', minHeight: 44 }} onClick={() => openItem(k.id)}>
                   {k.title}
                 </button>
@@ -256,7 +279,8 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
             ))}
           </ul>
         )}
-        {kids.length === 0 && <p className="muted small" style={{ margin: 0 }}>Bigger than a day? Split it into tasks that each fit in a day.</p>}
+        {kids.length > 0 && <p className="muted small" style={{ margin: 0 }}>{kids.filter((k) => k.column === 'Done' || k.sourceClosed).length} of {kids.length} done.</p>}
+        {kids.length === 0 && <p className="muted small" style={{ margin: 0 }}>Too big for one sprint? Split it into tasks that each fit, with one owner each.{item.source === 'Wrike' ? ' They become subtasks in Wrike.' : ''}</p>}
       </section>
 
       {!readOnly && (

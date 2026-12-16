@@ -50,6 +50,12 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
     }
     case 'item.ack':
       return 'acknowledged the assignment';
+    case 'item.split':
+      return `split it into ${e.data.tasks.length} task${e.data.tasks.length === 1 ? '' : 's'}: ${e.data.tasks.map((t) => t.title).join('; ')}`;
+    case 'item.rollover':
+      return { split: 'decided to split it (rolled over)', blocked: `marked it blocked on ${e.data.blocker ?? 'something'} (rolled over)`, resize: `re-sized it to ${e.data.effort} (rolled over)`, backlog: 'sent it back to the backlog (rolled over)', keep: `kept it going (rolled over): ${e.data.note ?? ''}` }[e.data.action];
+    case 'sprint.commit':
+      return `committed to the plan for Sprint ${e.data.n}`;
     case 'item.sweep':
       return e.data.verdict === 'keep' ? `swept it: still needed${e.data.note ? ` (${e.data.note})` : ''}` : 'asked the requester whether it is still needed';
     case 'item.link':

@@ -97,6 +97,33 @@ function fromTicket(t: SourceTicket, config: HubConfig): WorkItem {
   };
 }
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Why a split can't be applied (checked for everyone, managers included). */
+export function splitProblem(config: HubConfig, items: Map<string, WorkItem>, d: { tasks?: { id: string; title: string; effort: number; owner?: string }[] }, parent: WorkItem): string | undefined {
+  if (parent.source === 'SD') return 'A Service Desk ticket that needs splitting is a project: open it as a Wrike project first';
+  if (parent.parent_id) return 'Split the parent, not a task';
+  const ts = d.tasks ?? [];
+  if (!ts.length || ts.length > 15) return 'Split into 1 to 15 tasks';
+  const ids = new Set<string>();
+  for (const t of ts) {
+    if (!t.id || ids.has(t.id) || items.has(t.id)) return 'Task ids must be new';
+    ids.add(t.id);
+    if (!t.title?.trim() || t.title.trim().length < 3) return 'Every task needs a name';
+    if (!Number.isInteger(t.effort) || t.effort < 1 || t.effort > 4) return 'Every task needs a size up to 20 hours';
+    if (t.owner && !findPerson(config, t.owner)) return `"${t.owner}" is not in hub-config.json`;
+  }
+  return undefined;
+}
+
+export function rollProblem(d: { action?: string; note?: string; blocker?: string; until?: string; effort?: number }): string | undefined {
+  if (!['split', 'blocked', 'resize', 'backlog', 'keep'].includes(d.action ?? '')) return 'Pick what to do with it';
+  if (d.action === 'keep' && !d.note?.trim()) return 'Say why it should keep going';
+  if (d.action === 'blocked' && !d.blocker?.trim()) return 'Say what it is waiting on';
+  if (d.action === 'resize' && !(Number.isInteger(d.effort) && d.effort! >= 1 && d.effort! <= 5)) return 'Pick a new size';
+  return undefined;
+}
+
 /**
  * Permission check for one event, by the role of the file's owner.
  * Returns a reason string when the event must be ignored.
@@ -149,6 +176,11 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
       if (!item) return 'No such item';
       if (e.data.verdict !== 'keep' && e.data.verdict !== 'asked') return 'Say whether it is still needed or the requester was asked';
       return own || grader || !item.owner ? undefined : 'Only the owner (or Nick) sweeps this item';
+    case 'item.split':
+    case 'item.rollover':
+      return own || grader ? undefined : 'Only the owner (or Nick, or the person on support) can do this';
+    case 'sprint.commit':
+      return undefined;
     case 'item.link':
       if (!grader) return 'Only Nick (or the person on support) links tickets to Wrike';
       if (item?.source !== 'SD') return 'Link a Service Desk ticket to Wrike';
@@ -223,6 +255,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   const TAKEOVER = new Set(['item.grade', 'item.update', 'item.reprioritize', 'item.expedite']);
   const kudos: NonNullable<HubState['kudos']> = [];
   const asks: Ask[] = [];
+  const sprintCommits: Record<string, Record<string, string>> = {};
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
   /** Service Desk ticket -> Wrike item, linked by hand in the hub (the sync's moved_to wins when both exist). */
   const links = new Map<string, string>();
@@ -253,16 +286,16 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     h[field] = { ts, user, sentToSd };
     hubSet.set(id, h);
   };
-  const setSprint = (it: WorkItem, n: number | null, ts: string, by: string, picked?: boolean) => {
+  const setSprint = (it: WorkItem, n: number | null, ts: string, by: string, picked?: boolean, split?: boolean) => {
     if (n !== null && (!Number.isInteger(n) || n <= 0 || n >= 10000)) return;
     if ((it.sprint?.n ?? null) === n) return;
     const log = it.sprintLog ?? [];
     const open = log.find((x) => !x.to);
-    if (open) open.to = ts;
+    if (open) { open.to = ts; if (split) open.split = true; }
     if (n === null) delete it.sprint;
     else {
       it.sprint = { n, ts, by };
-      log.push({ n, from: ts, by, ...(picked ? { picked: true } : {}) });
+      log.push({ n, from: ts, by, ...(picked ? { picked: true } : {}), ...(split ? { split: true } : {}) });
     }
     it.sprintLog = log;
   };
@@ -371,6 +404,11 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         audit.push({ event: e, file, rejected: bad });
         continue;
       }
+    }
+    const bad = e.type === 'item.split' ? splitProblem(config, items, e.data, it!) : e.type === 'item.rollover' ? rollProblem(e.data) : e.type === 'sprint.commit' && !(Number.isInteger(e.data.n) && e.data.n > 0) ? 'No such sprint' : undefined;
+    if (bad) {
+      audit.push({ event: e, file, rejected: bad });
+      continue;
     }
     const why = rejectReason(config, file, e, it);
     if (why) {
@@ -756,6 +794,40 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         if (e.data.verdict === 'asked') w.commLog = [...(w.commLog ?? []), { ts: e.ts, user: file, kind: 'follow-up', note: 'Asked the requester: still needed?' }];
         break;
       }
+      case 'item.split': {
+        const w = it!;
+        const n = w.sprint?.n;
+        for (const t of e.data.tasks) {
+          const k: WorkItem = {
+            id: t.id, source: 'Hub', title: t.title.trim().slice(0, 200), source_status: 'Open', column: 'Intake', parent_id: w.id,
+            bucket: w.bucket ?? 'Project', priority: w.priority, impact: w.impact, urgency: w.urgency, system: w.system,
+            effort: t.effort, owner: t.owner || undefined, acked: !!t.owner && t.owner === file, graded: e.ts,
+            created: e.ts, touched: e.ts, comments: [], createdBy: file,
+            ...(w.source === 'Wrike' ? { wrikePending: true } : {}),
+          };
+          items.set(k.id, k);
+          setColumn(k, 'To Do', e.ts);
+          if (n) setSprint(k, n, e.ts, file, false, true);
+        }
+        if (n) setSprint(w, null, e.ts, file, false, true);
+        w.splitAt = e.ts;
+        w.comments.push({ id: e.id, ts: e.ts, user: file, text: `Split into ${e.data.tasks.length} task${e.data.tasks.length === 1 ? '' : 's'}: ${e.data.tasks.map((t) => t.title.trim()).join('; ')}` });
+        break;
+      }
+      case 'item.rollover': {
+        const w = it!;
+        const d = e.data;
+        const n = sprintAt(config, new Date(e.ts)).n;
+        w.rollDecision = { n, action: d.action, by: file, ts: e.ts, ...(d.note?.trim() ? { note: d.note.trim().slice(0, 500) } : {}), ...(d.blocker?.trim() ? { blocker: d.blocker.trim().slice(0, 200) } : {}), ...(d.until && DATE_RE.test(d.until) ? { until: d.until } : {}) };
+        if (d.action === 'resize' && d.effort) w.effort = d.effort;
+        if (d.action === 'backlog') setSprint(w, null, e.ts, file);
+        break;
+      }
+      case 'sprint.commit': {
+        const k = String(e.data.n);
+        sprintCommits[k] = { ...(sprintCommits[k] ?? {}), [file]: e.ts };
+        break;
+      }
       case 'item.link':
         if (e.data.to) links.set(it!.id, e.data.to);
         else links.delete(it!.id);
@@ -989,6 +1061,30 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     }
   }
 
+  // ---- Wrike structure: subtasks and tasks inside a project sit under their parent. A task the hub split off and the
+  // sync then created in Wrike stays the hub's card (it keeps its sprint history); the Wrike copy is hidden, and its
+  // status and assignee flow into the hub card, so Wrike stays the place everyone else looks.
+  for (const [id, t] of tickets) {
+    const w = items.get(id);
+    if (!w || t.source !== 'Wrike') continue;
+    const h = t.hub_id ? items.get(t.hub_id) : undefined;
+    if (h && h.id !== id) {
+      h.wrikeTask = id;
+      h.wrikePending = false;
+      h.source_url = h.source_url ?? w.source_url;
+      h.source_id = h.source_id ?? w.source_id;
+      if (w.sourceClosed && h.column !== 'Done') { h.column = 'Done'; h.done = w.done ?? w.touched; h.rankKey = undefined; h.columnSince = h.done; }
+      if (w.sourceClosed) h.sourceClosed = true;
+      if (w.owner && w.owner !== h.owner && findPerson(config, w.owner)) { h.owner = w.owner; h.ownerFromSource = true; }
+      w.duplicateOf = h.id;
+      continue;
+    }
+    if (t.parent_source_id && !w.parent_id) {
+      const pid = `Wrike:${t.parent_source_id}`;
+      if (pid !== id && items.has(pid)) w.parent_id = pid;
+    }
+  }
+
   // ---- A hub ticket the hub also created in Service Desk: once that ticket syncs in, it's the one that counts.
   for (const i of items.values()) if (i.sdTicket && !i.duplicateOf && items.has(`SD:${i.sdTicket.id}`)) i.duplicateOf = `SD:${i.sdTicket.id}`;
 
@@ -1036,7 +1132,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   }
 
   canonicalizeSystems(config);
-  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, away, kudos, asks, alerts };
+  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, away, kudos, asks, alerts, sprintCommits };
 }
 
 /** Who / which department / a short note, cleaned: who must be someone on the hub; text is kept short. */

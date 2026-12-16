@@ -106,6 +106,23 @@ function flowWeeks(items: WorkItem[], weeks: number, now: Date): FlowWeek[] {
 export interface Mover { text: string; tone: 'good' | 'bad' | 'neutral'; weight: number }
 export interface Insight { title: string; detail: string; tone: 'good' | 'warn' | 'bad'; action?: string; go?: string }
 
+/** One platform's side of the Service Desk vs Wrike comparison. */
+export interface PlatformSide {
+  key: 'SD' | 'Wrike';
+  label: string;
+  weeks: { label: string; arrived: number; closed: number }[];
+  /** Average a week over 12 weeks / the last 4. */
+  arrive: number; arrive4: number; close: number;
+  open: number; unowned: number; medianAge: number; p90Age: number;
+  /** Hours logged on it in the last 28 days. */
+  hours28: number;
+  /** Closed in the last 90 days within the priority's target (Service Desk) or by the due date (Wrike). */
+  onTime: number | null; onTimeOf: number;
+  /** Where it comes from: Service Desk category, Wrike space. Last 90 days. */
+  top: { name: string; n: number }[];
+}
+export interface Platforms { sd: PlatformSide; wrike: PlatformSide; hubOnly: { arrived90: number; open: number }; promoted90: number }
+
 export interface Leadership {
   now: string;
   sprints: SprintRow[];
@@ -135,6 +152,7 @@ export interface Leadership {
   estimates: { effort: number; planned: number; median: number; n: number }[];
   carriedTwice: { id: string; title: string; sprints: number; owner?: string }[];
   departments: { name: string; open: number; arrived90: number; hours90: number }[];
+  platforms: Platforms;
   movers: Mover[];
   insights: Insight[];
 }
@@ -289,11 +307,61 @@ export function leadership(state: HubState, now = new Date()): Leadership {
 
   const L: Leadership = {
     now: now.toISOString(), sprints, flow, open, pace: { arrive, close, net, recentClose }, weeksToClear, closesNeeded, aging, time, waiting,
-    concentration, promise, reopen, estimates, carriedTwice, departments, movers: [], insights: [],
+    concentration, promise, reopen, estimates, carriedTwice, departments, platforms: platforms(state, items, now), movers: [], insights: [],
   };
   L.movers = whatChanged(L);
   L.insights = insights(L);
   return L;
+}
+
+// ---------------------------------------------------------------- Service Desk vs Wrike
+
+/** Which platform an item belongs to, by its top-level item's source (split tasks of a Wrike item are Wrike). */
+const rootSource = (byId: Map<string, WorkItem>, i: WorkItem) => (i.parent_id ? byId.get(i.parent_id)?.source ?? i.source : i.source);
+
+function platforms(state: HubState, items: WorkItem[], now: Date): Platforms {
+  const byId = state.items;
+  const since90 = now.getTime() - 90 * DAY;
+  const since28 = new Date(now.getTime() - 28 * DAY).toISOString().slice(0, 10);
+  const cur = weekStart(now);
+  const onTimeById = new Map(closes(state).map((c) => [c.item.id, c.onTime]));
+  const side = (key: 'SD' | 'Wrike'): PlatformSide => {
+    const mine = items.filter((i) => !i.parent_id && i.source === key);
+    const weeks: PlatformSide['weeks'] = [];
+    for (let k = 12; k >= 1; k--) {
+      const s = new Date(cur.getTime() - k * 7 * DAY);
+      const e = new Date(s.getTime() + 7 * DAY);
+      const inW = (iso?: string) => !!iso && new Date(iso) >= s && new Date(iso) < e;
+      weeks.push({ label: `${s.getMonth() + 1}/${s.getDate()}`, arrived: mine.filter((i) => !i.movedFrom && inW(i.created)).length, closed: mine.filter((i) => trulyClosed(i) && inW(i.done)).length });
+    }
+    const avg = (xs: number[]) => r1(xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+    const open = mine.filter(stillOpen);
+    const ages = open.map((i) => Math.max(0, (now.getTime() - new Date(i.created).getTime()) / DAY));
+    const closed90 = mine.filter((i) => trulyClosed(i) && new Date(i.done!).getTime() >= since90);
+    const timed = closed90.filter((i) => (key === 'SD' ? onTimeById.has(i.id) : !!i.due_by));
+    const hit = timed.filter((i) => (key === 'SD' ? onTimeById.get(i.id) : new Date(i.done!).getTime() <= new Date(i.due_by!).getTime() + DAY)).length;
+    const from = new Map<string, number>();
+    for (const i of mine) if (!i.movedFrom && new Date(i.created).getTime() >= since90) {
+      const k = (key === 'SD' ? i.category : i.source_space)?.trim() || (key === 'SD' ? 'No category' : 'No space');
+      from.set(k, (from.get(k) ?? 0) + 1);
+    }
+    let hours28 = 0;
+    for (const e of state.time) if (e.item && e.date >= since28) { const it = byId.get(e.item); if (it && rootSource(byId, it) === key) hours28 += e.hours; }
+    return {
+      key, label: key === 'SD' ? 'Service Desk' : 'Wrike', weeks,
+      arrive: avg(weeks.map((w) => w.arrived)), arrive4: avg(weeks.slice(-4).map((w) => w.arrived)), close: avg(weeks.map((w) => w.closed)),
+      open: open.length, unowned: open.filter((i) => !i.owner && !i.backlog).length,
+      medianAge: Math.round(median(ages)), p90Age: Math.round(quantile(ages, 0.9)), hours28: r1(hours28),
+      onTime: timed.length >= 3 ? pct(hit, timed.length) : null, onTimeOf: timed.length,
+      top: [...from.entries()].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n).slice(0, 5),
+    };
+  };
+  const hub = items.filter((i) => !i.parent_id && i.source !== 'SD' && i.source !== 'Wrike');
+  return {
+    sd: side('SD'), wrike: side('Wrike'),
+    hubOnly: { arrived90: hub.filter((i) => new Date(i.created).getTime() >= since90).length, open: hub.filter(stillOpen).length },
+    promoted90: items.filter((i) => i.source === 'Wrike' && i.movedFrom && new Date(i.created).getTime() >= since90).length,
+  };
 }
 
 // ---------------------------------------------------------------- what changed (auto-written)
@@ -372,6 +440,7 @@ export function summaryText(L: Leadership, team = 'IT Core'): string {
     `Pace (12-week average): ${L.pace.arrive} arrive / ${L.pace.close} close a week. ${L.weeksToClear === null ? 'At this pace the pile does not shrink.' : `About ${L.weeksToClear} weeks to clear.`}`,
     `Age: median ${L.aging.median} days, 90% under ${L.aging.p90} days; ${L.aging.over180} items over 6 months.`,
     last ? `${last.label}: finished ${last.sayDo}% of what was planned; ${last.carried} item(s) rolled over; unplanned work ${last.unplannedTax}% of hours.` : '',
+    `Coming in (a week, 12-week average): Service Desk ${L.platforms.sd.arrive} (last 4 weeks ${L.platforms.sd.arrive4}), Wrike ${L.platforms.wrike.arrive} (last 4 weeks ${L.platforms.wrike.arrive4}). Open: Service Desk ${L.platforms.sd.open}, Wrike ${L.platforms.wrike.open}.`,
     L.time.total ? `Time (4 weeks): projects ${L.time.projectShare}% of logged hours (target ${L.time.projectTarget}%).` : '',
     '',
     'To act on:',
