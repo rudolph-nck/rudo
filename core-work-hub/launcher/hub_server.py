@@ -614,9 +614,9 @@ def make_handler(hub, port):
                     resolution = req.get("resolution")
                     if resolution is not None and (not isinstance(resolution, str) or len(resolution) > 10000):
                         return self.json(400, {"error": "The resolution is too long."})
-                    hub.sd.set_status(rid, status, (resolution or "").strip())
-                    log(f"service desk: status of {rid} set to {status!r}")
-                    return self.json(200, {"ok": True})
+                    now = hub.sd.set_status(rid, status, (resolution or "").strip())
+                    log(f"service desk: status of {rid} set to {status!r} (reads back {now or 'unread'!r})")
+                    return self.json(200, {"ok": True, "status": now or status})
                 return self.json(404, {"error": "unknown"})
             except PermissionError as e:
                 return self.json(409, {"error": str(e)})
@@ -1157,9 +1157,15 @@ class ServiceDesk:
             if status >= 400:
                 raise RuntimeError(sd_error_text(status, text))
             try:
-                return json.loads(text)
+                res = json.loads(text)
             except ValueError:
                 raise RuntimeError("Service Desk sent back a web page instead of API data (check the Service Desk address).")
+            # Service Desk can answer 200 and still say it failed.
+            st = res.get("response_status") if isinstance(res, dict) else None
+            st = st[0] if isinstance(st, list) and st else st
+            if isinstance(st, dict) and str(st.get("status", "")).lower() == "failed":
+                raise RuntimeError(sd_error_text(status, text))
+            return res
         raise RuntimeError("Service Desk didn't accept the sign-in.")
 
     # -- the allowed actions
@@ -1222,7 +1228,25 @@ class ServiceDesk:
             log(f"service desk: categorize {rid} sent {json.dumps(body)} -> {e}")
             raise
 
+    def status_now(self, rid):
+        # The ticket's status as Service Desk shows it now ('' if it can't be read).
+        try:
+            cur = (self.call("GET", f"requests/{rid}") or {}).get("request") or {}
+            return str((cur.get("status") or {}).get("name") or "").strip()
+        except Exception as e:  # noqa: BLE001
+            log(f"service desk: couldn't read back {rid}: {e}")
+            return ""
+
     def set_status(self, rid, status, resolution=""):
+        # Save, then read the ticket back: "done" only when Service Desk really shows the new status.
+        self._set_status(rid, status, resolution)
+        now = self.status_now(rid)
+        if now and now.lower() != status.lower():
+            log(f"service desk: status of {rid} asked {status!r}, Service Desk shows {now!r}")
+            raise RuntimeError(f"Service Desk accepted the update but the ticket is still \u201c{now}\u201d. It may need a field filled in first, or a Service Desk rule changed it back. Open the ticket in Service Desk to see why.")
+        return now
+
+    def _set_status(self, rid, status, resolution=""):
         # Status by name (Service Desk checks it exists). Closing usually needs a resolution, so it goes in the same
         # update. Plain "Closed" first tries Service Desk's own close action (which also records closure comments),
         # then falls back to the general update.

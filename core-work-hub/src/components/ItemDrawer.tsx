@@ -39,7 +39,7 @@ function RollBanner({ item }: { item: WorkItem }) {
     </section>
   );
 }
-import { SdStatusDialog, useProjectHandoff, useSd, wrikeHome } from './ServiceDesk';
+import { pendingSdStatus, SdStatusDialog, useProjectHandoff, useSd, wrikeHome } from './ServiceDesk';
 
 export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
   const { state, me, grader, readOnly, commit, role } = useHub();
@@ -50,6 +50,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
   const [statusOpen, setStatusOpen] = useState(false);
   const [handing, setHanding] = useState(false);
   const sd = useSd();
+  const pendingSd = pendingSdStatus(state, item);
   const { openItem, openSplit } = useUi();
   const cfg = state.config;
   const [draft, setDraft] = useState<Draft>(() => draftFrom(item));
@@ -151,7 +152,11 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
         <dd>{item.requester ?? '—'}</dd>
         <dt>{item.source === 'SD' ? 'Service Desk status' : item.source === 'Wrike' ? 'Wrike status' : 'Status'}</dt>
         <dd className="row">
-          {item.source_status}
+          {pendingSd ? (
+            <span title={`Saved in Service Desk by ${findPerson(state.config, pendingSd.by)?.name ?? pendingSd.by}; the board catches up at the next sync`}>
+              {pendingSd.status} <span className="small muted">(saved {new Date(pendingSd.ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}, was “{item.source_status}”; the board catches up at the next sync)</span>
+            </span>
+          ) : item.source_status}
           {item.source === 'SD' && sd.canWrite(item) && !readOnly && <button className="btn sm" onClick={() => setStatusOpen(true)}>Change status</button>}
         </dd>
         {item.source === 'Wrike' && item.source_space && (

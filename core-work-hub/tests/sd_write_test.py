@@ -4,6 +4,7 @@ Run: python3 tests/sd_write_test.py   (no network; Credential Manager is replace
 """
 import http.server
 import json
+import re
 import os
 import socket
 import subprocess
@@ -31,6 +32,9 @@ def free():
 
 
 seen = []
+
+
+states = {}
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
@@ -66,6 +70,18 @@ class Fake(http.server.BaseHTTPRequestHandler):
         self.reply(404, {})
 
     def do_PUT(self):
+        m = re.search(r"/requests/(\d+)(/close)?$", self.path)
+        if m:
+            f = self.form(); seen.append((self.command, self.path, f, self.headers.get("Authorization")))
+            if m.group(1) == "160433000056590090":  # answers 200 but says it failed
+                return self.reply(200, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"message": "Mandatory fields missing"}]}})
+            body = json.loads(f.get("input_data") or "{}").get("request", {})
+            if m.group(1) != "160433000056590089":  # 089: a Service Desk rule keeps it Open
+                if m.group(2):
+                    states[m.group(1)] = "Closed"
+                elif body.get("status"):
+                    states[m.group(1)] = body["status"]["name"]
+            return self.reply(200, {"response_status": {"status_code": 2000, "status": "success"}})
         if self.path.endswith("/requests/160433000056590081/assign"):
             f = self.form(); seen.append((self.command, self.path, f, self.headers.get("Authorization")))
             return self.reply(400, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"message": "Site/Group/Technician validation failed."}]}})
@@ -80,7 +96,9 @@ class Fake(http.server.BaseHTTPRequestHandler):
                 {"id": "7", "technician": {"id": "160433000037199020", "name": "Tabitha Gibbens"}},
                 {"id": "8", "technician": None}], "list_info": {"has_more_rows": False}})
         if "/api/v3/requests/" in self.path:
-            return self.reply(200, {"request": {"id": "1", "group": {"id": "77", "name": "Core Team"}, "site": {"id": "88", "name": "Base Site"}}})
+            rid = self.path.rsplit("/", 1)[-1]
+            st = {"status": {"name": "Open" if rid == "160433000056590089" else states[rid]}} if rid in states or rid == "160433000056590089" else {}
+            return self.reply(200, {"request": {"id": "1", "group": {"id": "77", "name": "Core Team"}, "site": {"id": "88", "name": "Base Site"}, **st}})
         self.reply(404, {})
 
 
@@ -200,6 +218,12 @@ try:
     close = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590087/close")]
     res = [s for s in seen if s[0] == "PUT" and s[1].endswith("/requests/160433000056590087")]
     check(c == 200 and close and res and "&lt;now&gt;" in json.loads(res[-1][2]["input_data"])["request"]["resolution"]["content"], "Closed uses Service Desk's close action, after saving the resolution (escaped)")
+    c, r = api("POST", "/api/sd/status", {"rid": "160433000056590085", "status": "Resolved"})
+    check(c == 200 and r.get("status") == "Resolved", "after a status change the helper reads the ticket back and reports what Service Desk shows")
+    c, r = api("POST", "/api/sd/status", {"rid": "160433000056590089", "status": "Resolved"})
+    check(c == 502 and "still" in r.get("error", "") and "Open" in r.get("error", ""), "if Service Desk keeps the old status, the hub says so instead of 'done'")
+    c, r = api("POST", "/api/sd/status", {"rid": "160433000056590090", "status": "Resolved"})
+    check(c == 502 and "Mandatory fields missing" in r.get("error", ""), "a 200 answer that says it failed counts as failed")
     c, r = api("POST", "/api/sd/status", {"rid": "160433000056590087", "status": "<b>x</b>"})
     check(c == 400, "Status refuses a bad name")
     c, r = api("POST", "/api/sd/status", {"rid": "160433000056590087", "status": "Closed", "resolution": "x" * 10001})

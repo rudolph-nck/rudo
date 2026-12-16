@@ -188,6 +188,7 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
       return own || grader ? undefined : 'Only the owner (or Nick, or the person on support) hands work off';
     case 'item.comment':
     case 'item.reply':
+    case 'item.sdstatus':
     case 'time.log':
     case 'team.rate':
       return undefined;
@@ -820,6 +821,11 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           it!.directive = { ...it!.directive, done: { by: file, ts: e.ts, ...(note ? { note } : {}) } };
         }
         break;
+      case 'item.sdstatus': {
+        const st = typeof e.data.status === 'string' ? e.data.status.trim().slice(0, 60) : '';
+        if (st) it!.sdStatusSet = { status: st, ts: e.ts, by: file };
+        break;
+      }
       case 'item.sdlink': {
         if (/^\d{1,25}$/.test(e.data.rid) && /^\d{1,25}$/.test(e.data.id)) it!.sdTicket = { rid: e.data.rid, id: e.data.id };
         break;

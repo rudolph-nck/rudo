@@ -456,6 +456,7 @@ export type HubEvent = EventBase &
     | { type: 'item.ack'; item: string; data: Record<string, never> }
     | { type: 'item.comment'; item: string; data: { text: string } }
     | { type: 'item.handoff'; item: string; data: { to: string; where: string; next: string; sentToSd?: boolean } }
+    | { type: 'item.sdstatus'; item: string; data: { status: string } }
     | { type: 'item.reply'; item: string; data: { via: string; kind?: 'first' | 'update' | 'follow-up' | 'internal'; nextUpdate?: string; note?: string } }
     | { type: 'time.log'; item?: string; data: { bucket: TimeBucket; hours: number; date: string; note?: string } }
     | { type: 'profile.set'; data: { color?: string | null; emoji?: string | null; photo?: string | null; appearance?: import('./appearance').Appearance | null } }
@@ -599,6 +600,8 @@ export interface WorkItem {
   createdBy?: string;
   /** The Service Desk ticket the hub made for it (routine work). Once that ticket syncs in, it takes over. */
   sdTicket?: { rid: string; id: string };
+  /** Status last saved in Service Desk from the hub (shown until the next sync catches up). */
+  sdStatusSet?: { status: string; ts: string; by: string };
   /** The sprint this work is planned into, and when (after the sprint started = scope added mid-sprint). */
   sprint?: { n: number; ts: string; by: string };
   /** Every sprint it has been in (from / to), so moving it on doesn't rewrite the old sprint's history. */

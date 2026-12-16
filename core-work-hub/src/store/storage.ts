@@ -77,7 +77,8 @@ export interface ServiceDeskApi {
   /** Set the ticket's category / sub-category / item by name. Nothing else on the ticket changes. */
   categorize(rid: string, names: { category: string; subcategory?: string; item?: string }): Promise<void>;
   /** Change the ticket's status by name (reopen, on hold, close ...), with the resolution when closing. */
-  setStatus(rid: string, status: string, resolution?: string): Promise<void>;
+  /** Resolves with the status Service Desk shows afterwards, when the helper could read it back. */
+  setStatus(rid: string, status: string, resolution?: string): Promise<{ status?: string } | void>;
   /** Create a ticket (routine work), as the signed-in person. Returns its internal ID and ticket number. */
   create?(req: SdCreate): Promise<{ rid: string; id: string; note?: string }>;
 }

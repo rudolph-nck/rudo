@@ -7,6 +7,14 @@ import type { SdStatus } from '../store/storage';
 import type { HubState, WorkItem } from '../model/types';
 import { personForSourceName } from '../model/logic';
 
+/** A status saved from the hub that the last sync hasn't brought in yet (the sync is the source of truth). */
+export function pendingSdStatus(state: HubState, item: WorkItem): { status: string; ts: string; by: string } | undefined {
+  const p = item.sdStatusSet;
+  if (!p || item.source !== 'SD') return undefined;
+  if ((state.snapshot?.generatedAt ?? '') >= p.ts) return undefined;
+  return (item.source_status ?? '').trim().toLowerCase() === p.status.toLowerCase() ? undefined : p;
+}
+
 /** Service Desk's internal ID for a ticket (the API needs it, not the INC number). */
 export function sdRid(item: WorkItem): string | undefined {
   if (item.source !== 'SD') return undefined;
@@ -261,15 +269,21 @@ export const closesTicket = (state: HubState, status: string) => {
 /** Change a ticket's status in Service Desk, as me. 'skipped' when it isn't a Service Desk ticket or writing is off. */
 export function useSdStatus() {
   const sd = useSd();
+  const { commit } = useHub();
   return useCallback(async (item: WorkItem, status: string, resolution?: string): Promise<'done' | 'skipped' | string> => {
     if (!sd.canWrite(item) || !sd.api) return 'skipped';
     try {
-      await sd.api.setStatus(sdRid(item)!, status, resolution?.trim() || undefined);
+      const r = await sd.api.setStatus(sdRid(item)!, status, resolution?.trim() || undefined);
+      // The helper reads the ticket back: only call it done when Service Desk really shows the new status.
+      const now = (r && typeof r === 'object' && typeof r.status === 'string' ? r.status : '').trim();
+      if (now && now.toLowerCase() !== status.trim().toLowerCase()) return `it’s still “${now}” in Service Desk. Open the ticket there to see what it needs.`;
+      // Shown on the card until the next sync brings the same status in.
+      await commit([{ type: 'item.sdstatus', item: item.id, data: { status: now || status } }]);
       return 'done';
     } catch (e) {
       return (e as Error).message || 'Service Desk said no';
     }
-  }, [sd]);
+  }, [sd, commit]);
 }
 
 /** Pick a status (and the resolution when closing) and save it in Service Desk. The card follows on the next sync. */

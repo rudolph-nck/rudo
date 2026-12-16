@@ -75,6 +75,8 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       return `handed it off to ${who(e.data.to)}: “${e.data.next.slice(0, 80)}”`;
     case 'item.comment':
       return `commented: “${e.data.text.length > 80 ? e.data.text.slice(0, 80) + '…' : e.data.text}”`;
+    case 'item.sdstatus':
+      return `set the Service Desk status to “${e.data.status}”`;
     case 'item.reply':
       return `replied to the requester (${e.data.via})`;
     case 'time.log':

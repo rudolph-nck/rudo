@@ -19,3 +19,17 @@ it('a mistyped next-update date does not crash the hub', () => {
   i.next_update_due = '20261-12-18';
   expect(() => commStatus(s, i)).not.toThrow();
 });
+
+import { pendingSdStatus } from '../src/components/ServiceDesk';
+it('a status saved from the hub shows until the sync brings it in', () => {
+  const d = demoSeed();
+  const base: SourcedEvent[] = d.events.map((event) => ({ event, file: event.user }));
+  const s0 = replay(d.config, d.snapshot, base);
+  const t = [...s0.items.values()].find((i) => i.source === 'SD' && i.column !== 'Done')!;
+  const later = new Date(Date.parse(d.snapshot?.generatedAt ?? new Date().toISOString()) + 60_000).toISOString();
+  const s = replay(d.config, d.snapshot, [...base, { file: 'trey', event: { id: 's1', ts: later, user: 'trey', type: 'item.sdstatus', item: t.id, data: { status: 'Resolved' } } as never }]);
+  expect(pendingSdStatus(s, s.items.get(t.id)!)?.status).toBe('Resolved');
+  // a newer sync wins
+  const s2 = replay(d.config, d.snapshot ? { ...d.snapshot, generatedAt: new Date(Date.parse(later) + 60_000).toISOString() } : undefined, [...base, { file: 'trey', event: { id: 's1', ts: later, user: 'trey', type: 'item.sdstatus', item: t.id, data: { status: 'Resolved' } } as never }]);
+  expect(pendingSdStatus(s2, s2.items.get(t.id)!)).toBeUndefined();
+});
