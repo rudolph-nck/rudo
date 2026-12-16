@@ -1786,3 +1786,38 @@ details.ov-more[open] > summary { margin-bottom: 16px; }
 .cap-bar .exp { background: var(--border-strong); }
 .cap-bar .done { background: var(--success); }
 .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.95em; }
+
+/* Sprint planner */
+.planner-grid { display: grid; grid-template-columns: minmax(260px, 320px) 1fr; gap: 16px; margin-top: 12px; align-items: start; }
+.planner-grid.view-only { grid-template-columns: 1fr; }
+.planner-pool { background: var(--surface-2, var(--bg)); border: 1px dashed var(--border); border-radius: var(--radius); padding: 12px; display: grid; gap: 10px; position: sticky; top: 8px; max-height: calc(100vh - 140px); overflow: auto; }
+.planner-pool-head { display: flex; gap: 8px; align-items: baseline; }
+.planner-filters { gap: 6px; }
+.planner-lanes { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.planner-lane { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: grid; gap: 8px; align-content: start; min-height: 120px; background: var(--surface); transition: box-shadow .12s, border-color .12s; }
+.planner-lane.no-owner { border-style: dashed; }
+.planner-lane.is-over, .planner-pool.is-over { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.planner-lane-head { display: flex; gap: 10px; align-items: center; }
+.planner-none-dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); }
+.planner-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.planner-card { display: flex; gap: 6px; align-items: flex-start; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; background: var(--surface); }
+.planner-card.draft { border-style: dashed; border-color: var(--accent); background: var(--accent-soft); }
+.planner-card.done { opacity: .6; }
+.planner-card.ghosted { opacity: .35; }
+.planner-card.dragging { box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,.18)); gap: 8px; align-items: center; max-width: 320px; cursor: grabbing; }
+.planner-card.can-drag { cursor: grab; }
+.planner-card-meta { gap: 6px; flex-wrap: wrap; align-items: center; }
+.planner-grip { cursor: grab; color: var(--text-3); padding: 2px 0; touch-action: none; }
+.planner-card-main { min-width: 0; display: grid; gap: 3px; }
+.planner-card .chip { font-size: .72rem; }
+.planner-title { text-align: left; font-weight: 600; overflow-wrap: anywhere; }
+.planner-card-acts { gap: 6px; flex-wrap: wrap; }
+.planner-card select.input.planner-size, .planner-card select.input.planner-for { min-height: 28px; height: 28px; padding: 0 24px 0 8px; font-size: .8rem; width: auto; max-width: 100%; flex: 0 1 auto; }
+.planner-card select.input.planner-for { flex: 1 1 120px; }
+.planner-empty { padding: 10px; text-align: center; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+.planner-draft { margin-top: 10px; }
+.sp-bar.over span { background: var(--danger); }
+@media (max-width: 760px) {
+  .planner-grid { grid-template-columns: 1fr; }
+  .planner-pool { position: static; max-height: none; }
+}

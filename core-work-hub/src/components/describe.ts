@@ -45,6 +45,7 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
       if (d.parent_id !== undefined) bits.push('changed parent');
       if (d.bucket !== undefined) bits.push(`bucket ${fmt(b('bucket'))} → ${d.bucket}`);
       if (d.system !== undefined) bits.push(`system → ${systemName(cfg.systems, d.system)}`);
+      if (d.effort !== undefined) bits.push(`size ${fmt(b('effort'))} → ${d.effort}`);
       return 'changed ' + bits.join(', ');
     }
     case 'item.ack':

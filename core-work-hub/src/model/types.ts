@@ -448,7 +448,7 @@ export type HubEvent = EventBase &
     | { type: 'item.move'; item: string; data: { column: Column; rankKey?: number; override?: string; reason?: string; release?: boolean; /** Swapped in: the item taken out of Doing to make room. */ swapOut?: string; checks?: { told?: boolean; docs?: 'done' | 'na' | 'todo' } } }
     | { type: 'item.rank'; item: string; data: { rankKey: number } }
     | { type: 'rank.normalize'; data: { bucket: Bucket; column?: Column; order: string[] } }
-    | { type: 'item.update'; item: string; data: { owner?: string | null; /** The same owner was already set in Service Desk by the hub. */ sentToSd?: boolean; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string } }
+    | { type: 'item.update'; item: string; data: { owner?: string | null; /** The same owner was already set in Service Desk by the hub. */ sentToSd?: boolean; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string; /** Size 1-5 (manager, e.g. from sprint planning). */ effort?: number } }
     | { type: 'item.ack'; item: string; data: Record<string, never> }
     | { type: 'item.comment'; item: string; data: { text: string } }
     | { type: 'item.handoff'; item: string; data: { to: string; where: string; next: string; sentToSd?: boolean } }

@@ -1,16 +1,16 @@
 // Sprint: the team's two-week cycle (one on-call shift). Project work planned into it burns down; work added after
 // it started shows as scope creep. People's project hours against what's planned for them. Support and maintenance
 // shown as flow (tickets in, tickets closed), because they aren't planned.
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useHub } from '../store/hub';
-import { useUi } from '../components/actions';
 import { ChartCard, GroupedColumns, LineChart, type Series } from '../components/charts';
-import { Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
+import { Icon, toast } from '../components/ui';
 import { currentDispatch, findPerson, fmtShortDate, todayISO } from '../model/logic';
-import { planHours, sprintAt, sprintByNumber, sprintStats, type Sprint as SprintT } from '../model/sprints';
+import { sprintAt, sprintByNumber, sprintStats, type Sprint as SprintT } from '../model/sprints';
 import { TIME_BUCKETS, type WorkItem } from '../model/types';
 import { useNav } from '../nav';
 import { useNow } from './Notifications';
+import { SprintPlanner } from './SprintPlanner';
 
 const day = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' });
 const h = (n: number) => `${Math.round(n * 10) / 10}h`;
@@ -29,7 +29,6 @@ export const fmtSprintDates = (s: SprintT) => `${fmtShortDate(todayISO(s.start))
 
 export function Sprint() {
   const { state, role, commit, readOnly } = useHub();
-  const { openItem } = useUi();
   const { param, go } = useNav();
   const now = useNow(5 * 60_000);
   const cfg = state.config;
@@ -38,8 +37,6 @@ export function Sprint() {
   const st = useMemo(() => sprintStats(state, n, now), [state, n, now]);
   const s = st.sprint;
   const manager = role === 'manager' && !readOnly;
-  const [adding, setAdding] = useState(false);
-  const [q, setQ] = useState('');
   const name = (u?: string) => (u ? findPerson(cfg, u)?.name ?? u : 'Unassigned');
   const isPast = now > s.end;
   const isFuture = now < s.start;
@@ -49,29 +46,12 @@ export function Sprint() {
   const lastBurn = [...st.burn].reverse().find((b) => b.remaining !== null);
   const behind = !!lastBurn && !isFuture && lastBurn.remaining! > lastBurn.ideal + Math.max(4, st.committedHours * 0.1);
 
-  const plan = async (i: WorkItem, to: number | null) => {
-    if (await commit([{ type: 'sprint.plan', item: i.id, data: { n: to } }]))
-      toast(to === null ? `Took “${i.title}” out of the sprint.` : to === n ? `Added “${i.title}” to Sprint ${n}${!isFuture && !isPast ? ' (counts as added mid-sprint)' : ''}.` : `Moved “${i.title}” to Sprint ${to}.`);
-  };
   const carryAll = async () => {
     if (!st.carried.length) return;
     if (await commit(st.carried.map((i) => ({ type: 'sprint.plan' as const, item: i.id, data: { n: current.n } }))))
       toast(`${st.carried.length} unfinished item${st.carried.length === 1 ? '' : 's'} moved to Sprint ${current.n}.`);
   };
 
-  // Project work that could go in: open, graded Project (or Wrike), not already in this or a later sprint.
-  const candidates = useMemo(
-    () =>
-      [...state.items.values()]
-        .filter((i) => !i.stale && !i.movedTo && i.column !== 'Done' && !i.sourceClosed && (i.bucket === 'Project' || (i.source === 'Wrike' && !i.bucket)) && (!i.sprint || i.sprint.n < n))
-        .filter((i) => !q || `${i.title} ${i.source_id ?? ''} ${name(i.owner)}`.toLowerCase().includes(q.toLowerCase()))
-        .sort((a, b) => Number(b.column === 'Doing') - Number(a.column === 'Doing') || (a.rank ?? 999) - (b.rank ?? 999)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, n, q],
-  );
-
-  const byPerson = new Map<string, WorkItem[]>();
-  for (const i of st.items) byPerson.set(i.owner ?? '', [...(byPerson.get(i.owner ?? '') ?? []), i]);
   const doneNow = (i: WorkItem) => i.column === 'Done' || !!i.sourceClosed;
   const flowIn = st.flow.reduce((t, f) => t + f.inSupport + f.inMaint, 0);
   const flowOut = st.flow.reduce((t, f) => t + f.closed, 0);
@@ -148,7 +128,7 @@ export function Sprint() {
               ]}
             />
           ) : (
-            <div className="mw-empty muted">Nothing planned into this sprint yet.{manager ? ' Add project work below.' : ''}</div>
+            <div className="mw-empty muted">Nothing planned into this sprint yet.{manager ? ' Plan it below: drag work onto a person, or try Suggest a plan.' : ''}</div>
           )}
         </ChartCard>
 
@@ -188,65 +168,10 @@ export function Sprint() {
         </ChartCard>
       </div>
 
-      <section className="panel mw-panel sprint-work" aria-labelledby="sp-work-h">
-        <div className="mw-panel-head wrap">
-          <h2 id="sp-work-h">Sprint work</h2>
-          <span className="muted small">{st.items.length} item{st.items.length === 1 ? '' : 's'} · grouped by person</span>
-          {manager && !isPast && <button className="btn sm primary" style={{ marginLeft: 'auto' }} onClick={() => setAdding((a) => !a)}><Icon name="plus" size={16} /> {adding ? 'Done adding' : 'Add project work'}</button>}
-          {manager && isPast && st.carried.length > 0 && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={carryAll}>Move {st.carried.length} unfinished to Sprint {current.n}</button>}
-        </div>
-        {[...byPerson.entries()].sort((a, b) => name(a[0]).localeCompare(name(b[0]))).map(([u, list]) => (
-          <div key={u || 'none'} className="sp-group">
-            <h3>{name(u)} <span className="muted small">{h(list.reduce((t, i) => t + planHours(i), 0))}</span></h3>
-            <ul className="sp-items">
-              {list.map((i) => (
-                <li key={i.id} className={doneNow(i) ? 'done' : ''}>
-                  <span className="row" style={{ gap: 6 }}>
-                    <PriorityChip p={i.priority} />
-                    <SourceBadge item={i} />
-                    {new Date(i.sprint!.ts) > s.start && <span className="chip warn" title={`Added ${fmtShortDate(todayISO(new Date(i.sprint!.ts)))}, after the sprint started`}>Added mid-sprint</span>}
-                    {doneNow(i) && <span className="chip ok">Done</span>}
-                  </span>
-                  <button className="linkish sp-title" onClick={() => openItem(i.id)}>{i.title}</button>
-                  <span className="small muted">{h(planHours(i))}{i.effort ? '' : ' (no effort set: assumed medium)'} · {i.column}</span>
-                  {manager && !doneNow(i) && (
-                    <span className="row" style={{ gap: 4 }}>
-                      {!isPast && <button className="btn sm ghost" onClick={() => plan(i, n + 1)}>Next sprint</button>}
-                      <button className="btn sm ghost" onClick={() => plan(i, null)}>Take out</button>
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-        {!st.items.length && <div className="mw-empty muted">No project work planned{manager && !isPast ? ' yet. Use Add project work.' : '.'}</div>}
-        {st.unplannedDone.length > 0 && <div className="small muted" style={{ marginTop: 8 }}>Also finished, not planned into the sprint: {st.unplannedDone.map((i) => i.title).join(', ')}.</div>}
-
-        {adding && manager && (
-          <div className="sp-add" data-testid="sprint-add">
-            <label className="mw-search">
-              <Icon name="search" size={16} />
-              <input className="input" placeholder="Search project work" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search project work" />
-            </label>
-            <ul className="sp-items">
-              {candidates.slice(0, 40).map((i) => {
-                const who = st.people.find((p) => p.user === i.owner);
-                const room = who ? who.available - who.planned : undefined;
-                return (
-                  <li key={i.id}>
-                    <span className="row" style={{ gap: 6 }}><PriorityChip p={i.priority} /><SourceBadge item={i} />{i.sprint && <span className="chip src">Was in Sprint {i.sprint.n}</span>}</span>
-                    <button className="linkish sp-title" onClick={() => openItem(i.id)}>{i.title}</button>
-                    <span className="small muted">{name(i.owner)} · {h(planHours(i))}{room !== undefined ? ` · ${room >= planHours(i) ? `fits (${h(room)} free)` : `over by ${h(planHours(i) - Math.max(0, room))}`}` : ''}</span>
-                    <button className="btn sm" onClick={() => plan(i, n)}>Add</button>
-                  </li>
-                );
-              })}
-              {!candidates.length && <li className="muted small">No open project work left to add.</li>}
-            </ul>
-          </div>
-        )}
-      </section>
+      {manager && isPast && st.carried.length > 0 && (
+        <div className="banner warn row wrap"><span className="grow">{st.carried.length} planned item{st.carried.length === 1 ? '' : 's'} didn’t get done.</span><button className="btn sm" onClick={carryAll}>Move {st.carried.length} unfinished to Sprint {current.n}</button></div>
+      )}
+      <SprintPlanner st={st} n={n} isPast={isPast} isFuture={isFuture} />
     </div>
   );
 }

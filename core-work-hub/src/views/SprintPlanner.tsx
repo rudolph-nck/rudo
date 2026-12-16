@@ -1,0 +1,318 @@
+// Sprint planner: drag project work onto a person (or pick them from the card's "Plan for" list). Each person's lane
+// shows their project hours this sprint (level, support days, time off) filling up as work lands, and turns red when
+// it's over. "Suggest a plan" drafts the whole sprint from priority, rank and system ownership; nothing is saved
+// until you keep it. Dropping work on someone also makes them the owner (and the Service Desk technician, when
+// connected), so planning and assigning are one step.
+import { useMemo, useState, type ReactNode } from 'react';
+import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { useHub } from '../store/hub';
+import { useUi } from '../components/actions';
+import { useSdAssign } from '../components/ServiceDesk';
+import { Avatar, Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
+import { findPerson } from '../model/logic';
+import { planCandidates, planHours, suggestSprintPlan, type PlanPick, type SprintStats } from '../model/sprints';
+import type { NewEvent, WorkItem } from '../model/types';
+
+const h = (n: number) => `${Math.round(n * 10) / 10}h`;
+const SIZES = [
+  { effort: 1, label: '½ hour' },
+  { effort: 2, label: '2.5 hours' },
+  { effort: 3, label: '6 hours' },
+  { effort: 4, label: '20 hours' },
+  { effort: 5, label: '40 hours' },
+];
+const NONE = '';
+
+export function SprintPlanner({ st, n, isPast, isFuture }: { st: SprintStats; n: number; isPast: boolean; isFuture: boolean }) {
+  const { state, role, readOnly, commit } = useHub();
+  const { openItem } = useUi();
+  const sdAssign = useSdAssign();
+  const cfg = state.config;
+  const editable = role === 'manager' && !readOnly && !isPast;
+  const name = (u?: string) => (u ? findPerson(cfg, u)?.name ?? u : 'No owner yet');
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<'all' | 'none' | 'carried'>('all');
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [draft, setDraft] = useState<PlanPick[] | null>(null);
+  const [draftSkipped, setDraftSkipped] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
+    useSensor(KeyboardSensor),
+  );
+
+  const allCandidates = useMemo(() => planCandidates(state, n), [state, n]);
+  const drafted = new Set(draft?.map((p) => p.item));
+  const pool = allCandidates
+    .filter((i) => !drafted.has(i.id))
+    .filter((i) => filter === 'all' || (filter === 'none' ? !i.owner : filter === 'carried' ? !!i.sprint : false))
+    .filter((i) => !q || `${i.title} ${i.source_id ?? ''} ${name(i.owner)}`.toLowerCase().includes(q.toLowerCase()));
+  const people = st.people;
+  const lanes = useMemo(() => {
+    const m = new Map<string, WorkItem[]>(people.map((p) => [p.user, []]));
+    m.set(NONE, []);
+    for (const i of st.items) {
+      const k = i.owner && m.has(i.owner) ? i.owner : i.owner ? i.owner : NONE;
+      if (!m.has(k)) m.set(k, []);
+      m.get(k)!.push(i);
+    }
+    return m;
+  }, [st.items, people]);
+  const draftHours = (u: string) => (draft ?? []).filter((p) => p.user === u).reduce((t, p) => t + p.hours, 0);
+  const item = (id: string) => state.items.get(id);
+  const activeItem = dragging ? item(dragging) : undefined;
+  const done = (i: WorkItem) => i.column === 'Done' || !!i.sourceClosed;
+
+  /** Put work in this sprint for a person (null = take it out of the sprint; NONE = in the sprint, no owner). */
+  const place = async (moves: { i: WorkItem; to: string | null }[]) => {
+    setBusy(true);
+    const events: NewEvent[] = [];
+    const sdNotes: string[] = [];
+    let sdDone = 0;
+    for (const { i, to } of moves) {
+      if (to === null) {
+        if (i.sprint) events.push({ type: 'sprint.plan', item: i.id, data: { n: null } });
+        continue;
+      }
+      if (i.sprint?.n !== n) events.push({ type: 'sprint.plan', item: i.id, data: { n } });
+      const owner = to || undefined;
+      if (owner === i.owner) continue;
+      if (!owner) {
+        if (i.ownerFromSource) sdNotes.push(`${i.title}: Service Desk has ${name(i.owner)} as technician`);
+        else events.push({ type: 'item.update', item: i.id, data: { owner: null } });
+        continue;
+      }
+      const sd = i.source === 'SD' ? await sdAssign(i, owner, { reassign: true }) : 'skipped';
+      if (sd === 'done') sdDone++;
+      if (i.ownerFromSource && sd !== 'done') {
+        // Service Desk decides who owns this ticket: the hub can't move it without changing the technician there.
+        sdNotes.push(`${i.title}: change the technician to ${name(owner)} in Service Desk${sd !== 'skipped' ? ` (${sd})` : ''}`);
+        continue;
+      }
+      events.push({ type: 'item.update', item: i.id, data: { owner, ...(sd === 'done' ? { sentToSd: true } : {}) } });
+    }
+    const ok = !events.length || (await commit(events));
+    setBusy(false);
+    if (!ok) return false;
+    if (sdNotes.length) toast(sdNotes.length === 1 ? sdNotes[0] + '.' : `${sdNotes.length} Service Desk tickets keep their technician until it’s changed there: ${sdNotes.slice(0, 2).join('; ')}…`);
+    else if (sdDone) toast(`Planned. ${sdDone === 1 ? 'Assigned in Service Desk too.' : `${sdDone} assigned in Service Desk too.`}`);
+    return true;
+  };
+
+  const onDragEnd = async (e: DragEndEvent) => {
+    setDragging(null);
+    const id = String(e.active.id);
+    const over = e.over ? String(e.over.id) : null;
+    if (!over) return;
+    if (id.startsWith('draft:')) {
+      // Moving a suggestion between people before keeping it.
+      const itemId = id.slice(6);
+      if (over === 'pool') setDraft((d) => d?.filter((p) => p.item !== itemId) ?? null);
+      else if (over.startsWith('lane:')) setDraft((d) => d?.map((p) => (p.item === itemId ? { ...p, user: over.slice(5), why: 'moved by you' } : p)) ?? null);
+      return;
+    }
+    const i = item(id);
+    if (!i) return;
+    if (over === 'pool') { if (i.sprint?.n === n) await place([{ i, to: null }]); return; }
+    if (over.startsWith('lane:')) await place([{ i, to: over.slice(5) }]);
+  };
+
+  const suggest = () => {
+    const r = suggestSprintPlan(state, n);
+    setDraft(r.picks);
+    setDraftSkipped(r.skipped.length);
+    if (!r.picks.length) toast(r.skipped.length ? 'Nothing more fits: everyone’s project hours are spoken for.' : 'No open project work left to plan.');
+  };
+  const keepDraft = async () => {
+    if (!draft) return;
+    const moves = draft.map((p) => ({ i: item(p.item)!, to: p.user })).filter((m) => m.i);
+    if (await place(moves)) {
+      toast(`Planned ${moves.length} item${moves.length === 1 ? '' : 's'} into Sprint ${n}.`);
+      setDraft(null);
+    }
+  };
+  const setSize = async (i: WorkItem, effort: number) => {
+    if (await commit([{ type: 'item.update', item: i.id, data: { effort } }])) setDraft((d) => d?.map((p) => (p.item === i.id ? { ...p, hours: planHours({ effort }) } : p)) ?? null);
+  };
+
+  const planFor = (i: WorkItem) => (
+    <PlanFor
+      item={i}
+      inSprint={i.sprint?.n === n}
+      people={people.map((p) => ({ user: p.user, name: name(p.user), room: p.available - p.planned - draftHours(p.user) }))}
+      onPick={(to) => void place([{ i, to }])}
+    />
+  );
+
+  return (
+    <section className="panel mw-panel planner" aria-labelledby="pl-h" data-testid="planner">
+      <div className="mw-panel-head wrap">
+        <h2 id="pl-h">{editable ? 'Plan the sprint' : 'Sprint plan'}</h2>
+        <span className="muted small">
+          {editable ? 'Drag work onto a person, or use “Plan for” on the card. Putting work on someone makes them the owner.' : `${st.items.length} item${st.items.length === 1 ? '' : 's'} · by person`}
+        </span>
+        {editable && !draft && <button className="btn sm primary" style={{ marginLeft: 'auto' }} onClick={suggest} disabled={busy}><Icon name="star" size={16} /> Suggest a plan</button>}
+      </div>
+      {editable && !isFuture && <div className="small muted">This sprint has started: anything you add now counts as added mid-sprint.</div>}
+      {draft && (
+        <div className="banner info planner-draft" role="status" data-testid="plan-draft">
+          <span className="grow">
+            <strong>Suggested: {draft.length} item{draft.length === 1 ? '' : 's'}, {h(draft.reduce((t, p) => t + p.hours, 0))}.</strong> By priority and rank, to whoever owns it or the system’s owner, only where it fits.
+            {draftSkipped > 0 && ` ${draftSkipped} more didn’t fit.`} Drag a suggestion to someone else, or ✕ to leave it out. Nothing is saved yet.
+          </span>
+          <button className="btn sm primary" onClick={() => void keepDraft()} disabled={busy || !draft.length}>Keep this plan</button>
+          <button className="btn sm ghost" onClick={() => setDraft(null)}>Clear</button>
+        </div>
+      )}
+
+      <DndContext sensors={sensors} onDragStart={(e) => setDragging(String(e.active.id))} onDragCancel={() => setDragging(null)} onDragEnd={(e) => void onDragEnd(e)}>
+        <div className={`planner-grid ${editable ? '' : 'view-only'}`}>
+          {editable && (
+            <Drop id="pool" className="planner-pool" label="Ready to plan">
+              <div className="planner-pool-head">
+                <strong>Ready to plan</strong> <span className="muted small">{pool.length}</span>
+              </div>
+              <label className="mw-search">
+                <Icon name="search" size={16} />
+                <input className="input" placeholder="Search project work" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search project work" />
+              </label>
+              <div className="row wrap planner-filters" role="group" aria-label="Show">
+                {([['all', 'All'], ['none', 'No owner'], ['carried', 'Carried over']] as const).map(([k, l]) => (
+                  <button key={k} className={`btn sm ${filter === k ? 'primary' : 'ghost'}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
+                ))}
+              </div>
+              <ul className="planner-cards">
+                {pool.slice(0, 60).map((i) => (
+                  <PlanCard key={i.id} id={i.id} item={i} editable onOpen={() => openItem(i.id)} sub={`${name(i.owner)}${i.sprint ? ` · was in Sprint ${i.sprint.n}` : ''}`} size={<SizePick item={i} onSize={setSize} />} action={planFor(i)} />
+                ))}
+                {!pool.length && <li className="muted small planner-empty">{allCandidates.length ? 'Nothing matches.' : 'No open project work left to plan.'}</li>}
+              </ul>
+              <div className="small muted">Drag a card back here to take it out of the sprint.</div>
+            </Drop>
+          )}
+
+          <div className="planner-lanes">
+            {[...lanes.entries()]
+              .filter(([u, list]) => u !== NONE || list.length > 0 || !!dragging)
+              .map(([u, list]) => {
+                const p = people.find((x) => x.user === u);
+                const extra = draftHours(u);
+                const hovering = activeItem && planHours(activeItem);
+                return (
+                  <Drop key={u || 'none'} id={`lane:${u}`} className={`planner-lane ${u === NONE ? 'no-owner' : ''}`} label={name(u)} disabled={!editable}>
+                    {(isOver) => {
+                      const planned = (p?.planned ?? list.reduce((t, i) => t + planHours(i), 0)) + extra + (isOver && hovering && activeItem!.owner !== u ? hovering : 0);
+                      const over = !!p && planned > p.available + 0.05;
+                      const pct = p?.available ? Math.min(100, (planned / p.available) * 100) : planned ? 100 : 0;
+                      return (
+                        <>
+                          <div className="planner-lane-head">
+                            {u ? <Avatar user={u} config={cfg} /> : <span className="planner-none-dot"><Icon name="me" size={16} /></span>}
+                            <div className="grow">
+                              <strong>{name(u)}</strong>
+                              {p && (p.supportDays > 0 || p.offDays > 0) && (
+                                <div className="small muted">{[p.supportDays ? `${p.supportDays}d on support` : '', p.offDays ? `${p.offDays}d off` : ''].filter(Boolean).join(' · ')}</div>
+                              )}
+                            </div>
+                          </div>
+                          {p && (
+                            <>
+                              <div className={`sp-bar ${over ? 'over' : ''}`} role="meter" aria-valuemin={0} aria-valuemax={p.available} aria-valuenow={planned} aria-label={`${name(u)}: ${h(planned)} planned of ${h(p.available)}`}>
+                                <span style={{ width: `${pct}%` }} />
+                              </div>
+                              <div className={`small ${over ? 'danger-text' : 'muted'}`} data-testid={`lane-load-${u}`}>
+                                {h(planned)} of {h(p.available)}{over ? ` · over by ${h(planned - p.available)}` : p.available - planned >= 1 ? ` · ${h(p.available - planned)} free` : ' · full'}
+                              </div>
+                            </>
+                          )}
+                          <ul className="planner-cards">
+                            {list.map((i) => (
+                              <PlanCard key={i.id} id={i.id} item={i} editable={editable && !done(i)} onOpen={() => openItem(i.id)} done={done(i)}
+                                sub={`${i.column}${new Date(i.sprint!.ts) > st.sprint.start ? ' · added mid-sprint' : ''}`}
+                                size={editable && !done(i) ? <SizePick item={i} onSize={setSize} /> : <span className="small muted">{h(planHours(i))}</span>}
+                                action={editable && !done(i) ? planFor(i) : undefined} />
+                            ))}
+                            {(draft ?? []).filter((d) => d.user === u).map((d) => {
+                              const i = item(d.item);
+                              return i ? (
+                                <PlanCard key={'d' + d.item} id={'draft:' + d.item} item={i} editable draft onOpen={() => openItem(i.id)} sub={`Suggested · ${d.why}`} size={<span className="small muted">{h(d.hours)}</span>}
+                                  action={<button className="btn sm ghost" aria-label={`Leave out ${i.title}`} onClick={() => setDraft((x) => x?.filter((y) => y.item !== d.item) ?? null)}>✕</button>} />
+                              ) : null;
+                            })}
+                            {!list.length && !extra && <li className="muted small planner-empty">{editable ? 'Drop work here' : 'Nothing planned'}</li>}
+                          </ul>
+                        </>
+                      );
+                    }}
+                  </Drop>
+                );
+              })}
+          </div>
+        </div>
+        <DragOverlay>{activeItem ? <div className="planner-card dragging"><PriorityChip p={activeItem.priority} /> <strong>{activeItem.title}</strong> <span className="small muted">{h(planHours(activeItem))}</span></div> : null}</DragOverlay>
+      </DndContext>
+      {st.unplannedDone.length > 0 && <div className="small muted" style={{ marginTop: 8 }}>Also finished, not planned into the sprint: {st.unplannedDone.map((i) => i.title).join(', ')}.</div>}
+    </section>
+  );
+}
+
+function Drop({ id, className, label, disabled, children }: { id: string; className: string; label: string; disabled?: boolean; children: ReactNode | ((isOver: boolean) => ReactNode) }) {
+  const { setNodeRef, isOver } = useDroppable({ id, disabled });
+  return (
+    <div ref={setNodeRef} className={`${className} ${isOver ? 'is-over' : ''}`} aria-label={label} role="group">
+      {typeof children === 'function' ? children(isOver) : children}
+    </div>
+  );
+}
+
+function PlanCard({ id, item, editable, onOpen, sub, size, action, done, draft }: { id: string; item: WorkItem; editable: boolean; onOpen: () => void; sub: string; size: ReactNode; action?: ReactNode; done?: boolean; draft?: boolean }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id, disabled: !editable });
+  return (
+    // The whole card drags (the grip is the hint); the size and "Plan for" lists don't start a drag.
+    <li ref={setNodeRef} className={`planner-card ${editable ? 'can-drag' : ''} ${done ? 'done' : ''} ${draft ? 'draft' : ''} ${isDragging ? 'ghosted' : ''}`} data-item={item.id} {...(editable ? listeners : {})} {...(editable ? attributes : {})} aria-label={editable ? `${item.title}: drag onto a person` : undefined}>
+      {editable && <span className="planner-grip" aria-hidden><Icon name="grip" size={16} /></span>}
+      <div className="grow planner-card-main">
+        <div className="row planner-card-meta">
+          <PriorityChip p={item.priority} />
+          <SourceBadge item={item} />
+          {done && <span className="chip ok">Done</span>}
+          <span className="small muted">{sub}</span>
+        </div>
+        <button className="linkish planner-title" onClick={onOpen} onPointerDown={(e) => e.stopPropagation()}>{item.title}</button>
+        <div className="row planner-card-acts" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>{size}{action}</div>
+      </div>
+    </li>
+  );
+}
+
+function SizePick({ item, onSize }: { item: WorkItem; onSize: (i: WorkItem, effort: number) => void }) {
+  return (
+    <select className="input sm planner-size" value={item.effort ?? ''} onChange={(e) => onSize(item, Number(e.target.value))} aria-label={`Size of ${item.title}`} title="Size: sets the hours it takes from someone's sprint">
+      {!item.effort && <option value="">6 hours (no size yet)</option>}
+      {SIZES.map((s) => <option key={s.effort} value={s.effort}>{s.label}</option>)}
+    </select>
+  );
+}
+
+function PlanFor({ item, inSprint, people, onPick }: { item: WorkItem; inSprint: boolean; people: { user: string; name: string; room: number }[]; onPick: (to: string | null) => void }) {
+  const hours = planHours(item);
+  const sorted = [...people].sort((a, b) => Number(b.user === item.owner) - Number(a.user === item.owner) || b.room - a.room);
+  return (
+    <select
+      className="input sm planner-for"
+      value=""
+      aria-label={`Plan ${item.title} for`}
+      onChange={(e) => { const v = e.target.value; if (v === '__out') onPick(null); else if (v === '__none') onPick(NONE); else if (v) onPick(v); }}
+    >
+      <option value="">{inSprint ? 'Move to…' : 'Plan for…'}</option>
+      {sorted.map((p) => (
+        <option key={p.user} value={p.user} disabled={inSprint && p.user === item.owner}>
+          {p.name}{p.user === item.owner ? ' (owner)' : ''} · {p.room >= hours ? `${h(p.room)} free` : p.room > 0 ? `only ${h(p.room)} free` : 'full'}
+        </option>
+      ))}
+      {!item.owner && !inSprint && <option value="__none">In the sprint, no owner yet</option>}
+      {inSprint && <option value="__out">Take out of the sprint</option>}
+    </select>
+  );
+}

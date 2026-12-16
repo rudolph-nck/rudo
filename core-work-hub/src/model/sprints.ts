@@ -1,7 +1,7 @@
 // Sprints: the team's two-week cycle, one per on-call shift (it starts and ends at the 8 AM handover). Numbered from
 // when the team started (about two years back unless set), named from a theme list the manager can rename in Settings.
 // Project work is planned into a sprint and burns down; support and maintenance are measured as flow, not planned.
-import { addDays, currentDispatch, DEFAULT_CAPACITY_BY_LEVEL, findPerson, handoverHour, isWorkday, shiftStart, TICKET_EFFORT_HOURS, todayISO } from './logic';
+import { addDays, currentDispatch, DEFAULT_CAPACITY_BY_LEVEL, findPerson, handoverHour, isWorkday, shiftStart, suggestOwner, TICKET_EFFORT_HOURS, todayISO } from './logic';
 import type { HubConfig, HubState, TimeBucket, WorkItem } from './types';
 
 export interface SprintSettings {
@@ -195,4 +195,49 @@ export function sprintStats(state: HubState, n: number, now = new Date()): Sprin
   const unplannedDone = all.filter((i) => i.bucket === 'Project' && !i.sprint && i.done && new Date(i.done) > s.start && new Date(i.done) <= s.end);
   const carried = now > s.end ? items.filter((i) => !doneBy(i, s.end)) : [];
   return { sprint: s, items, committed, added, committedHours, addedHours: sum(added), doneHours, loggedHours, remainingHours: r1(sum(items) - doneHours), burn, people, flow, unplannedDone, carried };
+}
+
+/** Project work that could go into sprint n: open, Project (or ungraded Wrike), not already in it or a later one. */
+export function planCandidates(state: HubState, n: number): WorkItem[] {
+  const pri = (i: WorkItem) => (i.priority ? ['P1', 'P2', 'P3', 'P4'].indexOf(i.priority) : 4);
+  return [...state.items.values()]
+    .filter((i) => !i.stale && !i.movedTo && !i.parent_id && i.column !== 'Done' && !i.sourceClosed && (i.bucket === 'Project' || (i.source === 'Wrike' && !i.bucket)) && (!i.sprint || i.sprint.n < n))
+    .sort((a, b) => Number(b.column === 'Doing') - Number(a.column === 'Doing') || Number(!!b.sprint) - Number(!!a.sprint) || pri(a) - pri(b) || (a.rank ?? 999) - (b.rank ?? 999) || a.title.localeCompare(b.title));
+}
+
+export interface PlanPick { item: string; user: string; hours: number; why: string }
+
+/**
+ * A first draft of the sprint: take work in order (already started, carried over, priority, rank) and give each to
+ * whoever already owns it, else the system's listed owner, else whoever has the most room, as long as it fits.
+ * Service Desk tickets with a technician stay with that technician (the hub doesn't move them on a guess).
+ */
+export function suggestSprintPlan(state: HubState, n: number, now = new Date()): { picks: PlanPick[]; skipped: { item: string; why: string }[] } {
+  const st = sprintStats(state, n, now);
+  const room = new Map(st.people.map((p) => [p.user, p.available - p.planned]));
+  const picks: PlanPick[] = [];
+  const skipped: { item: string; why: string }[] = [];
+  const nameOf = (u: string) => findPerson(state.config, u)?.name ?? u;
+  for (const i of planCandidates(state, n)) {
+    const hours = planHours(i);
+    const fits = (u?: string) => !!u && room.has(u) && room.get(u)! >= hours - 0.01;
+    let user: string | undefined, why = '';
+    if (i.owner && (i.ownerFromSource || !room.has(i.owner))) {
+      if (fits(i.owner)) { user = i.owner; why = i.ownerFromSource ? 'their ticket in Service Desk' : 'already theirs'; }
+      else { skipped.push({ item: i.id, why: room.has(i.owner) ? `${nameOf(i.owner)} has no room left` : `${nameOf(i.owner)} isn’t planned in sprints` }); continue; }
+    } else if (fits(i.owner)) { user = i.owner; why = 'already theirs'; }
+    else {
+      const sys = state.config.systems.find((s) => s.id === i.system);
+      const owner = sys ? suggestOwner(state, sys.id, i.id)?.username : undefined;
+      if (fits(owner)) { user = owner; why = `owns ${sys!.name}`; }
+      else {
+        const most = [...room.entries()].filter(([u]) => fits(u)).sort((a, b) => b[1] - a[1])[0];
+        if (most) { user = most[0]; why = 'most room'; }
+      }
+    }
+    if (!user) { skipped.push({ item: i.id, why: 'nobody has room for it' }); continue; }
+    room.set(user, room.get(user)! - hours);
+    picks.push({ item: i.id, user, hours, why });
+  }
+  return { picks, skipped };
 }

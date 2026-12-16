@@ -169,7 +169,7 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
     case 'item.update': {
       const d = e.data;
       if (grader) return undefined;
-      if (d.priority !== undefined || d.bucket !== undefined || d.system !== undefined) return 'Only the manager grades';
+      if (d.priority !== undefined || d.bucket !== undefined || d.system !== undefined || d.effort !== undefined) return 'Only the manager grades';
       if (d.owner === null && item?.owner === file) return undefined; // giving back your own card
       if (d.owner !== undefined && d.owner !== file) return 'Analysts can only take ownership themselves';
       if (d.owner === file && item?.owner && item.owner !== file) return 'Item already has an owner';
@@ -443,6 +443,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           w.acked = !!w.owner && w.owner === file;
           markHubSet(w.id, 'owner', e.ts, file, d.sentToSd === true);
         }
+        if (d.effort !== undefined && Number.isInteger(d.effort) && d.effort >= 1 && d.effort <= 5) w.effort = d.effort;
         if (d.priority !== undefined) {
           if (w.priority && d.priority !== w.priority) {
             w.priorityLog = [...(w.priorityLog ?? []), { ts: e.ts, user: file, from: w.priority, to: d.priority }];
