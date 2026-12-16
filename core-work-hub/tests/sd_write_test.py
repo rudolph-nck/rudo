@@ -95,6 +95,19 @@ class Fake(http.server.BaseHTTPRequestHandler):
                 {"id": "6", "technician": {"id": "160433000037182996", "name": "Trey Clements"}},
                 {"id": "7", "technician": {"id": "160433000037199020", "name": "Tabitha Gibbens"}},
                 {"id": "8", "technician": None}], "list_info": {"has_more_rows": False}})
+        if "/requests/160433000056590070/notes?" in self.path:
+            return self.reply(200, {"notes": [
+                {"id": "1", "description": "Called the member.<br>Card 4111 1111 1111 1111 <b>blocked</b> &amp; reissued", "show_to_requester": False, "created_by": {"name": "Trey Clements"}, "created_time": {"value": "1765900800000"}},
+                {"id": "2", "show_to_requester": True, "created_by": {"name": "Wes"}, "created_time": {"value": "1765904400000"}}]})
+        if "/requests/160433000056590070/notes/2" in self.path:
+            return self.reply(200, {"note": {"description": "<p>Fixed, please test</p><script>alert(1)</script>"}})
+        if "/requests/160433000056590070/conversations?" in self.path:
+            return self.reply(200, {"conversations": [{"id": "9", "from": {"name": "Branch 2"}, "subject": "RE: login", "sent_time": {"value": "1765902600000"},
+                                                       "content_url": "/api/v3/requests/160433000056590070/notifications/9"}]})
+        if "/requests/160433000056590070/notifications/9" in self.path:
+            return self.reply(200, {"notification": {"description": "Still can't log in"}})
+        if "/requests/160433000056590070/history?" in self.path:
+            return self.reply(500, {})
         if "/api/v3/requests/" in self.path:
             rid = self.path.rsplit("/", 1)[-1]
             st = {"status": {"name": "Open" if rid == "160433000056590089" else states[rid]}} if rid in states or rid == "160433000056590089" else {}
@@ -224,6 +237,14 @@ try:
     check(c == 502 and "still" in r.get("error", "") and "Open" in r.get("error", ""), "if Service Desk keeps the old status, the hub says so instead of 'done'")
     c, r = api("POST", "/api/sd/status", {"rid": "160433000056590090", "status": "Resolved"})
     check(c == 502 and "Mandatory fields missing" in r.get("error", ""), "a 200 answer that says it failed counts as failed")
+    c, h = api("GET", "/api/sd/history?rid=160433000056590070")
+    texts = [i["text"] for i in h.get("items", [])] if c == 200 else []
+    check(c == 200 and [i["kind"] for i in h["items"]] == ["note", "email", "note"], "history: notes and emails in time order")
+    check(texts and texts[0] == "Called the member.\nCard 4111 1111 1111 1111 blocked & reissued" and texts[2] == "Fixed, please test" and h["items"][0]["by"] == "Trey Clements" and not h["items"][0]["public"], "history: HTML becomes plain text (scripts dropped), with who and private/public")
+    check(h.get("missing") == ["changes"], "history: a part Service Desk won't give is listed as missing, the rest still shows")
+    check(not any("4111" in open(os.path.join(folder, f)).read() for f in os.listdir(folder) if os.path.isfile(os.path.join(folder, f))), "history: nothing is written to the hub folder")
+    c, _ = api("GET", "/api/sd/history?rid=abc")
+    check(c == 400, "history: only real ticket IDs")
     c, r = api("POST", "/api/sd/status", {"rid": "160433000056590087", "status": "<b>x</b>"})
     check(c == 400, "Status refuses a bad name")
     c, r = api("POST", "/api/sd/status", {"rid": "160433000056590087", "status": "Closed", "resolution": "x" * 10001})

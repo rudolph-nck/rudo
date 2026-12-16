@@ -39,7 +39,7 @@ function RollBanner({ item }: { item: WorkItem }) {
     </section>
   );
 }
-import { pendingSdStatus, SdStatusDialog, useProjectHandoff, useSd, wrikeHome } from './ServiceDesk';
+import { DEFAULT_CLOSE_STATUS, pendingSdStatus, SdHistoryPanel, SdStatusDialog, useProjectHandoff, useSd, wrikeHome } from './ServiceDesk';
 
 export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
   const { state, me, grader, readOnly, commit, role } = useHub();
@@ -48,6 +48,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
   const [repri, setRepri] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
   const [handing, setHanding] = useState(false);
   const sd = useSd();
   const pendingSd = pendingSdStatus(state, item);
@@ -97,6 +98,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
     >
       <ExpediteBanner item={item} />
       {item.source === 'SD' && <SdStatusDialog item={item} open={statusOpen} onClose={() => setStatusOpen(false)} />}
+      {item.source === 'SD' && <SdStatusDialog item={item} open={closeOpen} onClose={() => setCloseOpen(false)} initial={DEFAULT_CLOSE_STATUS} title={`Close #${item.source_id ?? ''}`} />}
       {handing && <HandoffDialog item={item} onClose={() => setHanding(false)} />}
       {conflicts.map((c) => (
         <div key={c.ts + c.field} className="banner warn">
@@ -158,6 +160,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
             </span>
           ) : item.source_status}
           {item.source === 'SD' && sd.canWrite(item) && !readOnly && <button className="btn sm" onClick={() => setStatusOpen(true)}>Change status</button>}
+          {item.source === 'SD' && sd.canWrite(item) && !readOnly && !item.sourceClosed && item.column !== 'Done' && <button className="btn sm primary" onClick={() => setCloseOpen(true)} data-testid="sd-close">Close ticket</button>}
         </dd>
         {item.source === 'Wrike' && item.source_space && (
           <>
@@ -324,6 +327,8 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
       )}
 
       <AskSection item={item} />
+
+      <SdHistoryPanel item={item} />
 
       <section className="stack">
         <h3>Comments</h3>

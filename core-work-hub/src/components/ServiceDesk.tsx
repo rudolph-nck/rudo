@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useHub } from '../store/hub';
 import { Icon, Modal, toast } from './ui';
-import type { SdStatus } from '../store/storage';
+import type { SdHistory, SdStatus } from '../store/storage';
+import { maskNumbers } from '../model/csv';
 import type { HubState, WorkItem } from '../model/types';
 import { personForSourceName } from '../model/logic';
 
@@ -330,5 +331,69 @@ export function SdStatusDialog({ item, open, onClose, initial, title, onDone }: 
         )}
       </div>
     </Modal>
+  );
+}
+
+const KIND_TXT = { note: 'Note', email: 'Email', change: 'Change' } as const;
+
+/**
+ * The ticket's notes, emails and changes, read live from Service Desk under your own sign-in when you ask for them.
+ * Shown here only: never saved in the hub folder (the hub keeps ticket metadata only). Card-like numbers are masked.
+ */
+export function SdHistoryPanel({ item }: { item: WorkItem }) {
+  const sd = useSd();
+  const { viewAs } = useHub();
+  const rid = sdRid(item);
+  const [h, setH] = useState<SdHistory | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState<'all' | 'note' | 'email' | 'change'>('all');
+  useEffect(() => { setH(null); setErr(''); }, [rid]);
+  if (item.source !== 'SD') return null;
+  const canRead = !!sd.api?.history && !!sd.status?.connected && !viewAs && !!rid;
+  const load = async () => {
+    if (!sd.api?.history || !rid) return;
+    setBusy(true); setErr('');
+    try { setH(await sd.api.history(rid)); } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  const items = (h?.items ?? []).filter((i) => show === 'all' || i.kind === show).slice().reverse();
+  return (
+    <section className="stack" data-testid="sd-history">
+      <div className="row">
+        <h3 className="grow">Service Desk notes and history</h3>
+        {canRead && <button className="btn sm" onClick={load} disabled={busy}>{busy ? 'Loading…' : h ? 'Refresh' : 'Show'}</button>}
+        {item.source_url && <a className="btn sm ghost" href={item.source_url} target="_blank" rel="noreferrer">Open in Service Desk <Icon name="link" size={14} /></a>}
+      </div>
+      {!canRead && <p className="small muted" style={{ margin: 0 }}>{!rid ? 'This ticket has no Service Desk ID the hub can use.' : 'Connect your Service Desk account (Settings → Service Desk) to see the notes, emails and changes here.'}</p>}
+      {canRead && !h && !err && <p className="small muted" style={{ margin: 0 }}>Read live from Service Desk when you press Show. Not saved in the hub.</p>}
+      {err && <div className="banner warn">{err}</div>}
+      {h && (
+        <>
+          <div className="row" role="radiogroup" aria-label="Show" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {(['all', 'note', 'email', 'change'] as const).map((k) => (
+              <button key={k} role="radio" aria-checked={show === k} className={`chip-btn ${show === k ? 'on' : ''}`} onClick={() => setShow(k)}>
+                {k === 'all' ? 'Everything' : KIND_TXT[k] + 's'} ({k === 'all' ? h.items.length : h.items.filter((i) => i.kind === k).length})
+              </button>
+            ))}
+          </div>
+          {h.missing.length > 0 && <p className="small muted" style={{ margin: 0 }}>Service Desk didn’t send the {h.missing.join(' or ')} for this ticket.</p>}
+          {!items.length && <p className="small muted" style={{ margin: 0 }}>Nothing here yet.</p>}
+          <ol className="sd-hist">
+            {items.map((i, k) => (
+              <li key={k} className={`sd-hist-${i.kind}`}>
+                <div className="small muted">
+                  <strong>{KIND_TXT[i.kind]}</strong>
+                  {i.kind === 'note' && <span className={`kind-chip ${i.public ? '' : 'private'}`}>{i.public ? 'Requester sees it' : 'Private'}</span>}
+                  {' · '}{i.by || 'Service Desk'}{i.at ? ' · ' + new Date(i.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}
+                </div>
+                {i.subject && <div><strong>{maskNumbers(i.subject)}</strong></div>}
+                <div className="sd-hist-text">{maskNumbers(i.text)}</div>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
   );
 }

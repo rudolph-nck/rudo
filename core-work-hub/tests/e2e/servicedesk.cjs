@@ -64,6 +64,22 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(picks.length === 1 && picks[0].rid === '1604330000048190', 'Take it assigns the ticket in Service Desk');
   check(/Assigned to you in Service Desk too/.test(await p.locator('.toast').last().innerText()), 'toast says it is assigned in Service Desk too');
 
+  // The ticket's Service Desk notes and history, read live; and a one-click Close.
+  await openTicket('Shared mailbox permissions');
+  const hist = p.locator('[data-testid=sd-history]');
+  await hist.getByRole('button', { name: 'Show' }).click(); await p.waitForTimeout(300);
+  const ht = await hist.innerText();
+  check(/Notes \(2\)/.test(ht) && /Requester sees it/.test(ht) && /Private/.test(ht) && /Members can’t log in/.test(ht), 'details show the Service Desk notes, emails and changes');
+  check(!/4111 1111/.test(ht) && /••••1111/.test(ht), 'card numbers in Service Desk notes are masked');
+  await p.locator('[data-testid=sd-close]').click();
+  const cd = p.locator('dialog[open]').last();
+  check(/Close #48199/.test(await cd.innerText()) && (await cd.getByLabel('New status').inputValue()) === 'Closed', 'Close ticket opens the close dialog with Closed picked');
+  await cd.locator('textarea').fill('Permissions granted.');
+  await cd.getByRole('button', { name: 'Save in Service Desk' }).click(); await p.waitForTimeout(400);
+  check((await sdLog()).some((x) => x.action === 'status' && x.text === 'Closed: Permissions granted.'), 'Close ticket closes it in Service Desk with the resolution');
+  check(/now “Closed” in Service Desk/.test(await p.locator('.toast').last().innerText()), 'and says so');
+  await p.keyboard.press('Escape');
+
   // Manager can switch it off for the team; then the hub goes back to the manual flow.
   const nick = await ctx.newPage(); nick.on('pageerror', (e) => errs.push(e.message));
   // Managers get Take it too (not just the owner dropdown).

@@ -1562,7 +1562,7 @@ tr.ot-done td { opacity: .65; }
 @media (max-width: 640px) { .review-decision { max-width: 100%; justify-items: start; text-align: left; } }
 .dir-group + .dir-group { margin-top: 10px; }
 .dir-row { padding: 8px 0; border-top: 1px solid var(--border); }
-.dir-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--accent, #3b5bdb); }
+.dir-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--accent); }
 .dir-note.done { border-left-color: var(--border); opacity: .8; }
 .review-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .review-bar .review-count { flex: 1 1 auto; }
@@ -1998,3 +1998,12 @@ details.ov-more[open] > summary { margin-bottom: 16px; }
 .kind-chip.headsup { background: var(--warn-soft); color: var(--warn); }
 .room .panel { padding: 14px 16px; }
 .room .room-roster { padding: 16px; }
+
+/* Service Desk notes and history in the details */
+.sd-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 420px; overflow: auto; }
+.sd-hist li { border-left: 3px solid var(--border); padding: 6px 10px; background: var(--surface-3); border-radius: 0 6px 6px 0; }
+.sd-hist li.sd-hist-note { border-left-color: var(--accent); }
+.sd-hist li.sd-hist-email { border-left-color: var(--success); }
+.sd-hist .sd-hist-text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+.sd-hist .kind-chip { margin-left: 6px; }
+.sd-hist .kind-chip.private { opacity: .8; }

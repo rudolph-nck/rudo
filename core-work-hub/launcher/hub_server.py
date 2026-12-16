@@ -21,6 +21,7 @@ import argparse
 import datetime
 import getpass
 import hashlib
+import html as htmllib
 import http.server
 import json
 import os
@@ -361,6 +362,18 @@ def make_handler(hub, port):
                     return self.json(200, {"ok": True})
                 if url.path == "/api/sd/status":
                     return self.json(200, hub.sd.status())
+                if url.path == "/api/sd/history":
+                    rid = (q.get("rid") or [""])[0]
+                    if not SD_RID.match(rid):
+                        return self.json(400, {"error": "not a ticket ID"})
+                    try:
+                        h = hub.sd.history(rid)
+                    except PermissionError as e:
+                        return self.json(409, {"error": str(e)})
+                    except Exception as e:  # noqa: BLE001
+                        return self.json(502, {"error": str(e)})
+                    log(f"service desk: read history of {rid} ({len(h['items'])} entries)")
+                    return self.json(200, h)
                 if url.path == "/api/teams-status":
                     return self.json(200, {"configured": bool(teams_webhook()), "file": TEAMS_FILE})
                 if url.path == "/api/import":
@@ -1133,12 +1146,12 @@ class ServiceDesk:
             self.access = (tok["access_token"], time.time() + int(tok.get("expires_in", 3600)) - 120)
             return self.access[0]
 
-    def call(self, method, path, input_data=None):
+    def call(self, method, path, input_data=None, write=True):
         team = self.team()
         base = self.base_url()
         if not base:
             raise PermissionError("The Service Desk address isn't set up on this PC. Run Install-ServiceDeskConnection.ps1 again.")
-        if team.get("writes") is False:
+        if write and team.get("writes") is False:
             raise PermissionError("Saving to Service Desk from the hub is turned off for the team.")
         url = f"{base}/api/v3/{path}"
         data = urllib.parse.urlencode({"input_data": json.dumps(input_data)}).encode("utf-8") if input_data is not None else b""
@@ -1227,6 +1240,64 @@ class ServiceDesk:
         except RuntimeError as e:
             log(f"service desk: categorize {rid} sent {json.dumps(body)} -> {e}")
             raise
+
+    def history(self, rid):
+        # The ticket's notes, email conversation and change history, read live under the person's own sign-in.
+        # Shown in their hub window only: never written to the shared folder or the log (ticket metadata only there).
+        out, missing = [], []
+        li = urllib.parse.quote(json.dumps({"list_info": {"row_count": 100, "start_index": 1}}))
+
+        def get(path):
+            return self.call("GET", path, write=False) or {}
+
+        try:
+            notes = get(f"requests/{rid}/notes?input_data={li}").get("notes") or []
+            for n in notes[:100]:
+                text = n.get("description")
+                if text is None and n.get("id") and len(out) < 40:
+                    try:
+                        text = (get(f"requests/{rid}/notes/{n['id']}").get("note") or {}).get("description")
+                    except Exception:  # noqa: BLE001
+                        text = ""
+                out.append({"kind": "note", "at": _sd_time(n.get("created_time")), "by": _sd_name(n.get("created_by")),
+                            "public": bool(n.get("show_to_requester")), "text": _plain(text)})
+        except Exception as e:  # noqa: BLE001
+            missing.append("notes"); log(f"service desk: history {rid}: notes not read ({type(e).__name__})")
+        try:
+            convs = get(f"requests/{rid}/conversations?input_data={li}").get("conversations") or []
+            for c in convs[:60]:
+                text = c.get("description")
+                url = str(c.get("content_url") or "")
+                if text is None and url and len(out) < 120:
+                    m = re.search(r"/api/v3/(requests/\d+/(?:notifications|conversations)/\d+)$", url)
+                    if m:
+                        try:
+                            body = get(m.group(1))
+                            text = next((v.get("description") for v in body.values() if isinstance(v, dict) and "description" in v), "")
+                        except Exception:  # noqa: BLE001
+                            text = ""
+                out.append({"kind": "email", "at": _sd_time(c.get("sent_time") or c.get("created_time")), "by": _sd_name(c.get("from") or c.get("sender")),
+                            "subject": _plain(c.get("subject"))[:200], "text": _plain(text)})
+        except Exception as e:  # noqa: BLE001
+            missing.append("emails"); log(f"service desk: history {rid}: conversations not read ({type(e).__name__})")
+        try:
+            hist = get(f"requests/{rid}/history?input_data={li}").get("history") or []
+            for h in hist[:200]:
+                changes = []
+                for d in (h.get("diff") or h.get("changes") or []):
+                    if isinstance(d, dict):
+                        f = _plain(d.get("display_name") or d.get("field") or d.get("name"))[:60]
+                        a, b = _sd_val(d.get("previous_value", d.get("previous"))), _sd_val(d.get("current_value", d.get("current")))
+                        if f:
+                            changes.append(f"{f}: {a or '—'} → {b or '—'}")
+                text = "\n".join(changes) or _plain(h.get("description") or h.get("operation_name") or h.get("operation"))
+                out.append({"kind": "change", "at": _sd_time(h.get("time") or h.get("created_time")), "by": _sd_name(h.get("by") or h.get("performed_by")),
+                            "text": text})
+        except Exception as e:  # noqa: BLE001
+            missing.append("changes"); log(f"service desk: history {rid}: history not read ({type(e).__name__})")
+        out = [o for o in out if o.get("text") or o.get("subject")]
+        out.sort(key=lambda o: o.get("at") or "")
+        return {"items": out[-250:], "missing": missing}
 
     def status_now(self, rid):
         # The ticket's status as Service Desk shows it now ('' if it can't be read).
@@ -1357,6 +1428,41 @@ def match_tech(techs, name="", email=""):
     else:
         hits = [t for t in techs if _norm_name(t.get("name")).split()[:1] == parts]
     return hits[0]["id"] if len(hits) == 1 else None
+
+
+def _plain(v, cap=4000):
+    # Service Desk text is HTML: keep the words and line breaks only.
+    if not isinstance(v, str):
+        return ""
+    s = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", "", v)
+    s = re.sub(r"(?i)<br\s*/?>|</(p|div|li|tr|h\d)>", "\n", s)
+    s = htmllib.unescape(re.sub(r"<[^>]+>", "", s))
+    s = re.sub(r"[ \t\xa0]+", " ", s)
+    s = re.sub(r"\n\s*\n+", "\n\n", s).strip()
+    return s[:cap]
+
+
+def _sd_time(v):
+    # Service Desk times are {"value": "<ms>", "display_value": ...}.
+    try:
+        ms = int((v or {}).get("value") if isinstance(v, dict) else v)
+        return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    except (TypeError, ValueError):
+        return ""
+
+
+def _sd_name(v):
+    if isinstance(v, dict):
+        return _plain(v.get("name") or v.get("email_id") or "")[:80]
+    return _plain(v)[:80]
+
+
+def _sd_val(v):
+    if isinstance(v, dict):
+        v = v.get("name") or v.get("display_value") or v.get("value")
+    if isinstance(v, list):
+        v = ", ".join(_sd_val(x) for x in v)
+    return _plain(v if isinstance(v, str) else ("" if v is None else str(v)))[:120]
 
 
 def _esc(s):
