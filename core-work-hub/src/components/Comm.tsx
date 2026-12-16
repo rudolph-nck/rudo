@@ -149,7 +149,7 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
       )}
       <label className="field" style={{ maxWidth: 220 }}>
         <span>Next update by</span>
-        <input className="input" type="date" min={todayISO()} value={next} onChange={(e) => { setNext(e.target.value); setText(commTemplate(state, item, kind, e.target.value, me)); }} />
+        <input className="input" type="date" max="9999-12-31" min={todayISO()} value={next} onChange={(e) => { setNext(e.target.value); setText(commTemplate(state, item, kind, e.target.value, me)); }} />
       </label>
       <label className="field">
         <span>{direct ? 'Note for the requester' : 'Note for the requester (paste into Service Desk)'}</span>

@@ -195,7 +195,7 @@ function RotationEditor() {
                   {o && (
                     <label className="field" style={{ width: 160 }}>
                       <span className="sr-only">Back on</span>
-                      <input className="input" type="date" aria-label={`${name(u)} back on`} title="Back in the rotation on (leave empty for until further notice)" value={o.until ?? ''} onChange={(e) => setOut(u, true, e.target.value)} />
+                      <input className="input" type="date" max="9999-12-31" aria-label={`${name(u)} back on`} title="Back in the rotation on (leave empty for until further notice)" value={o.until ?? ''} onChange={(e) => setOut(u, true, e.target.value)} />
                     </label>
                   )}
                   <button className="btn icon ghost" aria-label={`Move ${name(u)} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
@@ -230,7 +230,7 @@ function RotationEditor() {
             </label>
             <label className="field">
               <span>Hands off on</span>
-              <input className="input" type="date" value={r.current.until} onChange={(e) => setR({ ...r, current: { ...r.current, until: e.target.value } })} />
+              <input className="input" type="date" max="9999-12-31" value={r.current.until} onChange={(e) => setR({ ...r, current: { ...r.current, until: e.target.value } })} />
             </label>
           </div>
           <label className="field" style={{ maxWidth: 260 }}>
@@ -309,8 +309,8 @@ function Covers() {
               {people.map((p) => <option key={p.username} value={p.username}>{p.name}</option>)}
             </select>
           </label>
-          <label className="field"><span>From</span><input className="input" type="date" value={n.from} onChange={(e) => setN({ ...n, from: e.target.value, to: n.to < e.target.value ? e.target.value : n.to })} /></label>
-          <label className="field"><span>To</span><input className="input" type="date" value={n.to} min={n.from} onChange={(e) => setN({ ...n, to: e.target.value })} /></label>
+          <label className="field"><span>From</span><input className="input" type="date" max="9999-12-31" value={n.from} onChange={(e) => setN({ ...n, from: e.target.value, to: n.to < e.target.value ? e.target.value : n.to })} /></label>
+          <label className="field"><span>To</span><input className="input" type="date" max="9999-12-31" value={n.to} min={n.from} onChange={(e) => setN({ ...n, to: e.target.value })} /></label>
           <button className="btn" disabled={!n.analyst || n.to < n.from} onClick={() => save([...rows, { ...n }].sort((a, b) => a.from.localeCompare(b.from)))}><Icon name="plus" size={16} /> Add cover</button>
           <span className="small muted">Tip: a full swap is two covers.</span>
         </div>

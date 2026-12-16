@@ -103,7 +103,7 @@ export function CommitDialog({ item, onClose }: { item: WorkItem; onClose: () =>
     >
       <p style={{ margin: 0 }}><strong>{item.title}</strong></p>
       <p className="small muted" style={{ margin: 0 }}>The team agrees a new date at stand-up. Until then it's off the “past target” list; if the date passes, it comes back as a missed commitment.</p>
-      <label className="field"><span>Date</span><input className="input" type="date" min={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} style={{ maxWidth: 200 }} /></label>
+      <label className="field"><span>Date</span><input className="input" type="date" max="9999-12-31" min={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} style={{ maxWidth: 200 }} /></label>
       <label className="field"><span>Note (optional)</span><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Waiting on vendor patch; Wes owns it" /></label>
     </Modal>
   );

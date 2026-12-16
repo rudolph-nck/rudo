@@ -504,7 +504,7 @@ function PriorityStandardSettings() {
         </table>
       </div>
       <div className="row wrap" style={{ gap: 14, padding: 14 }}>
-        <label className="field"><span>Start date (older tickets are the backlog)</span><input className="input" type="date" value={d.startFrom ?? ''} disabled={!edit} onChange={(e) => setDraft({ ...d, startFrom: e.target.value || undefined })} /></label>
+        <label className="field"><span>Start date (older tickets are the backlog)</span><input className="input" type="date" max="9999-12-31" value={d.startFrom ?? ''} disabled={!edit} onChange={(e) => setDraft({ ...d, startFrom: e.target.value || undefined })} /></label>
         <label className="field"><span>At risk after (% of target)</span><input className="input" type="number" min={10} max={95} step={5} value={Math.round(d.atRiskPct * 100)} disabled={!edit} onChange={(e) => setDraft({ ...d, atRiskPct: Number(e.target.value) / 100 })} style={{ width: 90 }} /></label>
         <label className="field"><span>Flag after being bumped</span><input className="input" type="number" min={1} value={d.bumpFlag} disabled={!edit} onChange={(e) => setDraft({ ...d, bumpFlag: Number(e.target.value) })} style={{ width: 90 }} /></label>
         <label className="field"><span>Backlog: clear per week</span><input className="input" type="number" min={1} value={d.backlogWeeklyGoal} disabled={!edit} onChange={(e) => setDraft({ ...d, backlogWeeklyGoal: Number(e.target.value) })} style={{ width: 90 }} /></label>
@@ -660,7 +660,7 @@ function SprintSettings() {
           <div className="row" style={{ alignItems: 'flex-end', gap: 8, marginTop: 12 }}>
             <label className="field" style={{ margin: 0 }}>
               <span>Sprint 1 started <span className="muted">(moves every number; keep it on a shift start)</span></span>
-              <input className="input" type="date" value={epoch} onChange={(e) => setEpoch(e.target.value)} />
+              <input className="input" type="date" max="9999-12-31" value={epoch} onChange={(e) => setEpoch(e.target.value)} />
             </label>
             <button className="btn" disabled={epoch === sprintEpoch(cfg)} onClick={async () => { if (await commit([{ type: 'config.sprints', data: { epoch } }])) toast(`Sprint numbers now count from ${epoch}.`); }}>Save</button>
           </div>

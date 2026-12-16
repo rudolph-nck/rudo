@@ -10,6 +10,10 @@ import { AWAY_LABEL, BUCKETS, DIRECTIVE_LABEL, INTERRUPT_LABEL, RANKED_COLUMNS, 
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
 
+
+/** A calendar day (YYYY-MM-DD) that really exists, else undefined: a typo like a five-digit year must not break the page. */
+export const validDay = (v: unknown): string | undefined =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T12:00:00Z')) ? v : undefined;
 export interface SourcedEvent {
   event: HubEvent;
   /** Username taken from the change file name. This, not event.user, decides who did it. */
@@ -573,7 +577,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           w.priority = d.priority;
           markHubSet(w.id, 'priority', e.ts, file);
         }
-        if (d.next_update_due !== undefined) w.next_update_due = d.next_update_due || undefined;
+        if (d.next_update_due !== undefined) w.next_update_due = validDay(d.next_update_due);
         if (d.title !== undefined) w.title = d.title;
         if (d.description !== undefined) w.description = d.description;
         if (d.parent_id !== undefined) w.parent_id = d.parent_id || undefined;
@@ -609,7 +613,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       case 'item.reply': {
         const w = it!;
         w.commLog = [...(w.commLog ?? []), { ts: e.ts, user: file, kind: e.data.kind ?? 'update', note: e.data.note }];
-        if (e.data.nextUpdate) w.next_update_due = e.data.nextUpdate;
+        if (validDay(e.data.nextUpdate)) w.next_update_due = validDay(e.data.nextUpdate);
         break;
       }
       case 'team.rate': {

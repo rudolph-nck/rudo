@@ -77,7 +77,7 @@ export function ExpediteDialog({ item, onClose }: { item: WorkItem; onClose: () 
         {asker === 'Other' ? (
           <label className="field"><span>Who</span><input className="input" value={other} onChange={(e) => setOther(e.target.value)} placeholder="Name or group" /></label>
         ) : (
-          <label className="field"><span>Needed by (optional)</span><input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          <label className="field"><span>Needed by (optional)</span><input className="input" type="date" max="9999-12-31" value={due} onChange={(e) => setDue(e.target.value)} /></label>
         )}
       </div>
       <label className="field">

@@ -207,9 +207,11 @@ export function commStatus(state: HubState, i: WorkItem, now = new Date()): Comm
   // A promised next-update date earlier than the standard wins (end of that business day).
   if (i.next_update_due && kind !== 'first') {
     const d = new Date(i.next_update_due + 'T12:00:00');
-    const w = window(std, d);
-    const promised = at(d, w ? w[1] : 17 * 60 + 30);
-    if (promised < due) due = promised;
+    if (!Number.isNaN(d.getTime())) {
+      const w = window(std, d);
+      const promised = at(d, w ? w[1] : 17 * 60 + 30);
+      if (promised < due) due = promised;
+    }
   }
 
   const late = now > due ? (kind === 'follow-up' ? Math.round((now.getTime() - due.getTime()) / 60000) : businessMinutesBetween(std, due, now)) : 0;

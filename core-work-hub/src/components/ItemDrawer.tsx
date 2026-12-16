@@ -142,7 +142,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
           <label htmlFor="nud">Next update due</label>
         </dt>
         <dd className="row">
-          <input id="nud" className="input" type="date" style={{ maxWidth: 190 }} disabled={!canEdit} value={item.next_update_due ?? ''} onChange={(e) => commit([{ type: 'item.update', item: item.id, data: { next_update_due: e.target.value || null } }])} />
+          <input id="nud" className="input" type="date" max="9999-12-31" style={{ maxWidth: 190 }} disabled={!canEdit} value={item.next_update_due ?? ''} onChange={(e) => commit([{ type: 'item.update', item: item.id, data: { next_update_due: e.target.value || null } }])} />
           {isOverdue(item) && <span className="chip bad">Overdue</span>}
         </dd>
         <dt>System</dt>

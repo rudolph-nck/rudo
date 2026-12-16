@@ -172,7 +172,7 @@ export function Routines() {
                 <option value="task">Routine task</option><option value="expiry">Expiry (certificate, password, license)</option>
               </select>
             </label>
-            <label className="field"><span>{draft.kind === 'expiry' ? 'Expires on' : 'First due'}</span><input className="input" type="date" value={draft.first} onChange={(e) => setDraft({ ...draft, first: e.target.value })} /></label>
+            <label className="field"><span>{draft.kind === 'expiry' ? 'Expires on' : 'First due'}</span><input className="input" type="date" max="9999-12-31" value={draft.first} onChange={(e) => setDraft({ ...draft, first: e.target.value })} /></label>
             <label className="field"><span>Repeats</span>
               <select className="input" value={draft.every} onChange={(e) => setDraft({ ...draft, every: e.target.value as Every })}>
                 {(Object.keys(EVERY_LABEL) as Every[]).map((k) => <option key={k} value={k}>{EVERY_LABEL[k]}</option>)}

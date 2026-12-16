@@ -52,7 +52,7 @@ function TodoRow({ t, me, readOnly }: { t: Todo; me: string; readOnly: boolean }
         {editing ? (
           <form className="td-edit" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <input className="input" value={text} onChange={(e) => setText(e.target.value)} aria-label="To-do" autoFocus onKeyDown={(e) => e.key === 'Escape' && setEditing(false)} maxLength={500} />
-            <input className="input td-date" type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Due date" />
+            <input className="input td-date" type="date" max="9999-12-31" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Due date" />
             <button className="btn sm primary">Save</button>
             <button type="button" className="btn sm ghost" onClick={() => setEditing(false)}>Cancel</button>
           </form>
@@ -113,7 +113,7 @@ export function MyTodos() {
         <form className="td-add" onSubmit={add}>
           <input className="input" placeholder="Add a to-do…" value={text} onChange={(e) => setText(e.target.value)} aria-label="New to-do" maxLength={500} disabled={readOnly} />
           {showDate ? (
-            <input className="input td-date" type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Due date (optional)" />
+            <input className="input td-date" type="date" max="9999-12-31" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Due date (optional)" />
           ) : (
             <button type="button" className="btn icon ghost" onClick={() => setShowDate(true)} aria-label="Add a due date" title="Add a due date" disabled={readOnly}><Icon name="calendar" size={16} /></button>
           )}
@@ -240,7 +240,7 @@ export function AssignTodos() {
             </select>
           </label>
           <label className="field grow"><span>To-do</span><input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Renew the Experian certificate" maxLength={500} /></label>
-          <label className="field"><span>Due (optional)</span><input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          <label className="field"><span>Due (optional)</span><input className="input" type="date" max="9999-12-31" value={due} onChange={(e) => setDue(e.target.value)} /></label>
           <label className="field grow"><span>Note (optional)</span><input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} /></label>
           <button className="btn primary" disabled={!text.trim() || !who}>Add to-do</button>
         </form>

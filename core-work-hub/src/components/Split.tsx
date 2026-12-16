@@ -113,7 +113,7 @@ export function RolloverDialog({ item, onClose, onSplit }: { item: WorkItem; onC
         {action === 'blocked' && (
           <div className="row wrap">
             <label className="field grow"><span>Waiting on</span><input className="input" value={blocker} onChange={(e) => setBlocker(e.target.value)} placeholder="e.g. Vendor quote from Fiserv" /></label>
-            <label className="field"><span>Chase it on</span><input className="input" type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></label>
+            <label className="field"><span>Chase it on</span><input className="input" type="date" max="9999-12-31" value={until} onChange={(e) => setUntil(e.target.value)} /></label>
           </div>
         )}
         {action === 'resize' && (

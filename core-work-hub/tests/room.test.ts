@@ -159,3 +159,13 @@ Sprint 26 Invulnerability (12-15 - 12-28)`;
     expect(r.at(-1)!.shift).toBe(-3);
   });
 });
+
+import { validDay } from '../src/model/replay';
+describe('bad dates typed into a date box', () => {
+  it('only keeps real calendar days', () => {
+    expect(validDay('2026-12-18')).toBe('2026-12-18');
+    expect(validDay('20261-12-18')).toBeUndefined();
+    expect(validDay('')).toBeUndefined();
+    expect(validDay(undefined)).toBeUndefined();
+  });
+});

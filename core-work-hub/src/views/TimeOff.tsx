@@ -240,8 +240,8 @@ function TimeOffDialog({ entry, onClose, onSaved }: { entry: TO; onClose: () => 
             {TIME_OFF_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
           </select>
         </label>
-        <label className="field"><span>First day off</span><input className="input" type="date" value={t.from} onChange={(e) => setT({ ...t, from: e.target.value, to: t.to < e.target.value ? e.target.value : t.to })} /></label>
-        <label className="field"><span>Last day off</span><input className="input" type="date" min={t.from} value={t.to} onChange={(e) => setT({ ...t, to: e.target.value })} /></label>
+        <label className="field"><span>First day off</span><input className="input" type="date" max="9999-12-31" value={t.from} onChange={(e) => setT({ ...t, from: e.target.value, to: t.to < e.target.value ? e.target.value : t.to })} /></label>
+        <label className="field"><span>Last day off</span><input className="input" type="date" max="9999-12-31" min={t.from} value={t.to} onChange={(e) => setT({ ...t, to: e.target.value })} /></label>
       </div>
       <label className="field"><span>Who covers their work</span>
         <select className="input" value={t.cover ?? ''} onChange={(e) => setT({ ...t, cover: e.target.value || undefined })}>
