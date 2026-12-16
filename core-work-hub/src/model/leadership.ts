@@ -61,7 +61,7 @@ function sprintRow(st: SprintStats, now: Date): SprintRow {
   const doneTotal = st.doneHours + unplannedHours;
   return {
     n: st.sprint.n,
-    label: `Sprint ${st.sprint.n}`,
+    label: `Sprint ${st.sprint.no}`,
     sayDo: pct(committedDone, st.committedHours),
     committedHours: st.committedHours,
     committedDone: r1(committedDone),

@@ -1,6 +1,7 @@
 import { normalizeConfig, defaultConfig } from '../model/config';
 import type { SourcedEvent } from '../model/replay';
 import type { HubConfig, HubEvent, TicketsSnapshot } from '../model/types';
+import { cleanPresence, type PresenceRecord } from '../model/presence';
 
 /**
  * Where the hub's files live. In production this is the shared folder (File System Access API in Edge).
@@ -38,7 +39,16 @@ export interface HubStore {
   readImport?(name: string): Promise<ArrayBuffer>;
   /** Every change file's full text, for checking the audit trail's hash chain. */
   readRawChanges?(): Promise<{ user: string; text: string }[]>;
+  /** Who's around: everyone's presence\<user>.json, and writing your own (overwritten, not logged). */
+  presence?: PresenceApi;
 }
+
+export interface PresenceApi {
+  read(): Promise<Record<string, PresenceRecord>>;
+  /** `leaving`: the page is closing, send it even as the page goes away. */
+  write(user: string, r: Partial<PresenceRecord>, leaving?: boolean): Promise<void>;
+}
+export const PRESENCE_DIR = 'presence';
 
 export interface SdStatus {
   /** The desktop helper predates Service Desk writes: restart it to finish the update. */
@@ -202,6 +212,24 @@ export class FolderStore implements HubStore {
     this.snapCache = undefined;
   }
 
+  presence: PresenceApi = {
+    read: async () => {
+      const out: Record<string, PresenceRecord> = {};
+      let dir: FileSystemDirectoryHandle;
+      try { dir = await this.root.getDirectoryHandle(PRESENCE_DIR); } catch { return out; }
+      for await (const [name, handle] of dir.entries()) {
+        if (handle.kind !== 'file' || !name.endsWith('.json')) continue;
+        try { out[name.slice(0, -5)] = JSON.parse(await (await (handle as FileSystemFileHandle).getFile()).text()); } catch { /* half-written: next time */ }
+      }
+      return out;
+    },
+    write: async (user, r) => {
+      if (!this.writable) return;
+      const dir = await this.root.getDirectoryHandle(PRESENCE_DIR, { create: true });
+      await this.writeText(dir, safeName(user) + '.json', JSON.stringify(cleanPresence(r, new Date().toISOString())));
+    },
+  };
+
   private async changesDir(create: boolean) {
     try {
       return await this.root.getDirectoryHandle(CHANGES_DIR, { create });
@@ -333,6 +361,28 @@ export class DemoStore implements HubStore {
   async writeSnapshot(s: TicketsSnapshot) {
     localStorage.setItem(DEMO_PREFIX + 'snapshot', JSON.stringify(s));
   }
+  /** Your own status is real (this browser); the rest of the team is made up so the page looks lived in. */
+  presence: PresenceApi = {
+    read: async () => {
+      const now = Date.now();
+      const at = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString();
+      const out: Record<string, PresenceRecord> = {
+        wes: { activity: 'active', seen: at(0.5) },
+        trey: { activity: 'active', seen: at(1), manual: 'busy', note: 'On a vendor call', until: new Date(now + 45 * 60_000).toISOString() },
+        cathy: { activity: 'closed', seen: at(190) },
+        noelle: { activity: 'idle', seen: at(1) },
+        michael: { activity: 'active', seen: at(0.2), note: 'At Branch 2 this afternoon' },
+        tabitha: { activity: 'hidden', seen: at(0.8) },
+        nick: { activity: 'active', seen: at(0.3) },
+      };
+      for (const k of Object.keys(localStorage)) {
+        if (!k.startsWith(DEMO_PREFIX + 'presence.')) continue;
+        try { out[k.slice((DEMO_PREFIX + 'presence.').length)] = JSON.parse(localStorage.getItem(k) ?? ''); } catch { /* ignore */ }
+      }
+      return out;
+    },
+    write: async (user, r) => { localStorage.setItem(DEMO_PREFIX + 'presence.' + safeName(user), JSON.stringify(cleanPresence(r, new Date().toISOString()))); },
+  };
   async readEvents() {
     const events: SourcedEvent[] = [];
     const problems: string[] = [];
@@ -552,6 +602,18 @@ export class LauncherStore implements HubStore {
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Could not save tickets.json');
     this.snap = undefined;
   }
+  presence: PresenceApi = {
+    read: async () => {
+      const r = await this.call('/api/presence');
+      return r.ok ? ((await r.json()) as Record<string, PresenceRecord>) : {};
+    },
+    write: async (user, rec, leaving) => {
+      if (user !== this.user) return;
+      // keepalive lets the "closed" note go out while the window closes.
+      await this.call('/api/presence', { method: 'POST', body: JSON.stringify(rec), keepalive: !!leaving, headers: { 'Content-Type': 'application/json' } });
+    },
+  };
+
   async readRawChanges() {
     const list = (await (await this.call('/api/changes')).json()) as { user: string }[];
     return Promise.all(list.map(async (f) => ({ user: f.user, text: await (await this.call(`/api/changes/read?user=${encodeURIComponent(f.user)}&offset=0`)).text() })));

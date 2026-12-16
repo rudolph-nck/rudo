@@ -7,12 +7,17 @@ import type { HubConfig, HubState, TimeBucket, WorkItem } from './types';
 export interface SprintSettings {
   /** First day (rotation day) of sprint 1, YYYY-MM-DD. Default: on the rotation's grid, about two years back. */
   epoch?: string;
-  /** Names the manager set or pasted in, by sprint number. */
-  names?: Record<string, { name?: string; theme?: string }>;
+  /** Names the manager set or pasted in, by sprint number. `no`: the number shown (as Wrike had it). */
+  names?: Record<string, { name?: string; theme?: string; no?: string }>;
+  /** Show numbers that start again at 01 each year, like the Wrike sprint folders. */
+  yearly?: boolean;
 }
 
 export interface Sprint {
+  /** The hub's own running number (what plans are saved against). */
   n: number;
+  /** The number people see: `n`, or 01-26 within the year when numbering by year. */
+  no: string;
   name: string;
   theme: string;
   /** Rotation days, inclusive (the shift "from" and "to"). */
@@ -72,7 +77,85 @@ export function sprintByNumber(cfg: HubConfig, n: number): Sprint {
   const custom = cfg.sprints?.names?.[String(n)];
   const t = SPRINT_THEMES[Math.floor((((n - 1) % (SPRINT_THEMES.length * 6)) + SPRINT_THEMES.length * 6) % (SPRINT_THEMES.length * 6) / 6)];
   const auto = t.names[(((n - 1) % 6) + 6) % 6];
-  return { n, name: custom?.name || auto, theme: custom?.theme || t.theme, from, to, start: at(cfg, addDays(from, -1)), end: at(cfg, to) };
+  return { n, no: custom?.no || (cfg.sprints?.yearly ? yearlyNo(from) : String(n)), name: custom?.name || auto, theme: custom?.theme || t.theme, from, to, start: at(cfg, addDays(from, -1)), end: at(cfg, to) };
+}
+
+/** Numbered within the year its last day falls in: the first sprint ending in January is 01 (Wrike's way). */
+export function yearlyNo(from: string): string {
+  const end = addDays(from, LEN - 1); // the sprint's last day (Wrike's end date)
+  const k = Math.floor((dnum(end) - dnum(end.slice(0, 4) + '-01-01')) / LEN);
+  return String(k + 1).padStart(2, '0');
+}
+
+/** "Sprint 26" for a running number, as people see it. */
+export const sprintTitle = (cfg: HubConfig, n: number) => `Sprint ${sprintByNumber(cfg, n).no}`;
+
+export interface PastedSprint { line: string; n?: number; no: string; name: string; dates?: string; /** Days apart from the hub's dates (0 = lined up). */ offset?: number; /** Days to move the hub's sprint start to line up with this line (+ later, - earlier). */ shift?: number; why?: string }
+
+/**
+ * Lines copied from the Wrike sprint folders ("Sprint 21 Bonus Round (10-21 - 11-3)"), or the older "51 Cortado"
+ * style. Wrike folder names have no year, so consecutive dated lines are read as a run of back-to-back sprints and
+ * the run's last line is matched to the most recent hub sprint with those dates (within a week). The hub's own
+ * numbering and saved plans don't move; only the names and the numbers shown change.
+ */
+export function matchPastedSprints(cfg: HubConfig, text: string, now = new Date()): PastedSprint[] {
+  type Row = PastedSprint & { start?: number; end?: number };
+  const rows: Row[] = [];
+  for (const raw of text.split(/\n/)) {
+    const line = raw.trim().replace(/^[\s>›·•-]+/, '');
+    if (!line) continue;
+    const dated = line.match(/^(?:sprint\s*)?#?(\d{1,3})\s*[-–:.]?\s*(.+?)\s*\((\d{1,2})-(\d{1,2})\s*[-–]\s*(\d{1,2})-(\d{1,2})\)\s*$/i);
+    if (dated) {
+      const [, no, name, m1, d1, m2, d2] = dated;
+      // Day of a non-leap year; good enough to compare month-days a sprint apart.
+      const doy = (m: string, d: string) => dnum(`2001-${m.padStart(2, '0')}-${d.padStart(2, '0')}`) - dnum('2001-01-01');
+      rows.push({ line, no: no.padStart(2, '0'), name: name.trim(), dates: `${m1}-${d1} – ${m2}-${d2}`, start: doy(m1, d1), end: doy(m2, d2) });
+      continue;
+    }
+    const plain = line.match(/^#?(\d{1,4})\s*[-–:.)]?\s*(.+?)(?:\s*\(([^)]+)\))?$/);
+    if (plain) rows.push({ line, n: Number(plain[1]), no: plain[1], name: plain[2].trim() });
+  }
+  const gap = (a: number, b: number) => (((b - a) % 365) + 365) % 365; // days from a to b, across new year
+  const near = (a: number, b: number) => Math.min(gap(a, b), gap(b, a));
+  const doyOf = (iso: string) => dnum(iso) - dnum(iso.slice(0, 4) + '-01-01');
+  // How far a pasted line's dates are from a hub sprint's (Wrike's start and end are the hub's `from` and `to`).
+  const off = (r: Row, n: number) => {
+    const s = sprintByNumber(cfg, n);
+    const hs = doyOf(s.from);
+    const he = doyOf(s.to);
+    return Math.min(near(r.start!, hs), near(r.end!, he));
+  };
+  // Runs of back-to-back dated lines (a typo in one date is fine if the other date follows on).
+  let i = 0;
+  while (i < rows.length) {
+    if (rows[i].start === undefined) { i++; continue; }
+    let j = i;
+    while (j + 1 < rows.length && rows[j + 1].start !== undefined && (Math.abs(gap(rows[j].start!, rows[j + 1].start!) - LEN) <= 2 || Math.abs(gap(rows[j].end!, rows[j + 1].end!) - LEN) <= 2)) j++;
+    const last = rows[j];
+    // Wrike names carry no year: the run's last sprint is the most recent one starting on that month-day (up to a
+    // month ahead of today), and it lines up with the hub sprint whose start is nearest that date.
+    const md = (k: number) => addDays('2001-01-01', k).slice(5);
+    let date = '';
+    for (let y = now.getFullYear() + 1; y >= now.getFullYear() - 2 && !date; y--) {
+      const d = `${y}-${md(last.start!)}`;
+      if (dnum(d) <= dnum(todayISO(now)) + 31) date = d;
+    }
+    const ep = dnum(sprintEpoch(cfg));
+    const n0 = Math.floor((dnum(date) - ep) / LEN) + 1;
+    const anchor = [n0, n0 + 1].reduce((a, b) => (Math.abs(dnum(sprintByNumber(cfg, b).from) - dnum(date)) < Math.abs(dnum(sprintByNumber(cfg, a).from) - dnum(date)) ? b : a));
+    const shift = dnum(date) - dnum(sprintByNumber(cfg, anchor).from);
+    const far = Math.abs(shift) > 6;
+    for (let k = i; k <= j; k++) {
+      const r = rows[k];
+      if (far) { r.why = 'No hub sprint within a week of these dates'; continue; }
+      r.n = anchor - (j - k);
+      r.offset = off(r, r.n);
+      r.shift = shift;
+      if (r.offset > 6) r.why = 'Dates don’t follow on from the line before';
+    }
+    i = j + 1;
+  }
+  return rows.map(({ start: _s, end: _e, ...r }) => r);
 }
 
 /** The sprint a moment falls in (by rotation day: before the 8 AM handover still counts as the day before). */
@@ -82,7 +165,7 @@ export function sprintAt(cfg: HubConfig, when: Date = new Date()): Sprint {
   return sprintByNumber(cfg, Math.floor((dnum(day) - dnum(sprintEpoch(cfg))) / LEN) + 1);
 }
 
-export const sprintLabel = (s: Sprint) => `Sprint ${s.n} · ${s.name}`;
+export const sprintLabel = (s: Sprint) => `Sprint ${s.no} · ${s.name}`;
 
 /** Workdays in a sprint: it runs from the 8 AM handover the day before `from` to the 8 AM handover on `to`. */
 export function sprintDays(cfg: HubConfig, s: Sprint): string[] {

@@ -1,8 +1,8 @@
 import { SdConnectDialog, techIdFor, useSd } from '../components/ServiceDesk';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { Avatar, download, Icon, toast } from '../components/ui';
-import { analysts, assignable, findPerson, personForSourceName, personWipLimit, ownerList, DEFAULT_CAPACITY_BY_LEVEL } from '../model/logic';
+import { addDays, analysts, fmtShortDate, assignable, findPerson, personForSourceName, personWipLimit, ownerList, DEFAULT_CAPACITY_BY_LEVEL } from '../model/logic';
 import { isStatus } from '../model/replay';
 import { priorityStandardOf } from '../model/priority';
 import { DEFAULT_IMPORT_FILE } from '../store/autoimport';
@@ -13,7 +13,7 @@ import { DemoStore } from '../store/storage';
 import { FeedbackInbox } from '../components/Feedback';
 import { TeamsSettings } from '../components/TeamsPost';
 import { FEATURES, PHASES, isOn, phaseOf, type FeatureKey } from '../model/features';
-import { sprintAt, sprintByNumber, sprintEpoch } from '../model/sprints';
+import { matchPastedSprints, sprintAt, sprintByNumber, sprintEpoch } from '../model/sprints';
 import { fmtSprintDates } from './Sprint';
 
 /** CAB approvals list only changes raised by the team; this adds the odd person from outside it (e.g. Matt). */
@@ -580,12 +580,19 @@ function SprintSettings() {
     for (const [n, v] of Object.entries(edits)) names[n] = { name: v.name, theme: v.theme };
     if (await commit([{ type: 'config.sprints', data: { names } }])) { setEdits({}); toast('Sprint names saved.'); }
   };
-  // "51 Cortado" or "51 - Cortado (Coffee)" per line.
-  const pasted = paste.split(/\n/).map((l) => l.trim().match(/^#?(\d{1,4})\s*[-–:.)]?\s*(.+?)(?:\s*\(([^)]+)\))?$/)).filter((m): m is RegExpMatchArray => !!m);
+  // Wrike folder names ("Sprint 21 Bonus Round (10-21 - 11-3)") or "51 Cortado (Coffee)", one per line.
+  const pasted = useMemo(() => (paste.trim() ? matchPastedSprints(cfg, paste) : []), [cfg, paste]);
+  const usable = pasted.filter((r) => r.n !== undefined && !r.why);
+  const dated = usable.filter((r) => r.dates);
+  const shift = dated.length && dated.every((r) => r.shift === dated[dated.length - 1].shift) ? dated[dated.length - 1].shift ?? 0 : dated.length ? dated[dated.length - 1].shift ?? 0 : 0;
   const savePaste = async () => {
-    const names: Record<string, { name?: string; theme?: string }> = {};
-    for (const m of pasted) names[m[1]] = { name: m[2].trim(), ...(m[3] ? { theme: m[3].trim() } : {}) };
-    if (await commit([{ type: 'config.sprints', data: { names } }])) { setPaste(''); toast(`${pasted.length} sprint name${pasted.length === 1 ? '' : 's'} saved.`); }
+    const names: Record<string, { name?: string; theme?: string; no?: string }> = {};
+    for (const r of usable) {
+      const m = !r.dates ? r.line.match(/\(([^)]+)\)\s*$/) : null;
+      names[String(r.n)] = { name: r.name, ...(r.dates ? { no: r.no } : {}), ...(m ? { theme: m[1].trim() } : {}) };
+    }
+    const yearly = dated.length > 0 || undefined;
+    if (await commit([{ type: 'config.sprints', data: { names, ...(yearly ? { yearly: true } : {}) } }])) { setPaste(''); toast(`${usable.length} sprint name${usable.length === 1 ? '' : 's'} saved${yearly ? '; numbering by year, like Wrike' : ''}.`); }
   };
   return (
     <section className="panel" aria-labelledby="spr-h" data-testid="sprint-settings">
@@ -601,7 +608,7 @@ function SprintSettings() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.n} className={r.n === cur ? 'current' : ''}>
-                <td>{r.n}{r.n === cur && <span className="chip src" style={{ marginLeft: 6 }}>now</span>}</td>
+                <td title={`Hub number ${r.n}`}>{r.no}{r.n === cur && <span className="chip src" style={{ marginLeft: 6 }}>now</span>}</td>
                 <td className="small">{fmtSprintDates(r)}</td>
                 <td><input className="input" aria-label={`Name of sprint ${r.n}`} disabled={!canEdit} value={val(r.n, 'name')} onChange={(e) => setEdits({ ...edits, [r.n]: { name: e.target.value, theme: val(r.n, 'theme') } })} /></td>
                 <td><input className="input" aria-label={`Theme of sprint ${r.n}`} disabled={!canEdit} value={val(r.n, 'theme')} onChange={(e) => setEdits({ ...edits, [r.n]: { name: val(r.n, 'name'), theme: e.target.value } })} /></td>
@@ -617,10 +624,39 @@ function SprintSettings() {
             {dirty && <button className="btn ghost" onClick={() => setEdits({})}>Undo</button>}
           </div>
           <label className="field" style={{ marginTop: 12 }}>
-            <span>Paste names you’ve already used, one per line: <span className="muted">“51 Cortado” or “51 - Cortado (Coffee)”</span></span>
-            <textarea className="input" rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'48 Snowbound (Winter)\n49 Frostbite (Winter)'} />
+            <span>Paste your sprint folder names from Wrike, one per line, oldest first: <span className="muted">“Sprint 26 Invulnerability (12-15 - 12-28)”. Matched by their dates; the numbers and names then show as in Wrike.</span></span>
+            <textarea className="input" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'Sprint 25 Expansion Pack (12-01 - 12-14)\nSprint 26 Invulnerability (12-15 - 12-28)'} data-testid="sprint-paste" />
           </label>
-          {paste.trim() && <button className="btn" disabled={!pasted.length} onClick={savePaste}>Save {pasted.length} name{pasted.length === 1 ? '' : 's'}</button>}
+          {pasted.length > 0 && (
+            <div className="table-wrap" style={{ maxHeight: 260, overflow: 'auto' }}>
+              <table className="table" data-testid="sprint-paste-preview">
+                <thead><tr><th>From Wrike</th><th>Hub sprint</th><th></th></tr></thead>
+                <tbody>
+                  {pasted.map((r, k) => {
+                    const s = r.n !== undefined ? sprintByNumber(cfg, r.n) : undefined;
+                    return (
+                      <tr key={k}>
+                        <td className="small">Sprint {r.no} {r.name}{r.dates ? <span className="muted"> ({r.dates})</span> : null}</td>
+                        <td className="small">{s ? `${fmtShortDate(s.from)} – ${fmtShortDate(s.to)}` : '–'}</td>
+                        <td className="small">{r.why ? <span className="danger-text">{r.why}</span> : r.offset ? <span className="warn-text">{r.offset} day{r.offset === 1 ? '' : 's'} apart</span> : s && r.dates ? <span className="chip ok">Lines up</span> : null}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {shift !== 0 && dated.length > 0 && (
+            <div className="banner warn row wrap" style={{ gap: 8, marginTop: 8 }}>
+              <span className="grow">The hub’s sprints start {Math.abs(shift)} day{Math.abs(shift) === 1 ? '' : 's'} {shift > 0 ? 'earlier' : 'later'} than Wrike’s. Line them up first so dates and numbers match (planned work stays in the same sprint).</span>
+              <button className="btn sm" onClick={async () => { const e = addDays(sprintEpoch(cfg), shift); if (await commit([{ type: 'config.sprints', data: { epoch: e } }])) { setEpoch(e); toast('Sprints now line up with Wrike.'); } }}>Line up with Wrike</button>
+            </div>
+          )}
+          {paste.trim() && <button className="btn primary" style={{ marginTop: 8 }} disabled={!usable.length} onClick={savePaste} data-testid="sprint-paste-save">Save {usable.length} name{usable.length === 1 ? '' : 's'}</button>}
+          <label className="row" style={{ gap: 8, marginTop: 12 }}>
+            <input type="checkbox" checked={!!cfg.sprints?.yearly} onChange={async (e) => { if (await commit([{ type: 'config.sprints', data: { yearly: e.target.checked } }])) toast(e.target.checked ? 'Sprints are numbered by year (01 each January), like Wrike.' : 'Sprints are numbered straight through.'); }} />
+            <span>Number sprints by year, like Wrike <span className="muted small">(Sprint 01 is the first sprint ending in January)</span></span>
+          </label>
           <div className="row" style={{ alignItems: 'flex-end', gap: 8, marginTop: 12 }}>
             <label className="field" style={{ margin: 0 }}>
               <span>Sprint 1 started <span className="muted">(moves every number; keep it on a shift start)</span></span>

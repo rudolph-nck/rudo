@@ -92,6 +92,15 @@ function start(user, port, extraEnv = {}) {
   // Wes's browser can't write as Nick: the launcher always uses its own user
   const r = await api(P + 1, '/api/changes/append', { method: 'POST', headers: { 'X-Hub-Key': key(wes.url) }, body: JSON.stringify({ id: 'x', ts: now, user: 'nick', type: 'item.comment', item: 'SD:INC-1', data: { text: 'hi' } }) + '\n' });
   check(r.ok && (await r.json()).file === 'changes/wes.jsonl', 'each launcher writes only its own person’s file');
+  // Presence: each helper writes only its own status file, cleans what it's sent, and everyone reads them all.
+  const pr = await api(P + 1, '/api/presence', { method: 'POST', headers: { 'X-Hub-Key': key(wes.url) }, body: JSON.stringify({ activity: 'idle', manual: 'busy', note: 'x'.repeat(200), until: '2099-01-01T00:00:00.000Z', user: 'nick', evil: 1 }) });
+  check(pr.ok && fs.existsSync(path.join(hub, 'presence', 'wes.json')) && !fs.existsSync(path.join(hub, 'presence', 'nick.json.evil')), 'presence goes to the signed-in person’s own file');
+  const wesP = JSON.parse(fs.readFileSync(path.join(hub, 'presence', 'wes.json'), 'utf8'));
+  check(wesP.activity === 'idle' && wesP.manual === 'busy' && wesP.note.length === 80 && !('evil' in wesP) && !('user' in wesP) && /Z$/.test(wesP.seen), 'presence keeps only known fields, trims the message, stamps the time');
+  await pn.waitForTimeout(200);
+  const all = await (await api(P, '/api/presence', { headers: { 'X-Hub-Key': key(nick.url) } })).json();
+  check(all.wes?.manual === 'busy' && !!all.nick, `Nick’s hub reads everyone’s presence (${Object.keys(all).join(', ')})`);
+  check((await api(P, '/api/presence')).status === 403, 'presence needs the window key');
   // A new tab without the key is refused
   const pt = await ctx.newPage();
   await pt.goto(wes.url.split('#')[0]); await pt.waitForTimeout(800);

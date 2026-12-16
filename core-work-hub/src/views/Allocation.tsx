@@ -11,7 +11,7 @@ import { Avatar, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { Meter } from '../components/charts';
 import { allocation, FLAG_LABEL, type Load, type PersonAlloc, type Plat } from '../model/allocation';
 import { findPerson } from '../model/logic';
-import { planHours } from '../model/sprints';
+import { planHours, sprintTitle } from '../model/sprints';
 import type { NewEvent, WorkItem } from '../model/types';
 import { useNow } from './Notifications';
 
@@ -50,7 +50,7 @@ export function Allocation() {
       <div className="page-head">
         <div className="grow">
           <h1>Allocation</h1>
-          <div className="sub">Who is carrying what in Service Desk and Wrike, against what each person should handle. Sprint {A.sprint}.</div>
+          <div className="sub">Who is carrying what in Service Desk and Wrike, against what each person should handle. {sprintTitle(cfg, A.sprint)}.</div>
         </div>
       </div>
 
@@ -70,7 +70,7 @@ export function Allocation() {
                 <th>Should handle a week</th>
                 <th className="num">Service Desk</th>
                 <th className="num">Wrike</th>
-                <th>Sprint {A.sprint}</th>
+                <th>{sprintTitle(cfg, A.sprint)}</th>
                 <th className="num">Now</th>
                 <th>Flags</th>
               </tr>

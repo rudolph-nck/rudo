@@ -496,7 +496,7 @@ export type HubEvent = EventBase &
     | { type: 'config.cab'; data: { alsoFrom: string[] } }
     | { type: 'config.offPath'; data: { tolerance: number } }
     | { type: 'config.closeOut'; data: Partial<import('./closeout').CloseOutPolicy> }
-    | { type: 'config.sprints'; data: { epoch?: string | null; names?: Record<string, { name?: string; theme?: string } | null> } }
+    | { type: 'config.sprints'; data: { epoch?: string | null; yearly?: boolean; names?: Record<string, { name?: string; theme?: string; no?: string } | null> } }
     | { type: 'sprint.plan'; item: string; data: { n: number | null } }
     /** Link a Service Desk ticket to the Wrike item the work moved to (null = unlink). */
     | { type: 'item.link'; item: string; data: { to: string | null } }
@@ -507,6 +507,11 @@ export type HubEvent = EventBase &
     | { type: 'item.rollover'; item: string; data: { action: RollAction; note?: string; blocker?: string; until?: string; effort?: number } }
     /** An analyst confirms their plan for a sprint. */
     | { type: 'sprint.commit'; item?: undefined; data: { n: number } }
+    /** Team room: a post, a reply, a reaction, or taking your own post down (the audit log keeps it). */
+    | { type: 'feed.post'; item?: undefined; data: { id: string; text: string; kind?: FeedKind; item?: string } }
+    | { type: 'feed.reply'; item?: undefined; data: { post: string; id: string; text: string } }
+    | { type: 'feed.react'; item?: undefined; data: { post: string; emoji: string; on: boolean } }
+    | { type: 'feed.remove'; item?: undefined; data: { post: string } }
     /** An analyst takes project work into their own sprint (n), or hands it back (n null). Reaching past the pick window needs a reason; the items passed over are recorded. */
     | { type: 'sprint.pick'; item: string; data: { n: number | null; reason?: string; skipped?: string[]; /** Size set by the picker for unsized work (1-4). */ effort?: number } }
     | { type: 'item.dup'; item: string; data: { of?: string | null; notDupOf?: string } }
@@ -733,6 +738,8 @@ export interface HubState {
   asks?: Ask[];
   /** Sprint plans confirmed by each person: sprint number -> username -> when. */
   sprintCommits?: Record<string, Record<string, string>>;
+  /** Team room posts, newest last. */
+  feed?: FeedPost[];
   /** Priority takeovers: a newly graded or raised priority that the owner (and support) must acknowledge. */
   alerts?: PriorityAlert[];
 }
@@ -834,4 +841,21 @@ export interface Feedback {
   page?: string;
   ts: string;
   resolved?: { ts: string; by: string; reply?: string };
+}
+
+export type FeedKind = 'post' | 'win' | 'headsup' | 'question';
+export interface FeedReply { id: string; by: string; text: string; ts: string }
+export interface FeedPost {
+  id: string;
+  by: string;
+  text: string;
+  kind: FeedKind;
+  ts: string;
+  item?: string;
+  /** People @mentioned in the post. */
+  mentions: string[];
+  replies: FeedReply[];
+  /** emoji → usernames */
+  reactions: Record<string, string[]>;
+  removed?: { by: string; ts: string };
 }

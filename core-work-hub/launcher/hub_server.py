@@ -230,6 +230,26 @@ def windows_picture():
     return (best[1], best[2]) if best else None
 
 
+PRESENCE_ACTIVITY = {"active", "idle", "hidden", "closed"}
+PRESENCE_MANUAL = {"available", "busy", "dnd", "brb", "out"}
+
+
+def clean_presence(raw):
+    """Keep only the presence fields the page may set; stamp the time here."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = {"activity": raw.get("activity") if raw.get("activity") in PRESENCE_ACTIVITY else "active",
+           "seen": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")}
+    if raw.get("manual") in PRESENCE_MANUAL:
+        out["manual"] = raw["manual"]
+    note = raw.get("note")
+    if isinstance(note, str) and note.strip():
+        out["note"] = note.strip()[:80]
+    until = raw.get("until")
+    if isinstance(until, str) and len(until) <= 40 and re.match(r"^\d{4}-\d{2}-\d{2}T[\d:.]+Z?$", until) and ("manual" in out or "note" in out):
+        out["until"] = until
+    return out
+
+
 class Hub:
     def __init__(self, folder, user):
         self.folder = os.path.abspath(folder)
@@ -370,6 +390,23 @@ def make_handler(hub, port):
                             return self.send(200, f.read())
                     except FileNotFoundError:
                         return self.json(404, {"error": "not found"})
+                if url.path == "/api/presence":
+                    # Everyone's presence\<user>.json (who's online / away / busy). Small files, read whole.
+                    d = hub.path("presence")
+                    out = {}
+                    if os.path.isdir(d):
+                        for fn in os.listdir(d):
+                            if not fn.endswith(".json") or not SAFE_NAME.match(fn[:-5]):
+                                continue
+                            try:
+                                fp = os.path.join(d, fn)
+                                if os.path.getsize(fp) > 4096:
+                                    continue
+                                with open(fp, encoding="utf-8") as f:
+                                    out[fn[:-5]] = json.load(f)
+                            except (OSError, ValueError):
+                                continue  # half-written or locked: next poll
+                    return self.json(200, out)
                 if url.path == "/api/changes":
                     # List of change files with sizes, so the page reads only what's new.
                     d = hub.path("changes")
@@ -453,6 +490,19 @@ def make_handler(hub, port):
                     return self.json(502, {"error": f"Teams didn't accept the post: {e}"})
             if url.path.startswith("/api/sd/"):
                 return self.sd_route(url.path[len("/api/sd/"):])
+            if url.path == "/api/presence":
+                # Only the signed-in person's own file; only known fields; the time comes from this PC's clock.
+                try:
+                    rec = clean_presence(json.loads(self.body(4096).decode("utf-8")))
+                    d = hub.path("presence")
+                    os.makedirs(d, exist_ok=True)
+                    # Overwritten in place (no rename): the folder lockdown lets people write their own file, not delete it.
+                    with open(os.path.join(d, hub.user + ".json"), "w", encoding="utf-8") as f:
+                        json.dump(rec, f)
+                    return self.json(200, {"ok": True})
+                except Exception as e:  # noqa: BLE001
+                    log(f"presence write failed: {e!r}")
+                    return self.json(500, {"error": str(e)})
             if url.path != "/api/changes/append":
                 return self.json(404, {"error": "unknown"})
             try:

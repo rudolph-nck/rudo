@@ -130,7 +130,7 @@ export function Capacity() {
           label="Team project hours by sprint"
           series={PARTS}
           height={240}
-          cols={f.sprints.slice(0, shown).map((s, k) => ({ label: `${s.n}`, total: Math.round(PARTS.reduce((t, p) => t + sum(k, p.key as keyof CapCell), 0)), parts: PARTS.map((p) => ({ key: p.key, value: Math.round(sum(k, p.key as keyof CapCell)) })) }))}
+          cols={f.sprints.slice(0, shown).map((s, k) => ({ label: s.no, total: Math.round(PARTS.reduce((t, p) => t + sum(k, p.key as keyof CapCell), 0)), parts: PARTS.map((p) => ({ key: p.key, value: Math.round(sum(k, p.key as keyof CapCell)) })) }))}
         />
       </ChartCard>
 
@@ -141,7 +141,7 @@ export function Capacity() {
             <thead>
               <tr>
                 <th>Person</th>
-                {f.sprints.slice(0, shown).map((s) => <th key={s.n} className="cap-sp"><div>{s.n} · {s.name}</div><div className="small muted">{fmtShortDate(addDays(s.from, -1))}</div></th>)}
+                {f.sprints.slice(0, shown).map((s) => <th key={s.n} className="cap-sp"><div>{s.no} · {s.name}</div><div className="small muted">{fmtShortDate(addDays(s.from, -1))}</div></th>)}
               </tr>
             </thead>
             <tbody>

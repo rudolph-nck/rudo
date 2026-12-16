@@ -1,10 +1,11 @@
 import { supportCommsFor } from './takeover';
 import type { CloseOutPolicy } from './closeout';
 import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, canonicalizeSystems, ownersFromSource, systemForCategory } from './logic';
-import { fillLink } from './csv';
+import { fillLink, maskNumbers } from './csv';
+import { mentionsIn } from './asks';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
 import { sprintAt } from './sprints';
-import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, Feedback, HubConfig, HubEvent, HubState, Interrupt, PriorityAlert, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
+import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, FeedKind, FeedPost, Feedback, HubConfig, HubEvent, HubState, Interrupt, PriorityAlert, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
 import { AWAY_LABEL, BUCKETS, DIRECTIVE_LABEL, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
@@ -128,15 +129,49 @@ export function rollProblem(d: { action?: string; note?: string; blocker?: strin
  * Permission check for one event, by the role of the file's owner.
  * Returns a reason string when the event must be ignored.
  */
+// ---------------------------------------------------------------- team room
+
+export const FEED_KINDS: FeedKind[] = ['post', 'win', 'headsup', 'question'];
+export const FEED_EMOJI = ['👍', '🎉', '❤️', '😂', '👀', '🙏'];
+export const FEED_MAX = 2000;
+/** Trim, cap, and mask anything that looks like a card or account number (the folder is shared). */
+const cleanFeedText = (t: string) => maskNumbers(t.trim()).slice(0, FEED_MAX);
+
+export function feedProblem(config: HubConfig, feed: FeedPost[], file: string, e: HubEvent): string | undefined {
+  const d = e.data as Record<string, unknown>;
+  const text = typeof d.text === 'string' ? d.text.trim() : '';
+  const post = typeof d.post === 'string' ? feed.find((x) => x.id === d.post) : undefined;
+  switch (e.type) {
+    case 'feed.post':
+      if (typeof d.id !== 'string' || !d.id || feed.some((x) => x.id === d.id)) return 'Post already exists';
+      if (!text) return 'Nothing to post';
+      return text.length > FEED_MAX ? `Keep posts under ${FEED_MAX} characters` : undefined;
+    case 'feed.reply':
+      if (!post || post.removed) return 'That post is gone';
+      if (typeof d.id !== 'string' || !d.id || post.replies.some((r) => r.id === d.id)) return 'Reply already exists';
+      if (!text) return 'Nothing to reply';
+      return text.length > FEED_MAX ? `Keep replies under ${FEED_MAX} characters` : undefined;
+    case 'feed.react':
+      if (!post || post.removed) return 'That post is gone';
+      return FEED_EMOJI.includes(String(d.emoji)) ? undefined : 'Not one of the reactions';
+    case 'feed.remove':
+      if (!post || post.removed) return 'That post is gone';
+      return post.by === file || roleOf(config, file) === 'manager' ? undefined : 'Only the person who posted it (or the manager) can take it down';
+  }
+  return undefined;
+}
+
 export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?: WorkItem): string | undefined {
   const role = roleOf(config, file);
   if (!role) return `"${file}" is not in hub-config.json`;
   if (e.type === 'profile.set' || e.type === 'training.done' || e.type === 'feedback.add' || e.type === 'interrupt.log' || e.type === 'interrupt.note' || e.type === 'focus.set' || e.type === 'away.set') return undefined; // about the file's owner only
   if (e.type === 'kudos.add') return e.data.to === file ? 'You can’t thank yourself' : findPerson(config, e.data.to) ? undefined : `"${e.data.to}" is not in hub-config.json`;
+  if (e.type === 'feed.remove') return undefined; // checked against the post in replay
   if (e.type === 'feedback.resolve') return role === 'manager' ? undefined : 'Only the manager marks feedback as handled';
   if (role === 'viewer') return 'Viewers are read-only';
   if (e.type === 'ask.add') return e.data.to === file ? 'You can’t ask yourself' : findPerson(config, e.data.to) ? undefined : `"${e.data.to}" is not in hub-config.json`;
   if (e.type === 'ask.update') return undefined; // checked against the ask itself in replay
+  if (e.type === 'feed.post' || e.type === 'feed.reply' || e.type === 'feed.react') return undefined;
   if (role === 'manager') return undefined;
   const grader = canGrade(config, file, new Date(e.ts));
   const own = !!item && (item.owner === file || (!item.owner && e.type === 'item.move'));
@@ -256,6 +291,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   const kudos: NonNullable<HubState['kudos']> = [];
   const asks: Ask[] = [];
   const sprintCommits: Record<string, Record<string, string>> = {};
+  const feed: FeedPost[] = [];
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
   /** Service Desk ticket -> Wrike item, linked by hand in the hub (the sync's moved_to wins when both exist). */
   const links = new Map<string, string>();
@@ -402,6 +438,13 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           : a.to === file ? undefined : 'Only the person asked can answer it';
       if (bad) {
         audit.push({ event: e, file, rejected: bad });
+        continue;
+      }
+    }
+    if (e.type.startsWith('feed.')) {
+      const why = feedProblem(config, feed, file, e);
+      if (why) {
+        audit.push({ event: e, file, rejected: why });
         continue;
       }
     }
@@ -823,6 +866,25 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         if (d.action === 'backlog') setSprint(w, null, e.ts, file);
         break;
       }
+      case 'feed.post': {
+        feed.push({ id: e.data.id, by: file, text: cleanFeedText(e.data.text), kind: FEED_KINDS.includes(e.data.kind as FeedKind) ? (e.data.kind as FeedKind) : 'post', ts: e.ts, ...(e.data.item && items.has(e.data.item) ? { item: e.data.item } : {}), mentions: mentionsIn(config, e.data.text).filter((u) => u !== file), replies: [], reactions: {} });
+        break;
+      }
+      case 'feed.reply': {
+        feed.find((x) => x.id === e.data.post)!.replies.push({ id: e.data.id, by: file, text: cleanFeedText(e.data.text), ts: e.ts });
+        break;
+      }
+      case 'feed.react': {
+        const p = feed.find((x) => x.id === e.data.post)!;
+        const who = new Set(p.reactions[e.data.emoji] ?? []);
+        if (e.data.on) who.add(file); else who.delete(file);
+        if (who.size) p.reactions[e.data.emoji] = [...who]; else delete p.reactions[e.data.emoji];
+        break;
+      }
+      case 'feed.remove': {
+        feed.find((x) => x.id === e.data.post)!.removed = { by: file, ts: e.ts };
+        break;
+      }
       case 'sprint.commit': {
         const k = String(e.data.n);
         sprintCommits[k] = { ...(sprintCommits[k] ?? {}), [file]: e.ts };
@@ -859,9 +921,11 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           if (!/^\d{1,4}$/.test(k)) continue;
           const name = typeof v?.name === 'string' ? v.name.trim().slice(0, 60) : '';
           const theme = typeof v?.theme === 'string' ? v.theme.trim().slice(0, 60) : '';
-          if (!v || (!name && !theme)) delete c.names[k];
-          else c.names[k] = { ...(name ? { name } : {}), ...(theme ? { theme } : {}) };
+          const no = typeof v?.no === 'string' && /^\d{1,4}$/.test(v.no) ? v.no : '';
+          if (!v || (!name && !theme && !no)) delete c.names[k];
+          else c.names[k] = { ...(name ? { name } : {}), ...(theme ? { theme } : {}), ...(no ? { no } : {}) };
         }
+        if (typeof d.yearly === 'boolean') c.yearly = d.yearly;
         config.sprints = c;
         break;
       }
@@ -1132,7 +1196,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   }
 
   canonicalizeSystems(config);
-  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, away, kudos, asks, alerts, sprintCommits };
+  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, away, kudos, asks, alerts, sprintCommits, feed };
 }
 
 /** Who / which department / a short note, cleaned: who must be someone on the hub; text is kept short. */

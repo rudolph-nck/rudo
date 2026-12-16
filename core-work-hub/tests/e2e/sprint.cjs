@@ -60,7 +60,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.getByLabel(`Name of sprint ${n}`).fill('Snowbound');
   await p.getByLabel(`Theme of sprint ${n}`).fill('Winter');
   await p.getByRole('button', { name: 'Save names' }).click(); await p.waitForTimeout(300);
-  await p.getByPlaceholder(/48 Snowbound/).fill(`${Number(n) - 1} Frostbite (Winter)`);
+  await p.getByTestId('sprint-paste').fill(`${Number(n) - 1} Frostbite (Winter)`);
   await p.getByRole('button', { name: /Save 1 name/ }).click(); await p.waitForTimeout(300);
   await p.goto(file + '?demo&as=nick#/sprint'); await p.waitForSelector('.sprint-page');
   check((await p.locator('h1').innerText()) === `Sprint ${n} · Snowbound` && /Winter theme/i.test(await p.locator('.eyebrow').first().innerText()), 'renamed in Settings');

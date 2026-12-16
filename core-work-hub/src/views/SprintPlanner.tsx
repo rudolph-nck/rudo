@@ -11,7 +11,7 @@ import { useSdAssign } from '../components/ServiceDesk';
 import { Avatar, Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { findPerson } from '../model/logic';
 import { binItems } from '../model/pickup';
-import { needsRollDecision, planHours, rollsOf, sprintAt, suggestSprintPlan, workDone, type PlanPick, type SprintStats } from '../model/sprints';
+import { needsRollDecision, planHours, rollsOf, sprintAt, sprintTitle, suggestSprintPlan, workDone, type PlanPick, type SprintStats } from '../model/sprints';
 import type { NewEvent, WorkItem } from '../model/types';
 
 const h = (n: number) => `${Math.round(n * 10) / 10}h`;
@@ -130,7 +130,7 @@ export function SprintPlanner({ st, n, isPast, isFuture }: { st: SprintStats; n:
     if (!draft) return;
     const moves = draft.map((p) => ({ i: item(p.item)!, to: p.user })).filter((m) => m.i);
     if (await place(moves)) {
-      toast(`Planned ${moves.length} item${moves.length === 1 ? '' : 's'} into Sprint ${n}.`);
+      toast(`Planned ${moves.length} item${moves.length === 1 ? '' : 's'} into ${sprintTitle(state.config, n)}.`);
       setDraft(null);
     }
   };
@@ -186,7 +186,7 @@ export function SprintPlanner({ st, n, isPast, isFuture }: { st: SprintStats; n:
               </div>
               <ul className="planner-cards">
                 {pool.slice(0, 60).map((i) => (
-                  <PlanCard key={i.id} id={i.id} item={i} editable onOpen={() => openItem(i.id)} sub={`${name(i.owner)}${i.sprint ? ` · was in Sprint ${i.sprint.n}` : ''}${i.skips?.length ? ` · passed over by ${i.skips.map((x) => `${name(x.user)} (${x.reason.toLowerCase()})`).join(', ')}` : ''}`} size={<SizePick item={i} onSize={setSize} />} action={planFor(i)} />
+                  <PlanCard key={i.id} id={i.id} item={i} editable onOpen={() => openItem(i.id)} sub={`${name(i.owner)}${i.sprint ? ` · was in ${sprintTitle(state.config, i.sprint.n)}` : ''}${i.skips?.length ? ` · passed over by ${i.skips.map((x) => `${name(x.user)} (${x.reason.toLowerCase()})`).join(', ')}` : ''}`} size={<SizePick item={i} onSize={setSize} />} action={planFor(i)} />
                 ))}
                 {!pool.length && <li className="muted small planner-empty">{allCandidates.length ? 'Nothing matches.' : 'No open project work left to plan.'}</li>}
               </ul>

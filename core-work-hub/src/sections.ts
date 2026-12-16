@@ -42,6 +42,8 @@ function work(manager: boolean): Section {
   };
 }
 
+const TEAM: Section = { id: 'room', icon: 'chat', label: 'Team', tabs: [{ view: 'room', label: 'Team room' }] };
+
 const CALENDAR: SectionTab = { view: 'rotation', label: 'Calendar', sub: [{ view: 'rotation', label: 'Rotation' }, { view: 'timeoff', label: 'Time off' }] };
 
 /** Which switch (Settings → Rollout) a page belongs to. */
@@ -102,6 +104,7 @@ function allSections(role?: Role): Section[] {
           { view: 'pandahq', label: 'Panda HQ' },
         ],
       },
+      TEAM,
       { id: 'audit', icon: 'log', label: 'Audit log', tabs: [{ view: 'audit', label: 'Audit log', sub: [{ view: 'audit', label: 'Audit log' }, { view: 'rules', label: 'Behind the curtain' }] }], admin: true },
       { id: 'settings', icon: 'gear', label: 'Settings', tabs: [{ view: 'settings', label: 'Settings' }], admin: true },
     ];
@@ -120,6 +123,7 @@ function allSections(role?: Role): Section[] {
         { view: 'routines', label: 'Routine work' },
       ],
     },
+    TEAM,
   ];
 }
 

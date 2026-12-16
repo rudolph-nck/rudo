@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { Modal, toast } from './ui';
 import { wrikeHome } from './ServiceDesk';
-import { planHours, rollsOf, sprintAt } from '../model/sprints';
+import { planHours, rollsOf, sprintAt, sprintTitle } from '../model/sprints';
 import { findPerson } from '../model/logic';
 import type { RollAction, WorkItem } from '../model/types';
 
@@ -46,7 +46,7 @@ export function SplitDialog({ item, onClose }: { item: WorkItem; onClose: () => 
           <p className="small muted">
             Each task should fit in a sprint (20 hours at most), with one owner.
             {wrike ? ` They become subtasks of this item in Wrike on the next sync${cfg.wrike ? '' : ' (once Wrike is connected)'}, so progress shows there too.` : ' They stay in the hub (this is hub work).'}
-            {item.sprint ? ` The tasks take this item's place in Sprint ${item.sprint.n}.` : ''}
+            {item.sprint ? ` The tasks take this item's place in ${sprintTitle(cfg, item.sprint.n)}.` : ''}
           </p>
           {rows.map((r, k) => (
             <div key={r.id} className="split-row">
@@ -101,7 +101,7 @@ export function RolloverDialog({ item, onClose, onSplit }: { item: WorkItem; onC
     <Modal open onClose={onClose} title={`Rolled over ${rolls} sprint${rolls === 1 ? '' : 's'} · ${item.title}`}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!valid} onClick={save} data-testid="roll-save">Save decision</button></>}>
       <div className="stack" data-testid="rollover-dialog">
-        <p className="small muted">Work that rolls twice needs a decision before Sprint {n} carries on. {findPerson(state.config, item.owner ?? '')?.name ?? 'Nobody'} owns it; it was planned at {planHours(item)}h.</p>
+        <p className="small muted">Work that rolls twice needs a decision before {sprintTitle(state.config, n)} carries on. {findPerson(state.config, item.owner ?? '')?.name ?? 'Nobody'} owns it; it was planned at {planHours(item)}h.</p>
         <div className="roll-options" role="radiogroup" aria-label="What happens to it">
           {(Object.keys(ROLL_LABEL) as RollAction[]).map((a) => (
             <button key={a} role="radio" aria-checked={action === a} className={`roll-option ${action === a ? 'on' : ''}`} onClick={() => setAction(a)}>

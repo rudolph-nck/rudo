@@ -9,6 +9,8 @@
       everyone's change file).
     * Each person can only ADD to their own change file (changes\<username>.jsonl). They can't
       edit or delete anyone else's file, and can't delete their own.
+    * Each person can write their own status file (presence\<username>.json: online / away / busy),
+      and only their own.
     * Only -Managers can change index.html, app\, hub-config.json (Settings) and tickets.json
       (the CSV import). The sync runs as a manager, so it keeps writing tickets.json.
     * -Viewers (e.g. a read-only stakeholder) can read everything and write nothing.
@@ -74,6 +76,7 @@ foreach ($m in $Managers) {
 }
 
 $changes = Join-Path $root 'changes'
+$presence = Join-Path $root 'presence'
 $admins = '*S-1-5-32-544'      # BUILTIN\Administrators (SID, so it works on any language of Windows)
 $system = '*S-1-5-18'          # SYSTEM
 $creatorOwner = '*S-1-3-0'     # CREATOR OWNER: whoever creates a file in changes\
@@ -93,6 +96,10 @@ $plan.Add(@("$root\*", '/reset', '/t', '/c', '/q'))
 $plan.Add(@($changes, '/grant') + @($Team | ForEach-Object { "${_}:(WD)" }))
 $plan.Add(@($changes, '/grant', "${creatorOwner}:(OI)(IO)(RX,W)", "${ownerRights}:(OI)(IO)(RX,W)"))
 
+# 3b. presence\: the same, for the small status files the hub rewrites about once a minute.
+$plan.Add(@($presence, '/grant') + @($Team | ForEach-Object { "${_}:(WD)" }))
+$plan.Add(@($presence, '/grant', "${creatorOwner}:(OI)(IO)(RX,W)", "${ownerRights}:(OI)(IO)(RX,W)"))
+
 # 4. Existing change files: give each person write on their own file by name (changes\<username>.jsonl).
 $existing = @()
 if (Test-Path -LiteralPath $changes) {
@@ -100,6 +107,11 @@ if (Test-Path -LiteralPath $changes) {
 }
 foreach ($f in $existing) {
   $plan.Add(@($f.FullName, '/grant', "$Domain\$($f.BaseName):(RX,W)"))
+}
+if (Test-Path -LiteralPath $presence) {
+  foreach ($f in @(Get-ChildItem -LiteralPath $presence -Filter '*.json' -File)) {
+    $plan.Add(@($f.FullName, '/grant', "$Domain\$($f.BaseName):(RX,W)"))
+  }
 }
 
 Write-Host ''
@@ -119,6 +131,7 @@ if (-not $Apply) {
 }
 
 if (-not (Test-Path -LiteralPath $changes)) { New-Item -ItemType Directory -Path $changes | Out-Null }
+if (-not (Test-Path -LiteralPath $presence)) { New-Item -ItemType Directory -Path $presence | Out-Null }
 $stateDir = Join-Path $env:LOCALAPPDATA 'CoreWorkHub'
 New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
 $backup = Join-Path $stateDir ('hub-acl-backup-' + (Get-Date -Format 'yyyyMMdd-HHmm') + '.txt')

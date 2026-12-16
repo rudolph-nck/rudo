@@ -50,7 +50,7 @@ export function Sprint() {
   const carryAll = async () => {
     if (!st.carried.length) return;
     if (await commit(st.carried.map((i) => ({ type: 'sprint.plan' as const, item: i.id, data: { n: current.n } }))))
-      toast(`${st.carried.length} unfinished item${st.carried.length === 1 ? '' : 's'} moved to Sprint ${current.n}.`);
+      toast(`${st.carried.length} unfinished item${st.carried.length === 1 ? '' : 's'} moved to Sprint ${current.no}.`);
   };
 
   const doneNow = workDone;
@@ -62,7 +62,7 @@ export function Sprint() {
       <div className="page-head">
         <div className="grow">
           <div className="eyebrow">{s.theme} theme · {fmtSprintDates(s)}{onCall ? ` · ${name(onCall)} on support` : ''}</div>
-          <h1>Sprint {s.n} · {s.name}</h1>
+          <h1>Sprint {s.no} · {s.name}</h1>
           <div className="sub">
             {isFuture
               ? 'Coming up. Plan project work into it: each person’s hours are worked out from their level, support days and time off.'
@@ -170,9 +170,9 @@ export function Sprint() {
       </div>
 
       {manager && isPast && st.carried.length > 0 && (
-        <div className="banner warn row wrap"><span className="grow">{st.carried.length} planned item{st.carried.length === 1 ? '' : 's'} didn’t get done.</span><button className="btn sm" onClick={carryAll}>Move {st.carried.length} unfinished to Sprint {current.n}</button></div>
+        <div className="banner warn row wrap"><span className="grow">{st.carried.length} planned item{st.carried.length === 1 ? '' : 's'} didn’t get done.</span><button className="btn sm" onClick={carryAll}>Move {st.carried.length} unfinished to Sprint {current.no}</button></div>
       )}
-      {role !== 'manager' && !isPast && n <= current.n + 1 && <PickupBin n={n} label={n === current.n ? 'this sprint' : `Sprint ${n}`} />}
+      {role !== 'manager' && !isPast && n <= current.n + 1 && <PickupBin n={n} label={n === current.n ? 'this sprint' : `Sprint ${sprintByNumber(state.config, n).no}`} />}
       <SprintPlanner st={st} n={n} isPast={isPast} isFuture={isFuture} />
     </div>
   );
@@ -186,7 +186,7 @@ export function SprintChip() {
   const s = sprintByNumber(state.config, sprintAt(state.config, now).n);
   return (
     <button className="chip src sprint-chip" onClick={() => go('sprint')} title={`${s.theme} theme · ${fmtSprintDates(s)}`}>
-      <Icon name="target" size={14} /> Sprint {s.n} · {s.name} · ends {fmtShortDate(s.to)}
+      <Icon name="target" size={14} /> Sprint {s.no} · {s.name} · ends {fmtShortDate(s.to)}
     </button>
   );
 }

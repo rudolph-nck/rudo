@@ -1,6 +1,7 @@
 import { AVATAR_COLORS } from '../model/avatar';
 import { DIRECTIVE_LABEL, STANDUP_LABEL } from '../model/types';
 import { findPerson, systemName } from '../model/logic';
+import { sprintTitle } from '../model/sprints';
 import type { HubConfig, HubEvent } from '../model/types';
 
 const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v));
@@ -55,13 +56,21 @@ export function describeEvent(e: HubEvent, cfg: HubConfig): string {
     case 'item.rollover':
       return { split: 'decided to split it (rolled over)', blocked: `marked it blocked on ${e.data.blocker ?? 'something'} (rolled over)`, resize: `re-sized it to ${e.data.effort} (rolled over)`, backlog: 'sent it back to the backlog (rolled over)', keep: `kept it going (rolled over): ${e.data.note ?? ''}` }[e.data.action];
     case 'sprint.commit':
-      return `committed to the plan for Sprint ${e.data.n}`;
+      return `committed to the plan for ${sprintTitle(cfg, e.data.n)}`;
+    case 'feed.post':
+      return `posted in the team room: “${e.data.text.slice(0, 80)}${e.data.text.length > 80 ? '…' : ''}”`;
+    case 'feed.reply':
+      return `replied in the team room: “${e.data.text.slice(0, 80)}${e.data.text.length > 80 ? '…' : ''}”`;
+    case 'feed.react':
+      return `${e.data.on ? 'reacted' : 'took back a reaction'} ${e.data.emoji} in the team room`;
+    case 'feed.remove':
+      return 'took a team room post down';
     case 'item.sweep':
       return e.data.verdict === 'keep' ? `swept it: still needed${e.data.note ? ` (${e.data.note})` : ''}` : 'asked the requester whether it is still needed';
     case 'item.link':
       return e.data.to ? `linked it to Wrike ${e.data.to.replace(/^Wrike:/, '')}` : 'removed its Wrike link';
     case 'sprint.pick':
-      return e.data.n === null ? 'handed it back out of their sprint' : `picked it up for Sprint ${e.data.n}${e.data.reason ? ` (passed over ${e.data.skipped?.length ?? 0}: ${e.data.reason})` : ''}`;
+      return e.data.n === null ? 'handed it back out of their sprint' : `picked it up for ${sprintTitle(cfg, e.data.n)}${e.data.reason ? ` (passed over ${e.data.skipped?.length ?? 0}: ${e.data.reason})` : ''}`;
     case 'item.handoff':
       return `handed it off to ${who(e.data.to)}: “${e.data.next.slice(0, 80)}”`;
     case 'item.comment':

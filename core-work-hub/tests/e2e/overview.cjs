@@ -41,7 +41,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const w = await b.newPage(); await w.goto(file + '?demo&as=wes'); await w.waitForSelector('h1');
   check(/#\/mine$/.test(w.url()) || (await w.locator('.my-work').count()) === 1, 'analysts land on My work');
   check(/Good (morning|afternoon|evening), Wes/.test(await w.locator('h1').first().innerText()), 'My work greets them by name');
-  check((await w.locator('.nav button').allInnerTexts()).map((t) => t.replace(/\d+/g, '').trim()).join('|') === 'My work|Work|Plan', 'the team menu is short: My work, Work, Plan');
+  check((await w.locator('.nav button').allInnerTexts()).map((t) => t.replace(/\d+/g, '').trim()).join('|') === 'My work|Work|Plan|Team', 'the team menu is short: My work, Work, Plan, Team');
   check((await w.locator('.mw-tile').count()) === 5 && (await w.locator('.mw-row').count()) > 0, 'My work shows the summary tiles and the line-up');
   check((await w.locator('[data-testid="focus-plan"]').count()) === 1, 'My work opens on the focus plan (Now / Up next)');
   await w.getByRole('button', { name: /Everything else you own/ }).click(); 

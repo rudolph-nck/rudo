@@ -63,6 +63,9 @@ import { Report } from './views/Report';
 import { Leadership } from './views/Leadership';
 import { Sweep } from './views/Sweep';
 import { Allocation } from './views/Allocation';
+import { TeamRoom, MyStatus } from './views/TeamRoom';
+import { PresenceProvider, PresenceDot, usePresence } from './store/presence';
+import { feedSeen, unread } from './model/feed';
 import { BulkGrade } from './views/BulkGrade';
 import { MyWork } from './views/MyWork';
 import { canOpen, homeFor, sectionOf, sectionsFor, tabOf, type Section } from './sections';
@@ -99,10 +102,15 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
   const toApprove = useMemo(() => approvalsFor(state, me).length, [state, me]);
   const sections = sectionsFor(role, cfg);
   const current = sectionOf(role, view, sectionId, cfg);
+  // Team room: new posts and replies for you since you last looked (re-read when you open the room).
+  const [seenTick, setSeenTick] = useState(0);
+  useEffect(() => { const f = () => setSeenTick((t) => t + 1); window.addEventListener('cwh-feed-seen', f); return () => window.removeEventListener('cwh-feed-seen', f); }, []);
+  const roomNew = useMemo(() => (view === 'room' ? { n: 0, mentions: 0 } : unread(state, me, feedSeen(me))), [state, me, view, seenTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts: Record<string, [number, string] | undefined> = {
     today: needsMe ? [needsMe, `${needsMe} decision${needsMe === 1 ? '' : 's'} waiting on you`] : undefined,
     mine: myFocus + askedOfMe + toApprove ? [myFocus + askedOfMe + toApprove, [myFocus && `${myFocus} need focus`, askedOfMe && `${askedOfMe} teammate${askedOfMe === 1 ? '' : 's'} asking for help`, toApprove && `${toApprove} change${toApprove === 1 ? '' : 's'} to approve`].filter(Boolean).join(' · ')] : undefined,
     board: intake && showIntake ? [intake, `${intake} in intake`] : undefined,
+    room: roomNew.n ? [Math.min(99, roomNew.n), `${roomNew.n} new in the team room${roomNew.mentions ? `, ${roomNew.mentions} for you` : ''}`] : undefined,
   };
   const button = (sec: Section) => {
     const c = counts[sec.id];
@@ -186,6 +194,7 @@ function ProfileMenu() {
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [sdOpen, setSdOpen] = useState(false);
+  const presence = usePresence();
   const lessonsLeft = viewAs ? 0 : lessonsFor(real?.role, false).filter((l) => !state.training?.[realMe]?.[l.id]).length;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -207,7 +216,7 @@ function ProfileMenu() {
   return (
     <div className="profile-wrap" ref={ref}>
       <button className={`me-btn ${viewAs ? 'previewing' : ''}`} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`${shown?.name ?? me}: profile menu`} title={viewAs ? `Viewing as ${shown?.name}` : shown?.name ?? me}>
-        <Avatar user={me} config={cfg} />
+        <span className="pres-wrap"><Avatar user={me} config={cfg} />{!viewAs && <PresenceDot p={presence.people[realMe]} />}</span>
         <span className="me-name">{shown?.name ?? me}</span>
       </button>
       {open && page === 'main' && (
@@ -219,6 +228,7 @@ function ProfileMenu() {
               <div className="small muted">{roleLabel(real)} · {realMe}</div>
             </div>
           </div>
+          {!viewAs && presence.supported && <div className="pm-status"><MyStatus compact /><button className="linkish small" onClick={() => { setOpen(false); go('room'); }}>Status message and who’s around →</button></div>}
           {viewAs && (
             <button role="menuitem" className="pm-item pm-preview" onClick={() => preview(undefined)}><Icon name="x" size={16} />Stop viewing as {shown?.name}</button>
           )}
@@ -421,11 +431,12 @@ function Shell() {
   }, []);
   useEffect(() => {
     markSeen(route.view);
-    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', assign: 'Assign', mystats: 'My stats', interrupts: 'Interruptions', backlog: 'Project backlog', review: 'Ticket review', sprint: 'Sprint', dupes: 'Duplicate work', capacity: 'Capacity', leader: 'Leadership', sweep: 'Catch-up', alloc: 'Allocation', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
+    document.title = `${{ overview: 'Overview', rotation: 'Rotation', timeoff: 'Time off', priorities: 'Priorities', teamscore: 'Team score', notifications: 'Notifications', standup: 'Stand-up', training: 'Training', pandahq: 'Panda HQ', projects: 'Projects', tickets: 'All tickets', trends: 'Trends', explore: 'Ask', offpath: 'Off-path work', routines: 'Routine work', report: 'Monthly report', bulkgrade: 'Grade in bulk', assign: 'Assign', mystats: 'My stats', interrupts: 'Interruptions', backlog: 'Project backlog', review: 'Ticket review', sprint: 'Sprint', dupes: 'Duplicate work', capacity: 'Capacity', leader: 'Leadership', sweep: 'Catch-up', alloc: 'Allocation', room: 'Team room', board: 'Board', mine: 'My work', triage: 'Triage', team: 'Team', metrics: 'Metrics', audit: 'Audit log', rules: 'Behind the curtain', settings: 'Settings', list: 'Needs you' }[route.view]} · Core Work Hub`;
     (document.querySelector('main') as HTMLElement | null)?.focus({ preventScroll: true });
   }, [route.view]);
   return (
     <NavCtx.Provider value={{ ...route, go }}>
+      <PresenceProvider>
       <UiProvider>
         <div className={`app ${collapsed ? 'collapsed' : ''}`}>
           <Sidebar collapsed={collapsed} onToggle={toggle} sectionId={sectionId} />
@@ -461,6 +472,7 @@ function Shell() {
               {route.view === 'leader' && <Leadership />}
               {route.view === 'sweep' && <Sweep />}
               {route.view === 'alloc' && <Allocation />}
+              {route.view === 'room' && <TeamRoom />}
               {route.view === 'bulkgrade' && <BulkGrade />}
               {route.view === 'assign' && <Assign />}
               {route.view === 'mystats' && <MyStats />}
@@ -485,6 +497,7 @@ function Shell() {
         <CommandPalette />
         <WeeklyAutoPost />
       </UiProvider>
+      </PresenceProvider>
     </NavCtx.Provider>
   );
 }

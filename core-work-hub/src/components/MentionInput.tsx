@@ -4,7 +4,7 @@ import { useHub } from '../store/hub';
 import { Avatar } from './ui';
 import { mentionAt, mentionMatches, mentionToken } from '../model/asks';
 
-export function MentionTextarea({ value, onChange, style, placeholder, ariaLabel }: { value: string; onChange: (v: string) => void; style?: CSSProperties; placeholder?: string; ariaLabel?: string }) {
+export function MentionTextarea({ value, onChange, style, placeholder, ariaLabel, onSubmit, rows }: { value: string; onChange: (v: string) => void; style?: CSSProperties; placeholder?: string; ariaLabel?: string; /** Ctrl+Enter. */ onSubmit?: () => void; rows?: number }) {
   const { state, me } = useHub();
   const cfg = state.config;
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -44,6 +44,7 @@ export function MentionTextarea({ value, onChange, style, placeholder, ariaLabel
         className="input"
         style={style}
         value={value}
+        rows={rows}
         placeholder={placeholder}
         aria-label={ariaLabel}
         role="combobox"
@@ -55,7 +56,7 @@ export function MentionTextarea({ value, onChange, style, placeholder, ariaLabel
         onSelect={(e) => sync(e.currentTarget)}
         onBlur={() => setTimeout(() => setAt(undefined), 150)}
         onKeyDown={(e) => {
-          if (!open) return;
+          if (!open) { if (onSubmit && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSubmit(); } return; }
           if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % options.length); }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a - 1 + options.length) % options.length); }
           else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(active); }
