@@ -50,8 +50,13 @@ const CALENDAR: SectionTab = { view: 'rotation', label: 'Calendar', sub: [{ view
 const FEATURE_OF: Partial<Record<View, FeatureKey>> = { standup: 'standup', pandahq: 'pandahq', priorities: 'priorities', teamscore: 'teamscore', trends: 'insights', explore: 'insights', offpath: 'insights' };
 const shown = (v: View, cfg?: HubConfig) => { const f = FEATURE_OF[v]; return !f || isOn(cfg, f); };
 
-export function sectionsFor(role?: Role, cfg?: HubConfig): Section[] {
-  return allSections(role)
+/** Settings for someone given access to it in hub-config.json ("settings": true) without being a manager. */
+export const canEditSettings = (role?: Role, cfg?: HubConfig, me?: string) =>
+  role === 'manager' || (role === 'analyst' && !!me && !!cfg?.people.find((p) => p.username === me)?.settings);
+
+export function sectionsFor(role?: Role, cfg?: HubConfig, me?: string): Section[] {
+  const extra = !isAdmin(role) && canEditSettings(role, cfg, me) ? [SETTINGS] : [];
+  return [...allSections(role), ...extra]
     .map((s) => ({
       ...s,
       tabs: s.tabs
@@ -64,6 +69,8 @@ export function sectionsFor(role?: Role, cfg?: HubConfig): Section[] {
     }))
     .filter((s) => s.tabs.length > 0);
 }
+
+const SETTINGS: Section = { id: 'settings', icon: 'gear', label: 'Settings', tabs: [{ view: 'settings', label: 'Settings' }], admin: true };
 
 function allSections(role?: Role): Section[] {
   if (isAdmin(role))
@@ -106,7 +113,7 @@ function allSections(role?: Role): Section[] {
       },
       TEAM,
       { id: 'audit', icon: 'log', label: 'Audit log', tabs: [{ view: 'audit', label: 'Audit log', sub: [{ view: 'audit', label: 'Audit log' }, { view: 'rules', label: 'Behind the curtain' }] }], admin: true },
-      { id: 'settings', icon: 'gear', label: 'Settings', tabs: [{ view: 'settings', label: 'Settings' }], admin: true },
+      SETTINGS,
     ];
   return [
     { ...MINE, tabs: [...MINE.tabs, { view: 'pandahq', label: 'Panda HQ' }] },
@@ -132,17 +139,17 @@ const ALWAYS: View[] = ['notifications', 'list', 'training', 'bulkgrade'];
 
 export const homeFor = (role?: Role): View => (isAdmin(role) ? 'overview' : 'mine');
 
-export function canOpen(role: Role | undefined, view: View, cfg?: HubConfig): boolean {
+export function canOpen(role: Role | undefined, view: View, cfg?: HubConfig, me?: string): boolean {
   if (view === 'report') return isAdmin(role);
-  return ALWAYS.includes(view) || sectionsFor(role, cfg).some((s) => s.tabs.some((t) => tabViews(t).includes(view)));
+  return ALWAYS.includes(view) || sectionsFor(role, cfg, me).some((s) => s.tabs.some((t) => tabViews(t).includes(view)));
 }
 
 /** The tab a page sits under (its own tab, or the tab whose sub-menu holds it). */
 export const tabOf = (s: Section | undefined, view: View): SectionTab | undefined => s?.tabs.find((t) => tabViews(t).includes(view));
 
 /** The section a page belongs to. A page in two sections stays in the one you came from (`prefer`). */
-export function sectionOf(role: Role | undefined, view: View, prefer?: string, cfg?: HubConfig): Section | undefined {
-  const all = sectionsFor(role, cfg);
+export function sectionOf(role: Role | undefined, view: View, prefer?: string, cfg?: HubConfig, me?: string): Section | undefined {
+  const all = sectionsFor(role, cfg, me);
   if (view === 'list' || view === 'bulkgrade') return all.find((s) => s.id === 'board');
   if (view === 'report') return all.find((s) => s.id === 'today');
   const has = (s: Section) => s.tabs.some((t) => tabViews(t).includes(view));

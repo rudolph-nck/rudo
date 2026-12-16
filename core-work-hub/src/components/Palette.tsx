@@ -13,7 +13,7 @@ export const showPalette = () => openPalette?.();
 interface Hit { key: string; icon: string; label: string; hint?: string; run: () => void }
 
 export function CommandPalette() {
-  const { state, role, commit, readOnly, viewAs } = useHub();
+  const { state, role, commit, readOnly, viewAs, me } = useHub();
   const { go } = useNav();
   const { openItem, openNew } = useUi();
   const [open, setOpen] = useState(false);
@@ -31,7 +31,7 @@ export function CommandPalette() {
   useEffect(() => { if (open) setTimeout(() => input.current?.focus(), 0); }, [open]);
   const hits = useMemo<Hit[]>(() => {
     const t = q.trim().toLowerCase();
-    const pages: Hit[] = sectionsFor(role, state.config).flatMap((s) => s.tabs.flatMap((tab) => (tab.sub ?? [tab]).map((x) => ({ key: 'p' + x.view, icon: s.icon, label: [s.label, s.tabs.length > 1 ? tab.label : '', tab.sub && x.label !== tab.label ? x.label : ''].filter(Boolean).join(' → '), hint: 'Page', run: () => go(x.view as View) }))));
+    const pages: Hit[] = sectionsFor(role, state.config, me).flatMap((s) => s.tabs.flatMap((tab) => (tab.sub ?? [tab]).map((x) => ({ key: 'p' + x.view, icon: s.icon, label: [s.label, s.tabs.length > 1 ? tab.label : '', tab.sub && x.label !== tab.label ? x.label : ''].filter(Boolean).join(' → '), hint: 'Page', run: () => go(x.view as View) }))));
     pages.push({ key: 'pnotif', icon: 'bell', label: 'Notifications', hint: 'Page', run: () => go('notifications') }, { key: 'phelp', icon: 'help', label: 'Help and training', hint: 'Page', run: () => go('training') });
     const actions: Hit[] = [{ key: 'anew', icon: 'plus', label: 'New work', hint: 'Action', run: () => openNew() }];
     if (!t) return [...actions, ...pages].slice(0, 12);

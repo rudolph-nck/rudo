@@ -100,8 +100,8 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
   const myFocus = useMemo(() => myWork(state, me, now).focus.length, [state, me, now]);
   const askedOfMe = useMemo(() => asksForMe(state, me).filter((a) => a.status === 'open').length, [state, me]);
   const toApprove = useMemo(() => approvalsFor(state, me).length, [state, me]);
-  const sections = sectionsFor(role, cfg);
-  const current = sectionOf(role, view, sectionId, cfg);
+  const sections = sectionsFor(role, cfg, me);
+  const current = sectionOf(role, view, sectionId, cfg, me);
   // Team room: new posts and replies for you since you last looked (re-read when you open the room).
   const [seenTick, setSeenTick] = useState(0);
   useEffect(() => { const f = () => setSeenTick((t) => t + 1); window.addEventListener('cwh-feed-seen', f); return () => window.removeEventListener('cwh-feed-seen', f); }, []);
@@ -300,7 +300,7 @@ function TopBar({ sectionId }: { sectionId?: string }) {
   const escalated = notices.some((n) => n.status.lateMinutes > 0);
   const asOf = state.snapshot?.generatedAt ? new Date(state.snapshot.generatedAt) : undefined;
   const staleHours = asOf ? (Date.now() - asOf.getTime()) / 36e5 : 0;
-  const section = sectionOf(role, view, sectionId, state.config);
+  const section = sectionOf(role, view, sectionId, state.config, me);
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((x) => x + 1), 5000);
@@ -368,8 +368,8 @@ function useTableLabels() {
 /** Pages that share a top-bar tab (Board / By priority, Intake / Assign / Duplicates, ...) switch here. */
 function SubTabs({ sectionId }: { sectionId?: string }) {
   const { view, go } = useNav();
-  const { role, state } = useHub();
-  const tab = tabOf(sectionOf(role, view, sectionId, state.config), view);
+  const { role, state, me } = useHub();
+  const tab = tabOf(sectionOf(role, view, sectionId, state.config, me), view);
   if (!tab?.sub) return null;
   return (
     <nav className="sub-tabs" aria-label={`${tab.label} views`}>
@@ -412,11 +412,11 @@ function Shell() {
   const [route, setRoute] = useState(() => (location.hash.length > 2 ? parseHash(location.hash) : { view: homeFor(role), param: undefined }));
   const [collapsed, setCollapsed] = useState(getCollapsed);
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem('cwh.navCollapsed', c ? '0' : '1'); } catch { /* ignore */ } return !c; });
-  const allowed = canOpen(role, route.view, state.config);
+  const allowed = canOpen(role, route.view, state.config, me);
   // Remember which section you're in, so a page shared by two sections (All tickets) doesn't jump the menu.
-  const [sectionId, setSectionId] = useState<string | undefined>(() => sectionOf(role, route.view, undefined, state.config)?.id);
+  const [sectionId, setSectionId] = useState<string | undefined>(() => sectionOf(role, route.view, undefined, state.config, me)?.id);
   useEffect(() => {
-    setSectionId((prev) => sectionOf(role, route.view, prev, state.config)?.id);
+    setSectionId((prev) => sectionOf(role, route.view, prev, state.config, me)?.id);
   }, [role, route.view, state.config]);
   useEffect(() => {
     if (!allowed) location.replace('#/' + homeFor(role));

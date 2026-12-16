@@ -177,6 +177,7 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
   if (e.type === 'ask.update') return undefined; // checked against the ask itself in replay
   if (e.type === 'feed.post' || e.type === 'feed.reply' || e.type === 'feed.react') return undefined;
   if (role === 'manager') return undefined;
+  if (e.type.startsWith('config.') && findPerson(config, file)?.settings) return undefined; // given Settings access in hub-config.json
   const grader = canGrade(config, file, new Date(e.ts));
   const own = !!item && (item.owner === file || (!item.owner && e.type === 'item.move'));
   switch (e.type) {

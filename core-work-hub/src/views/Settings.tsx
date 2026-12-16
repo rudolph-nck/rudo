@@ -1,6 +1,7 @@
 import { newTicketUnder, SdConnectDialog, teamGroup, techIdFor, useSd } from '../components/ServiceDesk';
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
+import { canEditSettings } from '../sections';
 import { Avatar, download, Icon, toast } from '../components/ui';
 import { addDays, analysts, fmtShortDate, assignable, findPerson, personForSourceName, personWipLimit, ownerList, DEFAULT_CAPACITY_BY_LEVEL } from '../model/logic';
 import { isStatus } from '../model/replay';
@@ -270,9 +271,9 @@ function TechnicianMap({ tickets, onSave, source }: { tickets: { source_owner?: 
 }
 
 function WipSettings() {
-  const { state, commit, role, readOnly } = useHub();
+  const { state, commit } = useHub();
   const cfg = state.config;
-  const edit = role === 'manager' && !readOnly;
+  const edit = useCanEditSettings();
   return (
     <section className="panel" aria-labelledby="wip-h">
       <div className="panel-head"><h2 id="wip-h" className="grow">WIP limits</h2><span className="small muted">Start at 1–2 items in Doing</span></div>
@@ -328,9 +329,9 @@ function WipSettings() {
 }
 
 function CapacitySettings() {
-  const { state, commit, role, readOnly } = useHub();
+  const { state, commit } = useHub();
   const cfg = state.config;
-  const edit = role === 'manager' && !readOnly;
+  const edit = useCanEditSettings();
   const rows: (Level | 'support')[] = ['senior', 'mid', 'junior', 'support'];
   const by = { ...DEFAULT_CAPACITY_BY_LEVEL, ...(cfg.capacityByLevel ?? {}) } as Record<Level | 'support', Record<TimeBucket, number>>;
   return (
@@ -365,9 +366,9 @@ function CapacitySettings() {
 }
 
 function SystemsSettings() {
-  const { state, commit, role, readOnly } = useHub();
+  const { state, commit } = useHub();
   const cfg = state.config;
-  const edit = role === 'manager' && !readOnly;
+  const edit = useCanEditSettings();
   const people = assignable(cfg);
   const [draft, setDraft] = useState<SystemOwnership | null>(null);
   const PersonSel = ({ v, on, label }: { v?: string; on: (x?: string) => void; label: string }) => (
@@ -445,6 +446,12 @@ function SystemsSettings() {
   );
 }
 
+/** Managers, and anyone given "settings": true in hub-config.json, can change settings (not people or roles). */
+function useCanEditSettings() {
+  const { role, state, me, readOnly } = useHub();
+  return canEditSettings(role, state.config, me) && !readOnly;
+}
+
 function PeopleSettings() {
   const { state, store, role, readOnly } = useHub();
   const cfg = state.config;
@@ -484,9 +491,9 @@ function PeopleSettings() {
 }
 
 function PriorityStandardSettings() {
-  const { state, role, readOnly, commit } = useHub();
+  const { state, commit } = useHub();
   const ps = priorityStandardOf(state.config);
-  const edit = role === 'manager' && !readOnly;
+  const edit = useCanEditSettings();
   const [draft, setDraft] = useState<PriorityStandard | null>(null);
   const d = draft ?? ps;
   const setP = (p: Priority, k: keyof PriorityTarget, v: string) => setDraft({ ...d, [p]: { ...d[p], [k]: String(k).endsWith('Unit') ? v : Number(v) } });
@@ -544,9 +551,9 @@ function PriorityStandardSettings() {
 
 /** Rollout: switch parts of the hub on in stages so a new team isn't handed everything at once. */
 function RolloutSettings() {
-  const { state, role, readOnly, commit } = useHub();
+  const { state, commit } = useHub();
   const cfg = state.config;
-  const edit = role === 'manager' && !readOnly;
+  const edit = useCanEditSettings();
   const current = phaseOf(cfg);
   const apply = async (on: FeatureKey[], label: string) => {
     const features = Object.fromEntries(FEATURES.map((f) => [f.key, on.includes(f.key)])) as Record<FeatureKey, boolean>;
@@ -585,9 +592,9 @@ function RolloutSettings() {
 
 /** Sprint names: a theme list fills them in; rename any sprint, paste the names you've already used, or move sprint 1. */
 function SprintSettings() {
-  const { state, commit, role } = useHub();
+  const { state, commit } = useHub();
   const cfg = state.config;
-  const canEdit = role === 'manager';
+  const canEdit = useCanEditSettings();
   const cur = sprintAt(cfg).n;
   const [from, setFrom] = useState(cur - 3);
   const rows = Array.from({ length: 12 }, (_, k) => sprintByNumber(cfg, from + k));
@@ -692,13 +699,13 @@ function SprintSettings() {
 }
 
 export function Settings() {
-  const { role } = useHub();
+  const canEdit = useCanEditSettings();
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>Settings</h1>
-          <div className="sub">{role === 'manager' ? 'Changes here are logged in the audit trail like any other change.' : 'Only Nick can change settings.'}</div>
+          <div className="sub">{canEdit ? 'Changes here are logged in the audit trail like any other change.' : 'Only Nick can change settings.'}</div>
         </div>
       </div>
       <RolloutSettings />

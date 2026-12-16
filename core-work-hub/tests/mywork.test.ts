@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultConfig } from '../src/model/config';
 import { replay } from '../src/model/replay';
 import { dueGroup, focusPlan, myWork } from '../src/model/mywork';
-import { canOpen, homeFor, sectionOf, sectionsFor } from '../src/sections';
+import { canEditSettings, canOpen, homeFor, sectionOf, sectionsFor } from '../src/sections';
 import type { HubConfig, TicketsSnapshot } from '../src/model/types';
 
 const local = (m: number, d: number, h = 9) => new Date(2026, m - 1, d, h);
@@ -60,6 +60,17 @@ describe('Navigation by role', () => {
     for (const s of sectionsFor('manager')) expect(s.tabs.length).toBeLessThanOrEqual(5);
     expect(sectionsFor('manager').filter((x) => x.admin).map((x) => x.id)).toEqual(['audit', 'settings']);
     expect(canOpen('manager', 'settings')).toBe(true);
+  });
+  it('an analyst given "settings": true sees and edits Settings, but nothing else of the admin tools', () => {
+    const cfg = { ...defaultConfig(), people: [{ username: 'noelle', name: 'Noelle', role: 'analyst' as const, settings: true }, { username: 'trey', name: 'Trey', role: 'analyst' as const }] } as unknown as HubConfig;
+    expect(canOpen('analyst', 'settings', cfg, 'noelle')).toBe(true);
+    expect(canOpen('analyst', 'audit', cfg, 'noelle')).toBe(false);
+    expect(canOpen('analyst', 'settings', cfg, 'trey')).toBe(false);
+    expect(sectionsFor('analyst', cfg, 'noelle').map((x) => x.id)).toContain('settings');
+    expect(sectionOf('analyst', 'settings', undefined, cfg, 'noelle')?.id).toBe('settings');
+    expect(canEditSettings('analyst', cfg, 'noelle')).toBe(true);
+    expect(canEditSettings('analyst', cfg, 'trey')).toBe(false);
+    expect(canEditSettings('viewer', cfg, 'noelle')).toBe(false);
   });
   it('the team starts on My work with a short menu and no admin pages', () => {
     expect(homeFor('analyst')).toBe('mine');

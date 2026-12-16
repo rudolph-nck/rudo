@@ -81,6 +81,7 @@ Nobody else needs access. The folder's normal backup covers the hub; `changes/` 
 | `people[].username` | The person's **Windows username** (as in `DOMAIN\username`), lowercase. The launcher signs people in with it and names their change file with it, so it must match exactly. To check: `echo %USERNAME%` on their PC. |
 | `people[].name` | Display name. |
 | `people[].role` | `manager` (Nick), `analyst`, or `viewer` (Matt: read-only). |
+| `people[].settings` | `true` gives an analyst the Settings page and lets them change settings (WIP limits, sprints, Service Desk, features and so on). They stay an analyst everywhere else. People and roles still only change in this file, CSV import stays with managers, and every change they make is in the audit trail. |
 | `people[].works` | `true` for a manager who also takes tickets (Nick). |
 | `people[].sdName` | Their name exactly as it appears as *Technician* in Service Desk, e.g. `"Wesley Wilson"`. |
 | `people[].email` | Work email / Teams sign-in, for “Message in Teams” buttons. |

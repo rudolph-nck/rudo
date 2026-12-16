@@ -157,6 +157,8 @@ export interface Person {
   level?: Level;
   /** A manager who also takes tickets: shows in the Team view, capacity strip and WIP limits. */
   works?: boolean;
+  /** An analyst who may also change Settings (hub-config.json). Roles and people stay in hub-config.json. */
+  settings?: boolean;
   /** Optional per-bucket Doing limit for this analyst. */
   bucketWip?: Partial<Record<Bucket, number>>;
   /** Name/username as it appears in Service Desk, to map technician -> analyst. */

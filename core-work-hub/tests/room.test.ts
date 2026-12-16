@@ -185,3 +185,21 @@ describe('ticket numbers in the Team room', () => {
     expect(unread(s, t.owner!, new Date(T0 - 1000).toISOString()).mentions).toBeGreaterThan(0);
   });
 });
+
+describe('Settings access without being a manager', () => {
+  it('an analyst with "settings": true can change settings; one without it cannot; nobody can change roles by an event', () => {
+    const cfg = structuredClone(d.config);
+    const wes = cfg.people.find((p) => p.role === 'analyst')!;
+    const other = cfg.people.find((p) => p.role === 'analyst' && p.username !== wes.username)!;
+    wes.settings = true;
+    const s = replay(cfg, d.snapshot, [...base,
+      ev(wes.username, 'config.features', { fun: false }, 1),
+      ev(other.username, 'config.features', { fun: true }, 2),
+    ]);
+    const mine = s.audit.find((a) => a.file === wes.username && a.event.type === 'config.features')!;
+    const theirs = s.audit.find((a) => a.file === other.username && a.event.type === 'config.features')!;
+    expect(mine.rejected).toBeUndefined();
+    expect(theirs.rejected).toBeTruthy();
+    expect(s.config.people.find((p) => p.username === wes.username)?.role).toBe('analyst');
+  });
+});
