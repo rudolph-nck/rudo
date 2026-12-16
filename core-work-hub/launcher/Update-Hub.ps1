@@ -25,7 +25,8 @@
 #>
 [CmdletBinding(DefaultParameterSetName = 'Pick')]
 param(
-  [string]$HubFolder = (Split-Path -Parent $PSScriptRoot),
+  # Default: the folder above app\ (worked out below; Windows PowerShell 5.1 has no $PSScriptRoot here).
+  [string]$HubFolder = '',
   [Parameter(ParameterSetName = 'Use', Mandatory)][string]$Use,
   [Parameter(ParameterSetName = 'Rollback')][switch]$Rollback,
   [Parameter(ParameterSetName = 'List')][switch]$List,
@@ -33,6 +34,11 @@ param(
   [Parameter(ParameterSetName = 'Pick')][switch]$Newest
 )
 $ErrorActionPreference = 'Stop'
+if (-not $HubFolder) {
+  $here = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+  $HubFolder = Split-Path -Parent $here
+}
+$HubFolder = (Resolve-Path -LiteralPath $HubFolder).Path
 $versions = Join-Path $HubFolder 'versions'
 $history = Join-Path $versions 'history.txt'
 
@@ -121,8 +127,11 @@ if ($Use) {
   $i = 0
   $all | ForEach-Object { $i++; '{0,2}. {1}{2,-32} {3:yyyy-MM-dd HH:mm}  {4}' -f $i, ($(if ($_.Build -eq $live) { '* ' } else { '  ' })), $_.Build, $_.Built, $_.Tests }
   Write-Host '   (* = live now)'
-  $pick = if ($Newest) { '' } else { Read-Host "Which version? Enter = $($all[-1].Build)" }
-  $target = if ($pick -match '^\d+$' -and [int]$pick -ge 1 -and [int]$pick -le $all.Count) { $all[[int]$pick - 1] } elseif (-not $pick) { $all[-1] } else { throw "Not a number from the list: $pick" }
+  # Enter = the newest real release (a saved copy of an old page is never the default).
+  $default = @($all | Where-Object Tests -ne 'saved copy') | Select-Object -Last 1
+  if (-not $default) { $default = $all[-1] }
+  $pick = if ($Newest) { '' } else { Read-Host "Which version? Enter = $($default.Build)" }
+  $target = if ($pick -match '^\d+$' -and [int]$pick -ge 1 -and [int]$pick -le $all.Count) { $all[[int]$pick - 1] } elseif (-not $pick) { $default } else { throw "Not a number from the list: $pick" }
 }
 
 if ($target.Build -eq $live) { Write-Host "$live is already live. Nothing to do."; return }
