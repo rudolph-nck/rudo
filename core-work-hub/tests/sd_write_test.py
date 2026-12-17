@@ -60,6 +60,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
             return self.reply(200, {"status": "success"})
         if self.path == "/app/itdesk/api/v3/requests":
             body = json.loads(f.get("input_data") or "{}").get("request", {})
+            if body.get("subcategory", {}).get("name") == "Wrong Sub":  # how Service Desk names the field it refused
+                return self.reply(400, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"status_code": 4001, "field": "subcategory", "type": "failed", "message": "Invalid value"}]}})
             if body.get("technician", {}).get("name") == "Nobody Here":
                 return self.reply(400, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"message": "Invalid technician"}]}})
             return self.reply(200, {"request": {"id": "160433000056599001", "display_id": "49001", "subject": body.get("subject")}})
@@ -281,6 +283,9 @@ try:
           and made[-1].get("subcategory") == {"name": "Symitar Quest"} and made[-1].get("item") == {"name": "Teller"} and made[-1].get("technician") == {"id": "4000123"},
           "the incident form's fields go with the new ticket: requester, category, sub-category, item, technician")
     check(r.get("url", "").endswith("/app/itdesk/ui/requests/160433000056599001/details"), "the reply has the ticket's link to send the requester")
+    c, r = api("POST", "/api/sd/create", {"subject": "Paveris file missing", "description": "x", "group": "Core Team", "under": "New Work",
+                                          "requester": "Jo Teller", "category": "Core Systems", "subcategory": "Wrong Sub"})
+    check(c != 200 and "Sub Category: Invalid value" in r.get("error", "") and "\u201cWrong Sub\u201d" in r.get("error", ""), "a refused create names the field and the value Service Desk didn't recognise")
     c, r = api("POST", "/api/sd/create", {"subject": "x y z", "description": "x", "requester": "Jo Teller", "category": "<b>"})
     check(c == 400, "a bad category name is refused")
     c, r = api("POST", "/api/sd/create", {"subject": "<script>", "description": "x"})

@@ -1434,7 +1434,12 @@ class ServiceDesk:
             except RuntimeError as e:
                 last = e
                 log(f"service desk: create sent {sorted(body)} -> {e}")  # field names only
-        raise last
+        # Name the value Service Desk didn't recognise, so it can be fixed in the form.
+        text = str(last)
+        for k, label in (("requester", "Requester"), ("category", "Category"), ("subcategory", "Sub Category"), ("item", "Item")):
+            if form.get(k) and re.search(rf"\b{label}\b", text):
+                text += f" Check the {label} \u201c{form[k]}\u201d: it has to match Service Desk exactly" + (" (and belong to the Category)" if k in ("subcategory", "item") else "") + "."
+        raise RuntimeError(text)
 
     def technicians(self, group=""):
         """Technicians seen on recent tickets (the group's first, when we know it): [{id, name, email_id}].
@@ -1535,6 +1540,14 @@ def _esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+# Service Desk's field names as the incident form labels them.
+SD_FIELD_LABEL = {"requester": "Requester", "category": "Category", "subcategory": "Sub Category", "item": "Item",
+                  "subject": "Subject", "description": "Description", "group": "Group", "technician": "Technician",
+                  "template": "Template", "request_type": "Request type", "status": "Status", "impact": "Impact",
+                  "priority": "Priority", "urgency": "Urgency", "level": "Level", "mode": "Mode", "site": "Site",
+                  "due_by_time": "Due by"}
+
+
 def sd_error_text(code, body):
     """Service Desk's own message, briefly: e.g. 'You don't have permission' or 'Invalid input'."""
     msg = ""
@@ -1543,8 +1556,18 @@ def sd_error_text(code, body):
         st = j.get("response_status") or {}
         st = st[0] if isinstance(st, list) and st else st
         msgs = st.get("messages") or []
-        parts = [m.get("message") or m.get("type") for m in msgs if isinstance(m, dict)]
-        msg = "; ".join(p for p in parts if p) or st.get("status") or ""
+        parts = []
+        for m in msgs:
+            if not isinstance(m, dict):
+                continue
+            text = m.get("message") or m.get("type") or ""
+            fields = m.get("fields") or ([m["field"]] if m.get("field") else [])
+            fields = [SD_FIELD_LABEL.get(str(f), str(f)) for f in fields if f]
+            if fields:  # which field Service Desk didn't like, e.g. "Sub Category: Invalid value"
+                text = f"{', '.join(fields)}: {text}" if text else ", ".join(fields)
+            if text:
+                parts.append(text)
+        msg = "; ".join(parts) or st.get("status") or ""
     except Exception:  # noqa: BLE001
         pass
     if code in (401, 403):
