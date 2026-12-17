@@ -1473,7 +1473,7 @@ class ServiceDesk:
             tries.append(({k: v for k, v in base.items() if k != "item"}, f"created without the Item \u201c{form['item']}\u201d; Service Desk didn't take it"))
         seen_bodies = []
         tries = [t for t in tries if not (t[0] in seen_bodies or seen_bodies.append(t[0]))]
-        last = None
+        last, errs = None, []
         for body, note in tries:
             try:
                 r = (self.call("POST", "requests", {"request": body}) or {}).get("request") or {}
@@ -1483,9 +1483,11 @@ class ServiceDesk:
                 return {"rid": rid, "id": str(r.get("display_id") or rid), "url": self.ticket_url(rid), **({"note": note} if note else {}), **({"under": placed} if placed and any(k in body for k in ("template", "request_type", "category", "status")) else {})}
             except RuntimeError as e:
                 last = e
+                if str(e) not in errs:
+                    errs.append(str(e))
                 log(f"service desk: create sent {sorted(body)} -> {e}")  # field names only
-        # Name the value Service Desk didn't recognise, so it can be fixed in the form.
-        text = str(last)
+        # Every distinct refusal (the full try and the bare one can differ), naming the value to fix where we can.
+        text = " | ".join(errs) if errs else str(last)
         for k, label in (("requester", "Requester"), ("category", "Category"), ("subcategory", "Sub Category"), ("item", "Item")):
             if form.get(k) and re.search(rf"\b{label}\b", text):
                 text += f" Check the {label} \u201c{form[k]}\u201d: it has to match Service Desk exactly" + (" (and belong to the Category)" if k in ("subcategory", "item") else "") + "."
@@ -1629,14 +1631,21 @@ def sd_error_text(code, body):
             if not text or text.lower() == "failed":  # Service Desk often sends only a code: say what it means
                 text = SD_CODE_TEXT.get(str(m.get("status_code")), "") or (f"refused (code {m['status_code']})" if m.get("status_code") else m.get("type") or "")
             fields = m.get("fields") or ([m["field"]] if m.get("field") else [])
-            fields = [SD_FIELD_LABEL.get(str(f), str(f)) for f in fields if f]
+            fields = [SD_FIELD_LABEL.get(str(f), "custom field " + str(f).split(".")[-1] if str(f).startswith("udf_fields") else str(f)) for f in fields if f]
             if fields:  # which field Service Desk didn't like, e.g. "Sub Category: Invalid value"
                 text = f"{', '.join(fields)}: {text}" if text else ", ".join(fields)
             if text:
                 parts.append(text)
         msg = "; ".join(parts) or st.get("status") or ""
+        # Service Desk's codes and field names as sent (no values), for the message and the helper log.
+        codes = [str(st.get("status_code") or "")] + [" ".join(x for x in [str(m.get("status_code") or ""), *[str(f) for f in (m.get("fields") or ([m["field"]] if m.get("field") else []))]] if x)
+                                                       for m in msgs if isinstance(m, dict)]
+        codes = "; ".join(c for c in codes if c)
+        if codes:
+            msg = f"{msg} [Service Desk codes: {codes}]" if msg else f"[Service Desk codes: {codes}]"
+        log(f"service desk: {code} response_status keys={sorted(st) if isinstance(st, dict) else type(st).__name__} codes={codes or 'none'}")
     except Exception:  # noqa: BLE001
-        pass
+        log(f"service desk: {code} reply wasn't JSON ({len(body or '')} bytes)")
     if code in (401, 403):
         return f"Service Desk said no ({code}){': ' + msg if msg else ''}. Your Service Desk role may not allow this, or the connection needs the update permission: connect again."
     return f"Service Desk error {code}{': ' + msg if msg else ''}."

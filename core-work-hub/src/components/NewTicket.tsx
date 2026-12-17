@@ -93,7 +93,9 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
       });
     } catch (e) {
       setBusy(false);
-      return setErr(`Service Desk didn’t create it: ${(e as Error).message}`);
+      const m = (e as Error).message;
+      // The updated helper always adds Service Desk's codes; a bare "failed." means the old one is still running.
+      return setErr(`Service Desk didn’t create it: ${m}${/error \d+: failed\.$/.test(m) ? ' The desktop helper looks out of date: run “Restart Core Work Hub”, then try again.' : ''}`);
     }
     try {
       const id = `SD:${res.id}`;
