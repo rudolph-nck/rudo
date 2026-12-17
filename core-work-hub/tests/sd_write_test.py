@@ -60,8 +60,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
             return self.reply(200, {"status": "success"})
         if self.path == "/app/itdesk/api/v3/requests":
             body = json.loads(f.get("input_data") or "{}").get("request", {})
-            if body.get("subcategory", {}).get("name") == "Wrong Sub":  # how Service Desk names the field it refused
-                return self.reply(400, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"status_code": 4001, "field": "subcategory", "type": "failed", "message": "Invalid value"}]}})
+            if body.get("requester", {}).get("name") == "Bad Person":  # Service Desk's usual reply: a code and a field, no words
+                return self.reply(400, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"status_code": 4001, "field": "requester", "type": "failed"}]}})
+            if body.get("item", {}).get("name") == "No Such Item":
+                return self.reply(400, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"status_code": 4001, "field": "item", "type": "failed"}]}})
             if body.get("technician", {}).get("name") == "Nobody Here":
                 return self.reply(400, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"message": "Invalid technician"}]}})
             return self.reply(200, {"request": {"id": "160433000056599001", "display_id": "49001", "subject": body.get("subject")}})
@@ -99,7 +101,11 @@ class Fake(http.server.BaseHTTPRequestHandler):
                 {"id": "8", "technician": None}], "list_info": {"has_more_rows": False}})
         if "/api/v3/request_templates?" in self.path:
             return self.reply(200, {"request_templates": [{"id": "1", "name": "Default Request"}, {"id": "2", "name": "New Work"}]})
-        if "/api/v3/request_types?" in self.path or "/api/v3/categories?" in self.path or "/api/v3/statuses?" in self.path:
+        if "/api/v3/categories?" in self.path:
+            return self.reply(200, {"categories": [{"id": "3", "name": "Incident"}, {"id": "30", "name": "Core Systems"}], "list_info": {"has_more_rows": False}})
+        if "/api/v3/categories/30/subcategories?" in self.path:
+            return self.reply(200, {"subcategories": [{"id": "31", "name": "Symitar Quest"}, {"id": "32", "name": "Paveris"}], "list_info": {"has_more_rows": False}})
+        if "/api/v3/request_types?" in self.path or "/api/v3/statuses?" in self.path:
             return self.reply(200, {"x": [{"id": "3", "name": "Incident"}]})
         if "/requests/160433000056590070/notes?" in self.path:
             return self.reply(200, {"notes": [
@@ -284,8 +290,17 @@ try:
           "the incident form's fields go with the new ticket: requester, category, sub-category, item, technician")
     check(r.get("url", "").endswith("/app/itdesk/ui/requests/160433000056599001/details"), "the reply has the ticket's link to send the requester")
     c, r = api("POST", "/api/sd/create", {"subject": "Paveris file missing", "description": "x", "group": "Core Team", "under": "New Work",
-                                          "requester": "Jo Teller", "category": "Core Systems", "subcategory": "Wrong Sub"})
-    check(c != 200 and "Sub Category: Invalid value" in r.get("error", "") and "\u201cWrong Sub\u201d" in r.get("error", ""), "a refused create names the field and the value Service Desk didn't recognise")
+                                          "requester": "Jo Teller", "category": "core systems", "subcategory": "Pavris"})
+    check(c != 200 and "isn't a Sub Category of Core Systems" in r.get("error", "") and "Paveris" in r.get("error", ""), "a Sub Category that isn't under the Category is caught before sending, with the closest names")
+    c, r = api("POST", "/api/sd/create", {"subject": "Paveris file missing", "description": "x", "requester": "Jo Teller", "category": "Core Sytems", "subcategory": "Paveris"})
+    check(c != 200 and "no Category" in r.get("error", "") and "Core Systems" in r.get("error", ""), "an unknown Category says so and suggests the closest")
+    c, r = api("POST", "/api/sd/create", {"subject": "Paveris file missing", "description": "x", "requester": "Jo Teller", "category": "core systems", "subcategory": "paveris"})
+    made = [json.loads(s[2]["input_data"])["request"] for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
+    check(c == 200 and made[-1].get("category") == {"name": "Core Systems"} and made[-1].get("subcategory") == {"name": "Paveris"}, "names are sent as Service Desk spells them (any capitals typed)")
+    c, r = api("POST", "/api/sd/create", {"subject": "Paveris file missing", "description": "x", "requester": "Bad Person", "category": "Core Systems", "subcategory": "Paveris"})
+    check(c != 200 and "Requester: not a value Service Desk recognises" in r.get("error", "") and "\u201cBad Person\u201d" in r.get("error", ""), "a code-only refusal is put in words, naming the field and the value")
+    c, r = api("POST", "/api/sd/create", {"subject": "Paveris file missing", "description": "x", "requester": "Jo Teller", "category": "Core Systems", "subcategory": "Paveris", "item": "No Such Item"})
+    check(c == 200 and "Item" in r.get("note", ""), "an Item Service Desk won't take doesn't stop the ticket; it says so")
     c, r = api("POST", "/api/sd/create", {"subject": "x y z", "description": "x", "requester": "Jo Teller", "category": "<b>"})
     check(c == 400, "a bad category name is refused")
     c, r = api("POST", "/api/sd/create", {"subject": "<script>", "description": "x"})

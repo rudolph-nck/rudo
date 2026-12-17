@@ -952,6 +952,7 @@ class ServiceDesk:
         self.cb_last = 0.0
         self.tech_cache = {}  # group -> (time, [technicians seen on recent tickets])
         self.under_cache = {}  # "new work" -> (which field, the field to send)
+        self.cat_cache = {}  # "" -> Service Desk's categories; category id -> its sub-categories
         self.last_error = None
 
     # -- settings
@@ -1374,6 +1375,52 @@ class ServiceDesk:
         self.under_cache[key] = found
         return found
 
+    def _names(self, path):
+        """[(id, name)] from a Service Desk list (read-only, up to 300), or None if it can't be read."""
+        out = []
+        for page in range(3):
+            li = urllib.parse.quote(json.dumps({"list_info": {"row_count": 100, "start_index": 1 + page * 100}}))
+            try:
+                res = self.call("GET", f"{path}?input_data={li}", write=False) or {}
+            except Exception as e:  # noqa: BLE001
+                log(f"service desk: couldn't list {path.split('/')[0]} ({type(e).__name__})")
+                return None if not out else out
+            rows = next((v for v in res.values() if isinstance(v, list)), [])
+            out += [(str(r.get("id") or ""), str(r.get("name") or "")) for r in rows if isinstance(r, dict) and r.get("name")]
+            if not ((res.get("list_info") or {}).get("has_more_rows")):
+                break
+        return out
+
+    def check_category(self, category, subcategory):
+        """Before creating: the Category and Sub Category as Service Desk spells them, or a clear reason they
+        aren't there (with the closest names). If Service Desk's lists can't be read, the names go as typed."""
+        fixed = {}
+        if not category:
+            return fixed
+        cats = self.cat_cache.get("")
+        if cats is None:
+            cats = self._names("categories")
+            if cats is not None:
+                self.cat_cache[""] = cats
+        if not cats:
+            return fixed
+        hit = next(((i, n) for i, n in cats if n.strip().lower() == category.strip().lower()), None)
+        if not hit:
+            raise RuntimeError(f"Service Desk has no Category \u201c{category}\u201d. Closest: {_closest(category, [n for _, n in cats])}.")
+        fixed["category"] = hit[1]
+        if subcategory and hit[0]:
+            subs = self.cat_cache.get(hit[0])
+            if subs is None:
+                subs = self._names(f"categories/{hit[0]}/subcategories")
+                if subs is not None:
+                    self.cat_cache[hit[0]] = subs
+            if subs:
+                sh = next((n for _, n in subs if n.strip().lower() == subcategory.strip().lower()), None)
+                if not sh:
+                    raise RuntimeError(f"\u201c{subcategory}\u201d isn't a Sub Category of {hit[1]} in Service Desk. Closest: {_closest(subcategory, [n for _, n in subs])}.")
+                fixed["subcategory"] = sh
+        return fixed
+
     def ticket_url(self, rid):
         # Where people open the ticket (the same address works for the requester in the self-service portal).
         base = self.base_url()
@@ -1392,6 +1439,7 @@ class ServiceDesk:
         if form.get("requester"):
             r = form["requester"]
             base["requester"] = {"email_id": r} if SD_EMAIL.match(r) else {"name": r}
+        form = {**form, **self.check_category(form.get("category", ""), form.get("subcategory", ""))}
         for k in ("category", "subcategory", "item"):
             if form.get(k):
                 base[k] = {"name": form[k]}
@@ -1421,6 +1469,8 @@ class ServiceDesk:
             tries.append(({**base, "group": extras["group"]} if extras.get("group") else base,
                           f"created without {'the ' + placed + ', ' if placed else ''}technician or due date; Service Desk refused them"))
         tries.append((base, ("created with subject and description only; Service Desk refused the rest" if (extras or place) else lost.strip(" ()"))))
+        if base.get("item"):  # the Item is optional on the form: one that doesn't fit shouldn't stop the ticket
+            tries.append(({k: v for k, v in base.items() if k != "item"}, f"created without the Item \u201c{form['item']}\u201d; Service Desk didn't take it"))
         seen_bodies = []
         tries = [t for t in tries if not (t[0] in seen_bodies or seen_bodies.append(t[0]))]
         last = None
@@ -1473,6 +1523,15 @@ class ServiceDesk:
         techs = list(found.values())
         self.tech_cache[key] = (time.time(), techs)
         return techs
+
+
+def _closest(name, names, n=4):
+    """A few names that look like `name` (for a "did you mean" hint)."""
+    import difflib
+    key = (name or "").lower()
+    pick = difflib.get_close_matches(key, [x.lower() for x in names], n=n, cutoff=0.3)
+    found = [next(x for x in names if x.lower() == p) for p in pick] or [x for x in names if key[:3] and x.lower().startswith(key[:3])][:n]
+    return ", ".join(found) if found else "none close; check the spelling in Service Desk"
 
 
 def _norm_name(s):
@@ -1547,6 +1606,12 @@ SD_FIELD_LABEL = {"requester": "Requester", "category": "Category", "subcategory
                   "priority": "Priority", "urgency": "Urgency", "level": "Level", "mode": "Mode", "site": "Site",
                   "due_by_time": "Due by"}
 
+# Service Desk's per-field codes (v3 API) in plain words.
+SD_CODE_TEXT = {"4001": "not a value Service Desk recognises", "4002": "you're not allowed to set it",
+                "4003": "not allowed here", "4005": "not a valid value", "4007": "not found in Service Desk",
+                "4008": "matches more than one (use the exact name or the email)", "4009": "can't be set on a new ticket",
+                "4012": "required by Service Desk but missing", "4014": "too long", "4016": "not allowed for this template"}
+
 
 def sd_error_text(code, body):
     """Service Desk's own message, briefly: e.g. 'You don't have permission' or 'Invalid input'."""
@@ -1560,7 +1625,9 @@ def sd_error_text(code, body):
         for m in msgs:
             if not isinstance(m, dict):
                 continue
-            text = m.get("message") or m.get("type") or ""
+            text = m.get("message") or ""
+            if not text or text.lower() == "failed":  # Service Desk often sends only a code: say what it means
+                text = SD_CODE_TEXT.get(str(m.get("status_code")), "") or (f"refused (code {m['status_code']})" if m.get("status_code") else m.get("type") or "")
             fields = m.get("fields") or ([m["field"]] if m.get("field") else [])
             fields = [SD_FIELD_LABEL.get(str(f), str(f)) for f in fields if f]
             if fields:  # which field Service Desk didn't like, e.g. "Sub Category: Invalid value"
