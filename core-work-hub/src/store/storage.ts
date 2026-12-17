@@ -88,7 +88,7 @@ export interface ServiceDeskApi {
 }
 export interface SdHistoryItem { kind: 'note' | 'email' | 'change'; at: string; by: string; text: string; public?: boolean; subject?: string }
 export interface SdHistory { items: SdHistoryItem[]; missing: string[] }
-export interface SdOptions { groups: string[]; categories: string[]; subcategories?: string[] }
+export interface SdOptions { groups: string[]; categories: string[]; subcategories?: string[]; modes?: string[]; requestTypes?: string[]; serviceCategories?: string[]; statuses?: string[] }
 export interface SdCreate {
   subject: string;
   /** File it under this template / request type / category / status (the helper finds which). */
@@ -98,6 +98,11 @@ export interface SdCreate {
   category?: string;
   subcategory?: string;
   item?: string;
+  /** Fields Service Desk itself requires on a new request (by name). */
+  mode?: string;
+  request_type?: string;
+  service_category?: string;
+  status?: string;
   description: string;
   group?: string;
   tech?: { id?: string; email?: string; name?: string };
@@ -354,13 +359,14 @@ export class DemoStore implements HubStore {
     setStatus: async (rid, status, resolution) => { demoSdLog.push({ action: 'status', rid, text: resolution ? `${status}: ${resolution}` : status }); },
     options: async (category) => ({
       groups: ['Core Team', 'IT Core', 'Service Desk Team'],
+      modes: ['E-Mail', 'Phone Call', 'Web Form'], requestTypes: ['Incident', 'Service Request'], serviceCategories: ['Core Banking', 'IT Services'], statuses: ['Closed', 'On Hold', 'Open'],
       categories: ['Core Systems', 'Hardware', 'Software'],
       ...(category ? { subcategories: category.toLowerCase() === 'core systems' ? ['Paveris', 'Symitar Quest'] : [] } : {}),
     }),
     create: async (req) => {
       if (/^REFUSE/.test(req.subject)) throw new Error('Requester “Nobody Real” isn’t in Service Desk'); // for tests: a refusal must show
       const id = String(49000 + demoSdLog.filter((x) => x.action === 'create').length);
-      demoSdLog.push({ action: 'create', rid: '9' + id, text: `${req.subject} → ${req.tech?.name ?? req.tech?.email ?? 'no technician'}`, group: req.group, under: req.under, requester: req.requester, category: req.category, subcategory: req.subcategory } as never);
+      demoSdLog.push({ action: 'create', rid: '9' + id, text: `${req.subject} → ${req.tech?.name ?? req.tech?.email ?? 'no technician'}`, group: req.group, under: req.under, requester: req.requester, category: req.category, subcategory: req.subcategory, mode: req.mode, request_type: req.request_type, service_category: req.service_category, status: req.status } as never);
       return { rid: '9' + id, id, url: `https://servicedesk.example.com/app/itdesk/ui/requests/9${id}/details`, ...(req.under ? { under: 'template' } : {}) };
     },
   };

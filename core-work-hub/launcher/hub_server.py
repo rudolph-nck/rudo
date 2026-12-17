@@ -586,7 +586,7 @@ def make_handler(hub, port):
                     under = under if (0 < len(under) <= 100 and SD_NAME.match(under)) else ""
                     # The incident form's fields: requester (name or email), category, sub-category, item. Names only.
                     form = {}
-                    for k in ("requester", "category", "subcategory", "item"):
+                    for k in ("requester", "category", "subcategory", "item", "mode", "request_type", "service_category", "status"):
                         v = str(req.get(k) or "").strip()
                         if not v:
                             continue
@@ -1413,11 +1413,27 @@ class ServiceDesk:
     def options(self, category=""):
         """Group, category and (for a category) sub-category names as Service Desk has them, for the form's lists."""
         cats = self._cached("", "categories")
-        out = {"groups": sorted({n for _, n in self._cached("groups", "groups")}, key=str.lower), "categories": sorted({n for _, n in cats}, key=str.lower)}
+        names = lambda path: sorted({n for _, n in self._cached(path, path)}, key=str.lower)  # noqa: E731
+        out = {"groups": names("groups"), "categories": sorted({n for _, n in cats}, key=str.lower),
+               "modes": names("modes"), "requestTypes": names("request_types"), "serviceCategories": names("service_categories"), "statuses": names("statuses")}
         if category:
             cid = next((i for i, n in cats if n.strip().lower() == category.strip().lower()), "")
             out["subcategories"] = sorted({n for _, n in self._cached(cid, f"categories/{cid}/subcategories")}, key=str.lower) if cid else []
         return out
+
+    def check_name(self, field, path, value, required=True):
+        """A name for `field` as Service Desk spells it. Unknown: an error with the closest names if the person
+        chose it, else nothing (a default that isn't there is left out). Lists unreadable: the value as given."""
+        if not value:
+            return ""
+        names = self._cached(path, path)
+        if not names:
+            return value
+        hit = next((n for _, n in names if n.strip().lower() == value.strip().lower()), None)
+        if hit or not required:
+            return hit or ""
+        label = SD_FIELD_LABEL.get(field, field.replace("_", " ").title())
+        raise RuntimeError(f"Service Desk has no {label} \u201c{value}\u201d. Closest: {_closest(value, [n for _, n in names])}.")
 
     def check_group(self, group):
         """The group as Service Desk spells it, or a clear reason it isn't there (with the closest names).
@@ -1482,10 +1498,18 @@ class ServiceDesk:
         for k in ("category", "subcategory", "item"):
             if form.get(k):
                 base[k] = {"name": form[k]}
+        # Fields Service Desk itself requires on a new request (mode, request type, service category, status):
+        # as Service Desk spells them, with the usual defaults when the form left one empty.
+        for k, path, default in (("mode", "modes", "Web Form"), ("request_type", "request_types", "Incident"),
+                                 ("service_category", "service_categories", ""), ("status", "statuses", "Open")):
+            v = self.check_name(k, path, form.get(k) or default, required=bool(form.get(k)))
+            if v:
+                base[k] = {"name": v}
         extras = {}
         if group:
+            # Service Desk requires the group too, so it is never dropped from the tries below.
             group = self.check_group(group)
-            extras["group"] = {"name": group}
+            base["group"] = {"name": group}
         if tid or email or name:
             extras["technician"] = {"id": tid} if tid else {"email_id": email} if email else {"name": name}
         if due:
@@ -1501,14 +1525,11 @@ class ServiceDesk:
         tries = []
         if extras or place:
             tries.append(({**base, **place, **extras}, lost.strip(" ()")))
-        if place and extras.get("group"):
-            tries.append(({**base, **place, "group": extras["group"]}, "created without technician/due date; Service Desk refused them"))
+        if place and extras:
+            tries.append(({**base, **place}, "created without the technician/due date; Service Desk refused them"))
         if place:
-            tries.append(({**base, **place}, "created without group/technician/due date; Service Desk refused them"))
-        if extras:
-            tries.append(({**base, "group": extras["group"]} if extras.get("group") else base,
-                          f"created without {'the ' + placed + ', ' if placed else ''}technician or due date; Service Desk refused them"))
-        tries.append((base, ("created with subject and description only; Service Desk refused the rest" if (extras or place) else lost.strip(" ()"))))
+            tries.append(({**base, **extras}, f"not filed under \u201c{under}\u201d; Service Desk refused it"))
+        tries.append((base, ("created without the technician/due date" + (f" and not filed under \u201c{under}\u201d" if place else "") + "; Service Desk refused them") if (extras or place) else lost.strip(" ()")))
         if base.get("item"):  # the Item is optional on the form: one that doesn't fit shouldn't stop the ticket
             tries.append(({k: v for k, v in base.items() if k != "item"}, f"created without the Item \u201c{form['item']}\u201d; Service Desk didn't take it"))
         seen_bodies = []
@@ -1646,7 +1667,7 @@ SD_FIELD_LABEL = {"requester": "Requester", "category": "Category", "subcategory
                   "subject": "Subject", "description": "Description", "group": "Group", "technician": "Technician",
                   "template": "Template", "request_type": "Request type", "status": "Status", "impact": "Impact",
                   "priority": "Priority", "urgency": "Urgency", "level": "Level", "mode": "Mode", "site": "Site",
-                  "due_by_time": "Due by"}
+                  "due_by_time": "Due by", "service_category": "Service category"}
 
 # Service Desk's per-field codes (v3 API) in plain words.
 SD_CODE_TEXT = {"4001": "not a value Service Desk recognises", "4002": "you're not allowed to set it",

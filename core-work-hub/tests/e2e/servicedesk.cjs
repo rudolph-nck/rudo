@@ -92,6 +92,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await nt.getByLabel(/Requester name/).fill('Jo Teller');
   await nt.getByLabel(/^Category/).fill('Core Systems');
   await nt.getByLabel(/Sub Category/).fill('Symitar Quest');
+  check(await nt.getByLabel('Request type').inputValue() === 'Incident' && await nt.getByLabel('Mode').inputValue() === 'Web Form' && await nt.getByLabel('Status').inputValue() === 'Open', 'Service Desk’s required fields start on Incident, Web Form and Open');
+  await nt.getByLabel('Service category').selectOption('IT Services');
   await nt.getByLabel(/Subject/).fill('REFUSE this one');
   await nt.locator('[data-testid=new-ticket-save]').click(); await p.waitForTimeout(400);
   check(/Service Desk didn’t create it: Requester “Nobody Real”/.test(await nt.locator('[data-testid=new-ticket-error]').innerText()) && await nt.locator('[data-testid=new-ticket]').count() === 1, 'when Service Desk refuses, the reason shows in the dialog and the form stays filled in');
@@ -100,7 +102,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/Intake/.test(await nt.locator('[data-testid=new-ticket]').innerText()) && !/Grade it now/.test(await nt.innerText()), 'an analyst can’t grade: it goes to Intake');
   await nt.locator('[data-testid=new-ticket-save]').click(); await p.waitForTimeout(500);
   const made = (await sdLog()).filter((x) => x.action === 'create').pop();
-  check(made && made.under === 'New Work' && made.requester === 'Jo Teller' && made.category === 'Core Systems' && made.subcategory === 'Symitar Quest', 'it is created in Service Desk with the form’s fields, under New Work');
+  check(made && made.service_category === 'IT Services' && made.mode === 'Web Form' && made.request_type === 'Incident' && made.status === 'Open' && made.under === 'New Work' && made.requester === 'Jo Teller' && made.category === 'Core Systems' && made.subcategory === 'Symitar Quest', 'it is created in Service Desk with the form’s fields, under New Work');
   const done = p.locator('[data-testid=new-ticket-done]');
   check(/ui\/requests\/9\d+\/details/.test(await done.getByLabel('Ticket link').inputValue()) && /Hi Jo,[\s\S]*ticket #\d+[\s\S]*ui\/requests/.test(await done.getByLabel('Message for the requester').inputValue()), 'then it gives the link and a message to send the requester');
   await p.keyboard.press('Escape');
@@ -116,6 +118,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await ng.getByLabel(/Requester name/).fill('pat.member.services@corp.example');
   await ng.getByLabel(/^Category/).fill('Core Systems');
   await ng.getByLabel(/Sub Category/).fill('Symitar Quest');
+  check(await ng.getByLabel('Service category').inputValue() === 'IT Services', 'the last service category is remembered');
   await ng.getByLabel(/Subject/).fill('Batch posting job failed overnight');
   check(/Grade it now/.test(await ng.innerText()), 'Nick can grade it in the same form');
   await ng.getByRole('radio', { name: 'Support' }).click();

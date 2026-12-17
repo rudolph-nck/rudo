@@ -1,6 +1,6 @@
 // A new Service Desk ticket made from the hub, with the fields of the team's incident form, graded on the spot
 // (by whoever can grade) so it skips Intake, and a link + message to send the requester once it's made.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { SdOptions } from '../store/storage';
 import { useHub } from '../store/hub';
 import { findPerson, systemForCategory } from '../model/logic';
@@ -28,6 +28,24 @@ async function copy(text: string, what: string) {
   try { await navigator.clipboard.writeText(text); toast(`${what} copied.`); } catch { toast('Copy failed: select the text and copy it.'); }
 }
 
+const SDF_KEY = 'cwh.newTicket.sdFields';
+
+/** One of Service Desk's required fields: its own list when the helper could read it, else a text box. */
+function SdPick({ label, value, list, onChange, req }: { label: string; value: string; list?: string[]; onChange: (v: string) => void; req: ReactNode }) {
+  return (
+    <label className="field"><span>{label} {req}</span>
+      {list?.length ? (
+        <select className="input" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+          <option value="">Pick…</option>
+          {list.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+      ) : (
+        <input className="input" value={value} onChange={(e) => onChange(e.target.value)} maxLength={100} aria-label={label} />
+      )}
+    </label>
+  );
+}
+
 export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTitle?: string; onClose: () => void; onBack?: () => void }) {
   const { state, commit, grader, me } = useHub();
   const sd = useSd();
@@ -40,6 +58,11 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
   const [subject, setSubject] = useState(initialTitle ?? '');
   const [description, setDescription] = useState(TICKET_TEMPLATE);
   const [group, setGroup] = useState(teamGroup(state) ?? '');
+  // Service Desk's own required fields. The last choices are remembered on this PC.
+  const [sdf, setSdf] = useState<{ mode: string; request_type: string; service_category: string; status: string }>(() => {
+    const d = { mode: 'Web Form', request_type: 'Incident', service_category: '', status: 'Open' };
+    try { return { ...d, ...JSON.parse(localStorage.getItem(SDF_KEY) ?? '{}') }; } catch { return d; }
+  });
   const [grading, setGrading] = useState(grader);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -61,8 +84,11 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
   }, [sd.api, category]);
   // Once Service Desk's groups are known, use its spelling of the default (or leave it blank to pick).
   useEffect(() => {
-    if (!opts?.groups.length) return;
-    setGroup((g) => opts.groups.find((x) => x.toLowerCase() === g.trim().toLowerCase()) ?? '');
+    if (!opts) return;
+    if (opts.groups.length) setGroup((g) => opts.groups.find((x) => x.toLowerCase() === g.trim().toLowerCase()) ?? '');
+    // Snap the remembered/default choices to Service Desk's spelling; blank if it doesn't have them.
+    const fit = (v: string, list?: string[]) => (list?.length ? list.find((x) => x.toLowerCase() === v.trim().toLowerCase()) ?? (list.length === 1 ? list[0] : '') : v);
+    setSdf((f) => ({ mode: fit(f.mode, opts.modes), request_type: fit(f.request_type, opts.requestTypes), service_category: fit(f.service_category, opts.serviceCategories), status: fit(f.status, opts.statuses) }));
   }, [opts]);
 
   // Suggestions from tickets the sync has seen, plus Service Desk's lists (it checks the names when it saves).
@@ -86,7 +112,8 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
 
   const missing = [
     !requester.trim() && 'Requester name', !category.trim() && 'Category', !subcategory.trim() && 'Sub Category',
-    subject.trim().length <= 2 && 'Subject', !description.trim() && 'Description', !group.trim() && 'Group',
+    subject.trim().length <= 2 && 'Subject', !description.trim() && 'Description',
+    !sdf.request_type.trim() && 'Request type', !sdf.service_category.trim() && 'Service category', !sdf.mode.trim() && 'Mode', !sdf.status.trim() && 'Status', !group.trim() && 'Group',
     grading && !grade && 'the grade (bucket and the three scores)',
   ].filter(Boolean) as string[];
 
@@ -110,6 +137,10 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
         category: category.trim(),
         subcategory: subcategory.trim(),
         item: sdItem.trim() || undefined,
+        mode: sdf.mode.trim(),
+        request_type: sdf.request_type.trim(),
+        service_category: sdf.service_category.trim(),
+        status: sdf.status.trim(),
         tech: owner ? { id: techIdFor(state, owner.username), email: owner.email, name: owner.sdName || owner.name } : undefined,
       });
     } catch (e) {
@@ -119,6 +150,7 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
       return setErr(`Service Desk didn’t create it: ${m}${/error \d+: failed\.$/.test(m) ? ' The desktop helper looks out of date: run “Restart Core Work Hub”, then try again.' : ''}`);
     }
     try {
+      try { localStorage.setItem(SDF_KEY, JSON.stringify(sdf)); } catch { /* not remembered: fine */ }
       const id = `SD:${res.id}`;
       // In the hub: the ticket's metadata only (no description), graded and in To Do, or in Intake for grading.
       const events: NewEvent[] = [
@@ -213,6 +245,14 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
         <label className="field"><span>Description {req} <span className="muted">(no member data)</span></span>
           <textarea className="input" rows={9} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={20000} aria-label="Description" />
         </label>
+        <div className="grid2">
+          <SdPick label="Request type" value={sdf.request_type} list={opts?.requestTypes} onChange={(v) => setSdf({ ...sdf, request_type: v })} req={req} />
+          <SdPick label="Service category" value={sdf.service_category} list={opts?.serviceCategories} onChange={(v) => setSdf({ ...sdf, service_category: v })} req={req} />
+        </div>
+        <div className="grid2">
+          <SdPick label="Mode" value={sdf.mode} list={opts?.modes} onChange={(v) => setSdf({ ...sdf, mode: v })} req={req} />
+          <SdPick label="Status" value={sdf.status} list={opts?.statuses} onChange={(v) => setSdf({ ...sdf, status: v })} req={req} />
+        </div>
         <label className="field"><span>Group {req}</span>
           {opts?.groups.length ? (
             // A real list from Service Desk (a typed name that isn't a Service Desk group is what made creates fail).
