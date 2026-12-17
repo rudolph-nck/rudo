@@ -374,6 +374,17 @@ def make_handler(hub, port):
                         return self.json(502, {"error": str(e)})
                     log(f"service desk: read history of {rid} ({len(h['items'])} entries)")
                     return self.json(200, h)
+                if url.path == "/api/sd/options":
+                    # Names for the new ticket form's lists (groups, categories, a category's sub-categories). Read-only.
+                    cat = (q.get("category") or [""])[0]
+                    if cat and not (len(cat) <= 100 and SD_NAME.match(cat)):
+                        return self.json(400, {"error": "not a category name"})
+                    try:
+                        return self.json(200, hub.sd.options(cat))
+                    except PermissionError as e:
+                        return self.json(409, {"error": str(e)})
+                    except Exception as e:  # noqa: BLE001
+                        return self.json(502, {"error": str(e)})
                 if url.path == "/api/teams-status":
                     return self.json(200, {"configured": bool(teams_webhook()), "file": TEAMS_FILE})
                 if url.path == "/api/import":
@@ -1391,6 +1402,34 @@ class ServiceDesk:
                 break
         return out
 
+    def _cached(self, key, path):
+        hit = self.cat_cache.get(key)
+        if hit is None:
+            hit = self._names(path)
+            if hit is not None:
+                self.cat_cache[key] = hit
+        return hit or []
+
+    def options(self, category=""):
+        """Group, category and (for a category) sub-category names as Service Desk has them, for the form's lists."""
+        cats = self._cached("", "categories")
+        out = {"groups": sorted({n for _, n in self._cached("groups", "groups")}, key=str.lower), "categories": sorted({n for _, n in cats}, key=str.lower)}
+        if category:
+            cid = next((i for i, n in cats if n.strip().lower() == category.strip().lower()), "")
+            out["subcategories"] = sorted({n for _, n in self._cached(cid, f"categories/{cid}/subcategories")}, key=str.lower) if cid else []
+        return out
+
+    def check_group(self, group):
+        """The group as Service Desk spells it, or a clear reason it isn't there (with the closest names).
+        If Service Desk's group list can't be read, the name goes as typed."""
+        groups = self._cached("groups", "groups")
+        if not groups:
+            return group
+        hit = next((n for _, n in groups if n.strip().lower() == group.strip().lower()), None)
+        if not hit:
+            raise RuntimeError(f"Service Desk has no Group \u201c{group}\u201d. Closest: {_closest(group, [n for _, n in groups])}.")
+        return hit
+
     def check_category(self, category, subcategory):
         """Before creating: the Category and Sub Category as Service Desk spells them, or a clear reason they
         aren't there (with the closest names). If Service Desk's lists can't be read, the names go as typed."""
@@ -1445,6 +1484,7 @@ class ServiceDesk:
                 base[k] = {"name": form[k]}
         extras = {}
         if group:
+            group = self.check_group(group)
             extras["group"] = {"name": group}
         if tid or email or name:
             extras["technician"] = {"id": tid} if tid else {"email_id": email} if email else {"name": name}

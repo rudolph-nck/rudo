@@ -81,11 +81,14 @@ export interface ServiceDeskApi {
   setStatus(rid: string, status: string, resolution?: string): Promise<{ status?: string } | void>;
   /** The ticket's notes, emails and changes, read live from Service Desk (shown only, never saved). */
   history?(rid: string): Promise<SdHistory>;
+  /** Group, category and a category's sub-category names as Service Desk has them (for the new ticket form). */
+  options?(category?: string): Promise<SdOptions>;
   /** Create a ticket (routine work), as the signed-in person. Returns its internal ID and ticket number. */
   create?(req: SdCreate): Promise<{ rid: string; id: string; note?: string; /** Which kind of Service Desk field "under" turned out to be. */ under?: string; /** The ticket's address in Service Desk. */ url?: string }>;
 }
 export interface SdHistoryItem { kind: 'note' | 'email' | 'change'; at: string; by: string; text: string; public?: boolean; subject?: string }
 export interface SdHistory { items: SdHistoryItem[]; missing: string[] }
+export interface SdOptions { groups: string[]; categories: string[]; subcategories?: string[] }
 export interface SdCreate {
   subject: string;
   /** File it under this template / request type / category / status (the helper finds which). */
@@ -349,6 +352,11 @@ export class DemoStore implements HubStore {
       ] };
     },
     setStatus: async (rid, status, resolution) => { demoSdLog.push({ action: 'status', rid, text: resolution ? `${status}: ${resolution}` : status }); },
+    options: async (category) => ({
+      groups: ['Core Team', 'IT Core', 'Service Desk Team'],
+      categories: ['Core Systems', 'Hardware', 'Software'],
+      ...(category ? { subcategories: category.toLowerCase() === 'core systems' ? ['Paveris', 'Symitar Quest'] : [] } : {}),
+    }),
     create: async (req) => {
       if (/^REFUSE/.test(req.subject)) throw new Error('Requester “Nobody Real” isn’t in Service Desk'); // for tests: a refusal must show
       const id = String(49000 + demoSdLog.filter((x) => x.action === 'create').length);
@@ -591,6 +599,11 @@ export class LauncherStore implements HubStore {
     assign: async (rid, tech) => this.sdPost('assign', { rid, id: tech.id, email: tech.email, name: tech.name, group: tech.group }),
     categorize: async (rid, n) => this.sdPost('categorize', { rid, category: n.category, subcategory: n.subcategory, item: n.item }),
     setStatus: async (rid, status, resolution) => this.sdPost('status', { rid, status, resolution }),
+    options: async (category) => {
+      const r = await this.call('/api/sd/options' + (category ? '?category=' + encodeURIComponent(category) : ''));
+      if (!r.ok) throw new Error(r.status === 404 ? 'The desktop helper is older than this hub: restart it.' : 'Service Desk didn’t send its lists');
+      return (await r.json()) as SdOptions;
+    },
     history: async (rid) => {
       const r = await this.call('/api/sd/history?rid=' + encodeURIComponent(rid));
       const j = await r.json().catch(() => ({}));

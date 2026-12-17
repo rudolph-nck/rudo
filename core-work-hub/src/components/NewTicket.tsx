@@ -1,6 +1,7 @@
 // A new Service Desk ticket made from the hub, with the fields of the team's incident form, graded on the spot
 // (by whoever can grade) so it skips Intake, and a link + message to send the requester once it's made.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { SdOptions } from '../store/storage';
 import { useHub } from '../store/hub';
 import { findPerson, systemForCategory } from '../model/logic';
 import { maskNumbers } from '../model/csv';
@@ -44,17 +45,37 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
   const [err, setErr] = useState('');
   const [made, setMade] = useState<{ id: string; url: string; note?: string; graded: boolean } | null>(null);
 
-  // Suggestions from tickets the sync has seen (Service Desk checks the names when it saves).
+  // Service Desk's own lists (groups, categories, the category's sub-categories), when the helper can read them.
+  const [opts, setOpts] = useState<SdOptions>();
+  const [subOpts, setSubOpts] = useState<string[]>();
+  useEffect(() => {
+    let live = true;
+    sd.api?.options?.().then((o) => live && setOpts(o), () => undefined);
+    return () => { live = false; };
+  }, [sd.api]);
+  useEffect(() => {
+    let live = true;
+    setSubOpts(undefined);
+    if (category.trim()) sd.api?.options?.(category.trim()).then((o) => live && setSubOpts(o.subcategories), () => undefined);
+    return () => { live = false; };
+  }, [sd.api, category]);
+  // Once Service Desk's groups are known, use its spelling of the default (or leave it blank to pick).
+  useEffect(() => {
+    if (!opts?.groups.length) return;
+    setGroup((g) => opts.groups.find((x) => x.toLowerCase() === g.trim().toLowerCase()) ?? '');
+  }, [opts]);
+
+  // Suggestions from tickets the sync has seen, plus Service Desk's lists (it checks the names when it saves).
   const lists = useMemo(() => {
     const sd = snap.filter((t) => t.source === 'SD');
     return {
       requesters: uniq(sd.map((t) => t.requester)).slice(0, 400),
-      categories: uniq(sd.map((t) => t.category)),
-      subs: uniq(sd.filter((t) => !category || t.category === category).map((t) => t.subcategory)),
+      categories: uniq([...(opts?.categories ?? []), ...sd.map((t) => t.category)]),
+      subs: uniq([...(subOpts ?? []), ...sd.filter((t) => !category || t.category === category).map((t) => t.subcategory)]),
       items: uniq(sd.filter((t) => (!category || t.category === category) && (!subcategory || t.subcategory === subcategory)).map((t) => t.sd_item)),
       groups: uniq(sd.map((t) => t.group)),
     };
-  }, [snap, category, subcategory]);
+  }, [snap, category, subcategory, opts, subOpts]);
 
   // A stand-in card for the grading form (the system follows the sub-category, as it does for synced tickets).
   const system = systemForCategory(state.config, subcategory, sdItem, category);
@@ -193,8 +214,18 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
           <textarea className="input" rows={9} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={20000} aria-label="Description" />
         </label>
         <label className="field"><span>Group {req}</span>
-          <input className="input" list="nt-grp" value={group} onChange={(e) => setGroup(e.target.value)} maxLength={100} />
-          <datalist id="nt-grp">{lists.groups.map((x) => <option key={x} value={x} />)}</datalist>
+          {opts?.groups.length ? (
+            // A real list from Service Desk (a typed name that isn't a Service Desk group is what made creates fail).
+            <select className="input" value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group">
+              <option value="">Pick the group…</option>
+              {opts.groups.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          ) : (
+            <>
+              <input className="input" list="nt-grp" value={group} onChange={(e) => setGroup(e.target.value)} maxLength={100} aria-label="Group" />
+              <datalist id="nt-grp">{lists.groups.map((x) => <option key={x} value={x} />)}</datalist>
+            </>
+          )}
         </label>
         {grader ? (
           <section className="stack" style={{ gap: 8 }}>

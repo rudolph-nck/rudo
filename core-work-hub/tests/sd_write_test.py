@@ -101,6 +101,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
                 {"id": "8", "technician": None}], "list_info": {"has_more_rows": False}})
         if "/api/v3/request_templates?" in self.path:
             return self.reply(200, {"request_templates": [{"id": "1", "name": "Default Request"}, {"id": "2", "name": "New Work"}]})
+        if "/api/v3/groups?" in self.path:
+            return self.reply(200, {"groups": [{"id": "77", "name": "IT Core"}, {"id": "78", "name": "Service Desk Team"}], "list_info": {"has_more_rows": False}})
         if "/api/v3/categories?" in self.path:
             return self.reply(200, {"categories": [{"id": "3", "name": "Incident"}, {"id": "30", "name": "Core Systems"}], "list_info": {"has_more_rows": False}})
         if "/api/v3/categories/30/subcategories?" in self.path:
@@ -301,6 +303,13 @@ try:
     check(c != 200 and "Requester: not a value Service Desk recognises" in r.get("error", "") and "\u201cBad Person\u201d" in r.get("error", ""), "a code-only refusal is put in words, naming the field and the value")
     c, r = api("POST", "/api/sd/create", {"subject": "Paveris file missing", "description": "x", "requester": "Jo Teller", "category": "Core Systems", "subcategory": "Paveris", "item": "No Such Item"})
     check(c == 200 and "Item" in r.get("note", ""), "an Item Service Desk won't take doesn't stop the ticket; it says so")
+    c, r = api("POST", "/api/sd/create", {"subject": "Paveris file missing", "description": "x", "group": "Core Team", "requester": "Jo Teller", "category": "Core Systems", "subcategory": "Paveris"})
+    check(c != 200 and "no Group \u201cCore Team\u201d" in r.get("error", "") and "IT Core" in r.get("error", ""), "a Group that isn't in Service Desk is caught before sending, with the closest names")
+    c, r = api("POST", "/api/sd/create", {"subject": "Paveris file missing", "description": "x", "group": "it core", "requester": "Jo Teller", "category": "Core Systems", "subcategory": "Paveris"})
+    made = [json.loads(s[2]["input_data"])["request"] for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
+    check(c == 200 and made[-1].get("group") == {"name": "IT Core"}, "the group is sent as Service Desk spells it")
+    c, r = api("GET", "/api/sd/options?category=core%20systems")
+    check(c == 200 and r.get("groups") == ["IT Core", "Service Desk Team"] and "Core Systems" in r.get("categories", []) and r.get("subcategories") == ["Paveris", "Symitar Quest"], "the form gets Service Desk's groups, categories and the category's sub-categories")
     c, r = api("POST", "/api/sd/create", {"subject": "x y z", "description": "x", "requester": "Jo Teller", "category": "<b>"})
     check(c == 400, "a bad category name is refused")
     c, r = api("POST", "/api/sd/create", {"subject": "<script>", "description": "x"})

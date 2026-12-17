@@ -96,6 +96,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await nt.locator('[data-testid=new-ticket-save]').click(); await p.waitForTimeout(400);
   check(/Service Desk didn’t create it: Requester “Nobody Real”/.test(await nt.locator('[data-testid=new-ticket-error]').innerText()) && await nt.locator('[data-testid=new-ticket]').count() === 1, 'when Service Desk refuses, the reason shows in the dialog and the form stays filled in');
   await nt.getByLabel(/Subject/).fill('Teller drawer won’t open at Branch 2');
+  check(await nt.locator('select[aria-label=Group] option').count() >= 3, 'Group is a list of Service Desk’s own groups');
   check(/Intake/.test(await nt.locator('[data-testid=new-ticket]').innerText()) && !/Grade it now/.test(await nt.innerText()), 'an analyst can’t grade: it goes to Intake');
   await nt.locator('[data-testid=new-ticket-save]').click(); await p.waitForTimeout(500);
   const made = (await sdLog()).filter((x) => x.action === 'create').pop();
