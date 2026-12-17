@@ -27,7 +27,7 @@ async function copy(text: string, what: string) {
   try { await navigator.clipboard.writeText(text); toast(`${what} copied.`); } catch { toast('Copy failed: select the text and copy it.'); }
 }
 
-export function NewSdTicketDialog({ initialTitle, onClose }: { initialTitle?: string; onClose: () => void }) {
+export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTitle?: string; onClose: () => void; onBack?: () => void }) {
   const { state, commit, grader, me } = useHub();
   const sd = useSd();
   const snap = state.snapshot?.items ?? [];
@@ -151,6 +151,15 @@ export function NewSdTicketDialog({ initialTitle, onClose }: { initialTitle?: st
     <Modal open onClose={onClose} title="New Service Desk ticket"
       footer={<>{err && <span className="danger-text grow" role="alert" data-testid="new-ticket-error" style={{ fontWeight: 600, fontSize: 13 }}>{err}</span>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy} onClick={save} data-testid="new-ticket-save">{busy ? 'Creating…' : grading ? 'Create, graded' : 'Create and send to Intake'}</button></>}>
       <div className="stack" data-testid="new-ticket">
+        {onBack && (
+          <label className="field">
+            <span>Where it lives</span>
+            <select className="input" value="SDnew" onChange={(e) => e.target.value !== 'SDnew' && onBack()} aria-label="Where it lives">
+              <option value="SDnew">New Service Desk ticket (create it now)</option>
+              <option value="Hub">Hub only or Wrike task (back to New work)</option>
+            </select>
+          </label>
+        )}
         <p className="small muted" style={{ margin: 0 }}>Created in Service Desk under your name and filed under <strong>{newTicketUnder(state)}</strong>. Same fields as the incident form.</p>
         <label className="field"><span>Requester name {req}</span>
           <input className="input" list="nt-req" value={requester} onChange={(e) => setRequester(e.target.value)} placeholder="Name or email, as in Service Desk" maxLength={100} autoFocus />

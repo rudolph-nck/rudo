@@ -496,7 +496,7 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
     }
   };
   // A brand-new Service Desk ticket has its own form (the incident form's fields, grading, a link for the requester).
-  if (source === 'SDnew') return <NewSdTicketDialog initialTitle={title} onClose={onClose} />;
+  if (source === 'SDnew') return <NewSdTicketDialog initialTitle={title} onClose={onClose} onBack={() => setSource('Hub')} />;
   return (
     <Modal
       open
@@ -518,6 +518,17 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
           No ticket, no work: anything from email should be forwarded to Service Desk. Use this for projects, Wrike tasks, and calendar maintenance.
         </p>
       )}
+      {!parent && (
+        // First question. Service Desk tickets already come in by the sync, so there's no "existing ticket" choice.
+        <label className="field">
+          <span>Where it lives</span>
+          <select className="input" value={source} onChange={(e) => setSource(e.target.value as Source | 'SDnew')} aria-label="Where it lives">
+            {canCreate && <option value="SDnew">New Service Desk ticket (create it now)</option>}
+            <option value="Hub">Hub only (project, calendar maintenance)</option>
+            <option value="Wrike">Wrike task (entered by hand)</option>
+          </select>
+        </label>
+      )}
       <label className="field">
         <span>Title</span>
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus placeholder={parent ? 'A task that fits in a day' : 'What needs doing?'} />
@@ -525,15 +536,6 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
       {!parent && (
         <>
           <div className="grid2">
-            <label className="field">
-              <span>Where it lives</span>
-              <select className="input" value={source} onChange={(e) => setSource(e.target.value as Source | 'SDnew')} aria-label="Where it lives">
-                {canCreate && <option value="SDnew">New Service Desk ticket (create it now)</option>}
-                <option value="Hub">Hub only (project, calendar maintenance)</option>
-                <option value="Wrike">Wrike task (entered by hand)</option>
-                <option value="SD">Existing Service Desk ticket</option>
-              </select>
-            </label>
             <label className="field">
               <span>Suggested bucket (optional)</span>
               <select className="input" value={bucket} onChange={(e) => setBucket(e.target.value as Bucket | '')}>
@@ -546,10 +548,10 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
               </select>
             </label>
           </div>
-          {source !== 'Hub' && (
+          {source === 'Wrike' && (
             <div className="grid2">
               <label className="field">
-                <span>{source === 'SD' ? 'Ticket number' : 'Wrike task ID'}</span>
+                <span>Wrike task ID</span>
                 <input className="input" value={sourceId} onChange={(e) => setSourceId(e.target.value)} />
               </label>
               <label className="field">
