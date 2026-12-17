@@ -104,7 +104,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if "/api/v3/modes?" in self.path:
             return self.reply(200, {"modes": [{"id": "1", "name": "E-Mail"}, {"id": "2", "name": "Web Form"}], "list_info": {"has_more_rows": False}})
         if "/api/v3/service_categories?" in self.path:
-            return self.reply(200, {"service_categories": [{"id": "1", "name": "IT Services"}, {"id": "2", "name": "Core Banking"}], "list_info": {"has_more_rows": False}})
+            return self.reply(200, {"service_categories": [{"id": "1", "name": "IT Services"}, {"id": "2", "name": "Core Banking"}, {"id": "3", "name": "General Support Request"}], "list_info": {"has_more_rows": False}})
         if "/api/v3/statuses?" in self.path:
             return self.reply(200, {"statuses": [{"id": "1", "name": "Open"}, {"id": "2", "name": "Closed"}], "list_info": {"has_more_rows": False}})
         if "/api/v3/groups?" in self.path:
@@ -279,12 +279,12 @@ try:
     body = json.loads(made[-1][2]["input_data"])["request"] if made else {}
     check(c == 200 and r.get("rid") == "160433000056599001" and r.get("id") == "49001", "Create returns the new ticket's ID and number")
     check(body.get("group") == {"name": "IT Core"} and body.get("technician") == {"id": "160433000037182996"} and "due_by_time" in body and "&lt;VMs&gt;" in body.get("description", ""), "Create sends group, technician, due date and escaped text")
-    check(set(body) == {"subject", "description", "group", "technician", "due_by_time", "mode", "request_type", "status"}, "Create sends nothing else: " + ",".join(sorted(body)))
-    check(body.get("mode") == {"name": "Web Form"} and body.get("request_type") == {"name": "Incident"} and body.get("status") == {"name": "Open"}, "Service Desk's required mode, request type and status get the usual defaults")
+    check(set(body) == {"subject", "description", "group", "technician", "due_by_time", "mode", "request_type", "status", "service_category"}, "Create sends nothing else: " + ",".join(sorted(body)))
+    check(body.get("mode") == {"name": "Web Form"} and body.get("request_type") == {"name": "Incident"} and body.get("status") == {"name": "Open"} and body.get("service_category") == {"name": "General Support Request"}, "Service Desk's required fields get the defaults (Incident, General Support Request, Web Form, Open)")
     seen.clear()
     c, r = api("POST", "/api/sd/create", {"subject": "Routine: access review", "description": "x", "tech": {"name": "Nobody Here"}})
     made = [json.loads(s[2]["input_data"])["request"] for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
-    check(c == 200 and len(made) == 2 and set(made[-1]) == {"subject", "description", "mode", "request_type", "status"} and "without" in r.get("note", ""), "if Service Desk refuses the extras, it creates it without them and says so")
+    check(c == 200 and len(made) == 2 and set(made[-1]) == {"subject", "description", "mode", "request_type", "status", "service_category"} and "without" in r.get("note", ""), "if Service Desk refuses the extras, it creates it without them and says so")
     c, r = api("POST", "/api/sd/create", {"subject": "Replace the core switch", "description": "Plan it", "group": "IT Core", "under": "new work"})
     made = [json.loads(s[2]["input_data"])["request"] for s in seen if s[0] == "POST" and s[1] == "/app/itdesk/api/v3/requests"]
     check(c == 200 and made[-1].get("template") == {"name": "New Work"} and made[-1].get("group") == {"name": "IT Core"} and r.get("under") == "template", "a new ticket is filed under \u201cNew Work\u201d (found as a request template) in the team's group")
@@ -322,7 +322,7 @@ try:
     c, r = api("POST", "/api/sd/create", {"subject": "Paveris file missing", "description": "x", "group": "IT Core", "requester": "Jo Teller", "category": "Core Systems", "subcategory": "Paveris", "service_category": "Banking Stuff"})
     check(c != 200 and "no Service category" in r.get("error", "") and "Core Banking" in r.get("error", ""), "a service category that isn't in Service Desk says so, with the closest names")
     c, r = api("GET", "/api/sd/options?category=core%20systems")
-    check(c == 200 and r.get("groups") == ["IT Core", "Service Desk Team"] and "Core Systems" in r.get("categories", []) and r.get("subcategories") == ["Paveris", "Symitar Quest"] and r.get("serviceCategories") == ["Core Banking", "IT Services"] and r.get("modes") == ["E-Mail", "Web Form"] and r.get("statuses") == ["Closed", "Open"], "the form gets Service Desk's groups, categories and the category's sub-categories")
+    check(c == 200 and r.get("groups") == ["IT Core", "Service Desk Team"] and "Core Systems" in r.get("categories", []) and r.get("subcategories") == ["Paveris", "Symitar Quest"] and r.get("serviceCategories") == ["Core Banking", "General Support Request", "IT Services"] and r.get("modes") == ["E-Mail", "Web Form"] and r.get("statuses") == ["Closed", "Open"], "the form gets Service Desk's groups, categories and the category's sub-categories")
     c, r = api("POST", "/api/sd/create", {"subject": "x y z", "description": "x", "requester": "Jo Teller", "category": "<b>"})
     check(c == 400, "a bad category name is refused")
     c, r = api("POST", "/api/sd/create", {"subject": "<script>", "description": "x"})

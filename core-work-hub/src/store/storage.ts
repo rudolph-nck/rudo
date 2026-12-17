@@ -359,7 +359,7 @@ export class DemoStore implements HubStore {
     setStatus: async (rid, status, resolution) => { demoSdLog.push({ action: 'status', rid, text: resolution ? `${status}: ${resolution}` : status }); },
     options: async (category) => ({
       groups: ['Core Team', 'IT Core', 'Service Desk Team'],
-      modes: ['E-Mail', 'Phone Call', 'Web Form'], requestTypes: ['Incident', 'Service Request'], serviceCategories: ['Core Banking', 'IT Services'], statuses: ['Closed', 'On Hold', 'Open'],
+      modes: ['E-Mail', 'Phone Call', 'Web Form'], requestTypes: ['Incident', 'Service Request'], serviceCategories: ['Core Banking', 'General Support Request', 'IT Services'], statuses: ['Closed', 'On Hold', 'Open'],
       categories: ['Core Systems', 'Hardware', 'Software'],
       ...(category ? { subcategories: category.toLowerCase() === 'core systems' ? ['Paveris', 'Symitar Quest'] : [] } : {}),
     }),

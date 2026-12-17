@@ -1501,7 +1501,7 @@ class ServiceDesk:
         # Fields Service Desk itself requires on a new request (mode, request type, service category, status):
         # as Service Desk spells them, with the usual defaults when the form left one empty.
         for k, path, default in (("mode", "modes", "Web Form"), ("request_type", "request_types", "Incident"),
-                                 ("service_category", "service_categories", ""), ("status", "statuses", "Open")):
+                                 ("service_category", "service_categories", "General Support Request"), ("status", "statuses", "Open")):
             v = self.check_name(k, path, form.get(k) or default, required=bool(form.get(k)))
             if v:
                 base[k] = {"name": v}

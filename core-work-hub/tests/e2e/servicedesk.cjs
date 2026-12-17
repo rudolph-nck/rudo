@@ -92,7 +92,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await nt.getByLabel(/Requester name/).fill('Jo Teller');
   await nt.getByLabel(/^Category/).fill('Core Systems');
   await nt.getByLabel(/Sub Category/).fill('Symitar Quest');
-  check(await nt.getByLabel('Request type').inputValue() === 'Incident' && await nt.getByLabel('Mode').inputValue() === 'Web Form' && await nt.getByLabel('Status').inputValue() === 'Open', 'Service Desk’s required fields start on Incident, Web Form and Open');
+  check(await nt.getByLabel('Request type').inputValue() === 'Incident' && await nt.getByLabel('Mode').inputValue() === 'Web Form' && await nt.getByLabel('Status').inputValue() === 'Open' && await nt.getByLabel('Service category').inputValue() === 'General Support Request', 'Service Desk’s required fields start on Incident, General Support Request, Web Form and Open');
   await nt.getByLabel('Service category').selectOption('IT Services');
   await nt.getByLabel(/Subject/).fill('REFUSE this one');
   await nt.locator('[data-testid=new-ticket-save]').click(); await p.waitForTimeout(400);

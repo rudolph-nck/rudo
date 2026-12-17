@@ -60,7 +60,7 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
   const [group, setGroup] = useState(teamGroup(state) ?? '');
   // Service Desk's own required fields. The last choices are remembered on this PC.
   const [sdf, setSdf] = useState<{ mode: string; request_type: string; service_category: string; status: string }>(() => {
-    const d = { mode: 'Web Form', request_type: 'Incident', service_category: '', status: 'Open' };
+    const d = { mode: 'Web Form', request_type: 'Incident', service_category: 'General Support Request', status: 'Open' };
     try { return { ...d, ...JSON.parse(localStorage.getItem(SDF_KEY) ?? '{}') }; } catch { return d; }
   });
   const [grading, setGrading] = useState(grader);
