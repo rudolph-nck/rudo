@@ -60,6 +60,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
             return self.reply(200, {"status": "success"})
         if self.path == "/app/itdesk/api/v3/requests":
             body = json.loads(f.get("input_data") or "{}").get("request", {})
+            if body.get("subject") == "Server trouble":  # not a clear "no": the ticket may exist
+                return self.reply(500, {})
             if body.get("requester", {}).get("name") == "Bad Person":  # Service Desk's usual reply: a code and a field, no words
                 return self.reply(400, {"response_status": {"status_code": 4000, "status": "failed", "messages": [{"status_code": 4001, "field": "requester", "type": "failed"}]}})
             if body.get("item", {}).get("name") == "No Such Item":
@@ -327,11 +329,25 @@ try:
     check(c == 400, "a bad category name is refused")
     c, r = api("POST", "/api/sd/create", {"subject": "<script>", "description": "x"})
     check(c == 400, "Create refuses a bad subject")
+    before = len([1 for x in seen if x[0] == "POST" and x[1] == "/app/itdesk/api/v3/requests"])
+    c, r = api("POST", "/api/sd/create", {"subject": "Server trouble", "description": "x", "group": "IT Core", "requester": "Jo Teller", "category": "Core Systems", "subcategory": "Paveris", "technician": "Trey Clements", "item": "Printer"})
+    after = len([1 for x in seen if x[0] == "POST" and x[1] == "/app/itdesk/api/v3/requests"])
+    check(c != 200 and after - before == 1, "a server error on create is not sent again in other shapes (no duplicate tickets)")
     c, r = api("POST", "/api/sd/delete", {"rid": "123"})
     check(c == 404, "nothing outside the allowed actions (no delete, no pass-through)")
     json.dump({"people": [], "serviceDesk": {"writes": False}}, open(cfgp, "w"))
     c, r = api("POST", "/api/sd/note", {"rid": "123", "text": "x"})
     check(c == 409 and "turned off" in r["error"], "the team switch in hub-config.json turns writing off")
+    open(cfgp, "w").write('{"people": [], "serviceD')  # half-saved file
+    c, r = api("POST", "/api/sd/note", {"rid": "123", "text": "x"})
+    check(c == 409 and "turned off" in r["error"], "an unreadable hub-config.json keeps the last setting (writes stay off)")
+    c, r = api("PUT", "/api/file?name=hub-config.json", [])
+    check(c == 400, "hub-config.json can't be replaced by something that isn't a settings object")
+    req = urllib.request.Request(H + "/api/changes/append", data=(json.dumps({"type": "x", "note": "pasted\u2028from Word"}, ensure_ascii=False) + "\n").encode("utf-8"), method="POST", headers={"X-Hub-Key": key})
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        code = resp.status
+    saved = [l for l in open(os.path.join(folder, "changes", "wes.jsonl"), encoding="utf-8").read().split("\n") if l.strip()]
+    check(code == 200 and "\u2028" in json.loads(saved[-1])["note"], "pasted text with a line-separator character saves as one change")
     json.dump({"people": []}, open(cfgp, "w"))
     c, r = api("POST", "/api/sd/disconnect")
     c, st = api("GET", "/api/sd/status")

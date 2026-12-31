@@ -69,7 +69,10 @@ def log(msg):
         _log_seen.clear()
     try:
         os.makedirs(STATE_DIR, exist_ok=True)
-        with open(os.path.join(STATE_DIR, "launcher.log"), "a", encoding="utf-8") as f:
+        lp = os.path.join(STATE_DIR, "launcher.log")
+        if os.path.exists(lp) and os.path.getsize(lp) > 2 * 1024 * 1024:  # keep one old file, not an ever-growing log
+            os.replace(lp, lp + ".1")
+        with open(lp, "a", encoding="utf-8") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
     except OSError:
         pass
@@ -273,27 +276,37 @@ def make_handler(hub, port):
 
     class Handler(http.server.BaseHTTPRequestHandler):
         server_version = "CoreWorkHub/1.0"
+        timeout = 60  # a local connection that sends nothing is dropped instead of holding a thread forever
 
         def log_message(self, fmt, *args):  # keep quiet; errors go to launcher.log
             pass
 
         # ---------------------------------------------------------------- helpers
-        def send_range(self, data, ctype):
-            # Video players ask for byte ranges (seeking); answer them.
-            rng = self.headers.get("Range")
-            m = re.match(r"bytes=(\d*)-(\d*)$", rng or "")
-            if not m or (not m.group(1) and not m.group(2)):
-                return self.send(200, data, ctype, {"Accept-Ranges": "bytes"})
-            size = len(data)
-            if m.group(1):
-                start = int(m.group(1))
-                end = min(int(m.group(2)) if m.group(2) else size - 1, size - 1)
-            else:
-                start = max(0, size - int(m.group(2)))
-                end = size - 1
-            if start >= size or start > end:
-                return self.send(416, b"", ctype, {"Content-Range": f"bytes */{size}"})
-            return self.send(206, data[start:end + 1], ctype, {"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{size}"})
+        def send_file_range(self, path, ctype):
+            # Video players ask for byte ranges (seeking). Read only the part asked for, a few MB at a time, not
+            # the whole file from the share on every request.
+            chunk = 4 * 1024 * 1024
+            try:
+                size = os.path.getsize(path)
+                m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range") or "")
+                if not m or (not m.group(1) and not m.group(2)):
+                    start, end, code = 0, size - 1, 200
+                elif m.group(1):
+                    start, code = int(m.group(1)), 206
+                    end = min(int(m.group(2)) if m.group(2) else size - 1, size - 1, start + chunk - 1)
+                else:
+                    start, end, code = max(0, size - int(m.group(2))), size - 1, 206
+                if code == 206 and (start >= size or start > end):
+                    return self.send(416, b"", ctype, {"Content-Range": f"bytes */{size}"})
+                with open(path, "rb") as f:
+                    f.seek(start)
+                    data = f.read(max(0, end - start + 1))
+            except OSError:
+                return self.send(404, "")
+            extra = {"Accept-Ranges": "bytes"}
+            if code == 206:
+                extra["Content-Range"] = f"bytes {start}-{end}/{size}"
+            return self.send(code, data, ctype, extra)
 
         def send(self, code, body=b"", ctype="application/json; charset=utf-8", extra=None):
             if isinstance(body, str):
@@ -321,16 +334,16 @@ def make_handler(hub, port):
 
         def body(self, limit=20 * 1024 * 1024):
             n = int(self.headers.get("Content-Length") or 0)
-            if n > limit:
+            if n < 0 or n > limit:
                 raise ValueError("request too large")
             return self.rfile.read(n)
 
         # ---------------------------------------------------------------- routes
         def do_GET(self):
-            hub.last_seen = time.time()
             url = urllib.parse.urlparse(self.path)
             q = urllib.parse.parse_qs(url.query)
             if url.path in ("/", "/index.html"):
+                hub.last_seen = time.time()
                 # The page itself, straight from the shared folder (so an index.html update reaches everyone).
                 try:
                     with open(hub.path("index.html"), "rb") as f:
@@ -344,16 +357,13 @@ def make_handler(hub, port):
                 name = urllib.parse.unquote(url.path[len("/training/"):])
                 if not TRAINING_NAME.match(name):
                     return self.send(404, "")
-                try:
-                    with open(os.path.join(hub.path("training"), name), "rb") as f:
-                        data = f.read()
-                except OSError:
-                    return self.send(404, "")
-                return self.send_range(data, "video/mp4" if name.endswith(".mp4") else "video/webm")
+                hub.last_seen = time.time()
+                return self.send_file_range(os.path.join(hub.path("training"), name), "video/mp4" if name.endswith(".mp4") else "video/webm")
             if not url.path.startswith("/api/"):
                 return self.send(404, "{}")
             if not self.authorized():
                 return self.json(403, {"error": "This hub session belongs to another window. Use the desktop icon."})
+            hub.last_seen = time.time()  # only the hub's own window keeps the helper running
             try:
                 if url.path == "/api/whoami":
                     writable = os.access(hub.folder, os.W_OK)
@@ -456,31 +466,39 @@ def make_handler(hub, port):
             return self.json(404, {"error": "unknown"})
 
         def do_PUT(self):
-            hub.last_seen = time.time()
             url = urllib.parse.urlparse(self.path)
             q = urllib.parse.parse_qs(url.query)
             if not self.authorized():
                 return self.json(403, {"error": "forbidden"})
+            hub.last_seen = time.time()
             name = (q.get("name") or [""])[0]
             if url.path != "/api/file" or name not in WHOLE_FILES:
                 return self.json(400, {"error": "not allowed"})
             try:
                 data = self.body()
-                json.loads(data.decode("utf-8"))  # must be valid JSON
+                if not isinstance(json.loads(data.decode("utf-8")), dict):  # valid JSON, and a whole settings/tickets file
+                    return self.json(400, {"error": f"{name} has to be a JSON object; nothing was saved."})
                 tmp = hub.path(f"{name}.tmp-{secrets.token_hex(4)}")
-                with open(tmp, "wb") as f:
-                    f.write(data)
-                replace_file(tmp, hub.path(name))  # swap in whole, so readers never see half a file
+                try:
+                    with open(tmp, "wb") as f:
+                        f.write(data)
+                    replace_file(tmp, hub.path(name))  # swap in whole, so readers never see half a file
+                finally:
+                    if os.path.exists(tmp):  # the share dropped mid-save: don't leave the temp file behind
+                        try:
+                            os.remove(tmp)
+                        except OSError:
+                            pass
                 return self.json(200, {"ok": True})
             except Exception as e:  # noqa: BLE001
                 log(f"PUT {name} failed: {e!r}")
                 return self.json(500, {"error": str(e)})
 
         def do_POST(self):
-            hub.last_seen = time.time()
             url = urllib.parse.urlparse(self.path)
             if not self.authorized():
                 return self.json(403, {"error": "forbidden"})
+            hub.last_seen = time.time()
             if url.path == "/api/stop":
                 # A newer launch (another hub folder, or Stop / Restart Core Work Hub) replaces this one.
                 log("asked to stop")
@@ -510,8 +528,10 @@ def make_handler(hub, port):
                     log("posted to Teams")
                     return self.json(200, {"ok": True})
                 except Exception as e:  # noqa: BLE001
-                    log(f"Teams post failed: {e!r}")
-                    return self.json(502, {"error": f"Teams didn't accept the post: {e}"})
+                    # Only the kind of error: some errors quote the address, and the address is the secret.
+                    why = f"HTTP {e.code}" if isinstance(e, urllib.error.HTTPError) else type(e).__name__
+                    log(f"Teams post failed: {why}")
+                    return self.json(502, {"error": f"Teams didn't accept the post ({why}). Check the webhook address saved on this PC."})
             if url.path.startswith("/api/sd/"):
                 return self.sd_route(url.path[len("/api/sd/"):])
             if url.path == "/api/presence":
@@ -532,7 +552,7 @@ def make_handler(hub, port):
             try:
                 raw = self.body(2 * 1024 * 1024).decode("utf-8")
                 # Every line must be a JSON event; the file is always the logged-in user's own.
-                incoming = [ln for ln in raw.splitlines() if ln.strip()]
+                incoming = [ln for ln in raw.split("\n") if ln.strip()]  # not splitlines(): it also cuts at U+2028/U+0085 inside pasted text
                 for ln in incoming:
                     json.loads(ln)
                 d = hub.path("changes")
@@ -702,6 +722,8 @@ def teams_webhook():
     try:
         with open(TEAMS_FILE, encoding="utf-8") as f:
             url = f.read().strip().splitlines()[0].strip()
+        if re.search(r"[\s\x00-\x1f]", url):
+            return None  # a bad paste (a space or line break inside it)
         return url if url.startswith("https://") or os.environ.get("CWH_TEST_TEAMS") else None
     except (OSError, IndexError):
         return None
@@ -743,6 +765,8 @@ SD_CALLBACK_PORT = 47600
 SD_EMAIL = re.compile(r"^[^@\s<>\"]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$")
 SD_NAME = re.compile(r"^[^\x00-\x1f<>\"{}]+$")
 SD_RID = re.compile(r"^\d{1,25}$")
+# Zoho's sign-in servers, one per data centre. The client secret is only ever sent to one of these.
+ZOHO_ACCOUNTS = {"https://accounts.zoho." + t for t in ("com", "eu", "in", "com.au", "jp", "sa", "uk", "com.cn")} | {"https://accounts.zohocloud.ca"}
 
 
 def _cred_test_path(target):
@@ -872,8 +896,16 @@ try {
 """
 
 
+class SdRefused(RuntimeError):
+    """Service Desk answered and said no (a 4xx or a "failed" reply): nothing was changed, so another shape may be tried."""
+
+
 class NetError(Exception):
     """Couldn't reach the server at all (as opposed to the server answering with an error)."""
+
+
+class NetUnsure(NetError):
+    """The request was sent but no answer came back: it may or may not have been carried out."""
 
 
 def _ps_exe():
@@ -926,6 +958,12 @@ def sd_http(method, url, headers=None, body=b""):
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode("utf-8", "replace")
         except Exception as e:  # noqa: BLE001  (URLError, SSL errors, timeouts)
+            if method != "GET" and not isinstance(e, urllib.error.URLError):
+                # Not a connection problem (those arrive as URLError): the request went out and the answer was
+                # lost. Sending it again through Windows could add the note or create the ticket twice.
+                log(f"service desk: no answer to a {method} ({type(e).__name__}); not sent again")
+                raise NetUnsure("Service Desk took too long to answer, so the hub can't tell if this went through. "
+                                "Check the ticket in Service Desk before trying again.") from None
             first_err = e
             log(f"service desk: direct connection to {urllib.parse.urlparse(url).netloc} failed ({e}); trying through Windows")
     try:
@@ -965,6 +1003,8 @@ class ServiceDesk:
         self.under_cache = {}  # "new work" -> (which field, the field to send)
         self.cat_cache = {}  # "" -> Service Desk's categories; category id -> its sub-categories
         self.last_error = None
+        self.team_seen = None  # the last serviceDesk block read from hub-config.json
+        self.refreshed = 0.0  # when the sign-in was last renewed
 
     # -- settings
     def team(self):
@@ -972,9 +1012,12 @@ class ServiceDesk:
             with open(self.hub.path("hub-config.json"), encoding="utf-8-sig") as f:
                 cfg = json.load(f)
             sd = cfg.get("serviceDesk") or {}
-            return sd if isinstance(sd, dict) else {}
+            self.team_seen = sd if isinstance(sd, dict) else {}
+            return self.team_seen
         except Exception:  # noqa: BLE001
-            return {}
+            # hub-config.json unreadable right now (share dropped, mid-save): keep the last settings we read, so
+            # the team's "writes off" switch isn't forgotten. Never read at all: treat writing as off.
+            return self.team_seen if self.team_seen is not None else {"writes": False}
 
     def app(self):
         return _json_or_none(cred_read(SD_APP_CRED))
@@ -984,9 +1027,9 @@ class ServiceDesk:
 
     def base_url(self):
         # From this PC's install (Install-ServiceDeskConnection.ps1), never from the page, so a sign-in is only ever
-        # sent to your own Service Desk. hub-config.json serviceDesk.baseUrl is a fallback.
+        # sent to your own Service Desk.
         app = self.app() or {}
-        base = (app.get("base_url") or self.team().get("baseUrl") or "").rstrip("/")
+        base = (app.get("base_url") or "").rstrip("/")  # only this PC's install: the sign-in token never goes to an address from the shared folder
         scheme = "https?" if os.environ.get("CWH_TEST_SD") else "https"
         return base if re.match(rf"^{scheme}://[^/\s]+(/[^\s]*)?$", base) else ""
 
@@ -1095,7 +1138,7 @@ class ServiceDesk:
             return False, "Zoho didn't give access" + (" (you chose Deny)." if q["error"] == "access_denied" else f": {q['error']}."), True
         app = self.app() or {}
         accounts = (q.get("accounts-server") or app.get("accounts") or "https://accounts.zoho.com").rstrip("/")
-        if not re.match(r"^https://accounts\.zoho\.[a-z.]+$", accounts) and not os.environ.get("CWH_TEST_SD"):
+        if accounts not in ZOHO_ACCOUNTS and not os.environ.get("CWH_TEST_SD"):
             return False, "Unexpected Zoho accounts server.", True
         try:
             tok = self._post_form(f"{accounts}/oauth/v2/token", {
@@ -1152,22 +1195,27 @@ class ServiceDesk:
             raise RuntimeError(f"Zoho answered {status} with something that isn't JSON")
         return v
 
-    def token(self, force=False):
+    def token(self, force=False, rejected=None):
         with self.lock:
             if self.access and not force and time.time() < self.access[1]:
+                return self.access[0]
+            # Several requests can hit a 401 together: renew once, not once each (Zoho limits renewals), and
+            # don't renew again for a token that was itself just renewed.
+            if self.access and force and (self.access[0] != rejected or time.time() - self.refreshed < 30):
                 return self.access[0]
             user, app = self.user(), self.app()
             if not user or not app:
                 raise PermissionError("Connect your Service Desk account first.")
             tok = self._post_form(f"{user.get('accounts', 'https://accounts.zoho.com')}/oauth/v2/token", {
-                "grant_type": "refresh_token", "refresh_token": user["refresh_token"],
-                "client_id": app["client_id"], "client_secret": app["client_secret"],
+                "grant_type": "refresh_token", "refresh_token": user.get("refresh_token", ""),
+                "client_id": app.get("client_id", ""), "client_secret": app.get("client_secret", ""),
             })
             if not tok.get("access_token"):
                 if tok.get("error") in ("invalid_code", "invalid_token", "invalid_client"):
                     raise PermissionError("Your Service Desk connection has expired or was removed. Connect again.")
                 raise RuntimeError(f"Zoho refused to renew the sign-in ({tok.get('error') or 'unknown'}).")
             self.access = (tok["access_token"], time.time() + int(tok.get("expires_in", 3600)) - 120)
+            self.refreshed = time.time()
             return self.access[0]
 
     def call(self, method, path, input_data=None, write=True):
@@ -1179,20 +1227,27 @@ class ServiceDesk:
             raise PermissionError("Saving to Service Desk from the hub is turned off for the team.")
         url = f"{base}/api/v3/{path}"
         data = urllib.parse.urlencode({"input_data": json.dumps(input_data)}).encode("utf-8") if input_data is not None else b""
+        rejected = None
         for attempt in (0, 1):
+            tok = self.token(force=attempt == 1, rejected=rejected)
             headers = {
                 "Accept": "application/vnd.manageengine.sdp.v3+json",
-                "Authorization": f"Zoho-oauthtoken {self.token(force=attempt == 1)}",
+                "Authorization": f"Zoho-oauthtoken {tok}",
                 "Content-Type": "application/x-www-form-urlencoded",
             }
             try:
                 status, text = sd_http(method, url, headers, data)
+            except NetUnsure as e:
+                raise RuntimeError(str(e)) from None
             except NetError as e:
                 raise RuntimeError(f"Couldn't reach Service Desk from this PC. Details: {e}") from None
             if status == 401 and attempt == 0:
+                rejected = tok
                 continue
-            if status >= 400:
+            if status >= 500:
                 raise RuntimeError(sd_error_text(status, text))
+            if status >= 400:
+                raise SdRefused(sd_error_text(status, text))
             try:
                 res = json.loads(text)
             except ValueError:
@@ -1201,7 +1256,7 @@ class ServiceDesk:
             st = res.get("response_status") if isinstance(res, dict) else None
             st = st[0] if isinstance(st, list) and st else st
             if isinstance(st, dict) and str(st.get("status", "")).lower() == "failed":
-                raise RuntimeError(sd_error_text(status, text))
+                raise SdRefused(sd_error_text(status, text))
             return res
         raise RuntimeError("Service Desk didn't accept the sign-in.")
 
@@ -1280,7 +1335,8 @@ class ServiceDesk:
                 text = n.get("description")
                 if text is None and n.get("id") and len(out) < 40:
                     try:
-                        text = (get(f"requests/{rid}/notes/{n['id']}").get("note") or {}).get("description")
+                        one = get(f"requests/{rid}/notes/{n['id']}")
+                        text = (one.get("note") or one.get("request_note") or {}).get("description")
                     except Exception:  # noqa: BLE001
                         text = ""
                 out.append({"kind": "note", "at": _sd_time(n.get("created_time")), "by": _sd_name(n.get("created_by")),
@@ -1353,7 +1409,7 @@ class ServiceDesk:
                 if resolution:
                     self.call("PUT", f"requests/{rid}", {"request": {"resolution": body["resolution"]}})
                 return self.call("PUT", f"requests/{rid}/close", {"request": {"closure_info": {
-                    "requester_ack_resolution": True, "closure_comments": resolution or "Closed from the Core Work Hub."}}})
+                    "requester_ack_resolution": False, "closure_comments": resolution or "Closed from the Core Work Hub."}}})
             except RuntimeError as e:
                 log(f"service desk: close {rid} via close action -> {e}; trying the status update")
         try:
@@ -1367,48 +1423,66 @@ class ServiceDesk:
         # Looked up once per helper run, read-only. Returns ("template", {"template": {"name": ...}}) or ("", {}).
         key = name.lower()
         hit = self.under_cache.get(key)
-        if hit is not None:
-            return hit
-        li = urllib.parse.quote(json.dumps({"list_info": {"row_count": 100, "start_index": 1}}))
-        found = ("", {})
+        if hit is not None and time.time() - hit[0] < 900:
+            return hit[1]
+        found, failed = ("", {}), False
         for path, field, label in (("request_templates", "template", "template"), ("request_types", "request_type", "request type"),
                                    ("categories", "category", "category"), ("statuses", "status", "status")):
-            try:
-                res = self.call("GET", f"{path}?input_data={li}", write=False) or {}
-            except Exception as e:  # noqa: BLE001
-                log(f"service desk: couldn't list {path} ({type(e).__name__})")
-                continue
-            rows = next((v for v in res.values() if isinstance(v, list)), [])
-            match = next((r for r in rows if isinstance(r, dict) and str(r.get("name") or "").strip().lower() == key), None)
+            rows, complete = self._list(path if path != "categories" else "", path)
+            failed = failed or not complete
+            match = next((n for _, n in rows if n.strip().lower() == key), None)
             if match:
-                found = (label, {field: {"name": match["name"]}})
+                found = (label, {field: {"name": match}})
                 break
-        self.under_cache[key] = found
+        if found[0] or not failed:  # "not there" is only remembered when every list was actually read
+            self.under_cache[key] = (time.time(), found)
         return found
 
     def _names(self, path):
-        """[(id, name)] from a Service Desk list (read-only, up to 300), or None if it can't be read."""
+        """([(id, name)], complete) from a Service Desk list (read-only, up to 1000). complete is False when a
+        page couldn't be read or the list is longer than that; ([], False) when nothing could be read."""
         out = []
-        for page in range(3):
+        for page in range(10):
             li = urllib.parse.quote(json.dumps({"list_info": {"row_count": 100, "start_index": 1 + page * 100}}))
             try:
                 res = self.call("GET", f"{path}?input_data={li}", write=False) or {}
             except Exception as e:  # noqa: BLE001
                 log(f"service desk: couldn't list {path.split('/')[0]} ({type(e).__name__})")
-                return None if not out else out
+                return out, False
             rows = next((v for v in res.values() if isinstance(v, list)), [])
             out += [(str(r.get("id") or ""), str(r.get("name") or "")) for r in rows if isinstance(r, dict) and r.get("name")]
             if not ((res.get("list_info") or {}).get("has_more_rows")):
-                break
-        return out
+                return out, True
+        return out, False
+
+    def _list(self, key, path, fresh=False):
+        """A Service Desk list, kept for 15 minutes so a group or category added there shows up without a restart.
+        A list that couldn't be read in full is used once but not kept."""
+        hit = self.cat_cache.get(key)
+        if hit and not fresh and time.time() - hit[0] < 900:
+            return hit[1], True
+        names, complete = self._names(path)
+        if complete:
+            self.cat_cache[key] = (time.time(), names)
+        elif hit and not names:
+            return hit[1], True  # can't reach it right now: the last full list is better than nothing
+        return names, complete
 
     def _cached(self, key, path):
-        hit = self.cat_cache.get(key)
-        if hit is None:
-            hit = self._names(path)
-            if hit is not None:
-                self.cat_cache[key] = hit
-        return hit or []
+        return self._list(key, path)[0]
+
+    def _find(self, key, path, value):
+        """(the entry (id, name) matching `value`, the names we know, whether that list is complete). A miss is
+        checked against a fresh list before it counts, so something just added in Service Desk isn't refused."""
+        want = value.strip().lower()
+        for fresh in (False, True):
+            names, complete = self._list(key, path, fresh=fresh)
+            hit = next(((i, n) for i, n in names if n.strip().lower() == want), None)
+            if hit or fresh or not names:
+                return hit, names, complete
+            if not complete:
+                return None, names, False
+        return None, names, complete
 
     def options(self, category=""):
         """Group, category and (for a category) sub-category names as Service Desk has them, for the form's lists."""
@@ -1423,28 +1497,29 @@ class ServiceDesk:
 
     def check_name(self, field, path, value, required=True):
         """A name for `field` as Service Desk spells it. Unknown: an error with the closest names if the person
-        chose it, else nothing (a default that isn't there is left out). Lists unreadable: the value as given."""
+        chose it, else nothing (a default that isn't there is left out). Lists unreadable or cut short: the value
+        as given, so Service Desk decides."""
         if not value:
             return ""
-        names = self._cached(path, path)
-        if not names:
-            return value
-        hit = next((n for _, n in names if n.strip().lower() == value.strip().lower()), None)
-        if hit or not required:
-            return hit or ""
+        hit, names, complete = self._find(path, path, value)
+        if hit:
+            return hit[1]
+        if not names or not complete:
+            return value if required else ""
+        if not required:
+            return ""
         label = SD_FIELD_LABEL.get(field, field.replace("_", " ").title())
         raise RuntimeError(f"Service Desk has no {label} \u201c{value}\u201d. Closest: {_closest(value, [n for _, n in names])}.")
 
     def check_group(self, group):
         """The group as Service Desk spells it, or a clear reason it isn't there (with the closest names).
-        If Service Desk's group list can't be read, the name goes as typed."""
-        groups = self._cached("groups", "groups")
-        if not groups:
+        If Service Desk's group list can't be read in full, the name goes as typed."""
+        hit, groups, complete = self._find("groups", "groups", group)
+        if hit:
+            return hit[1]
+        if not groups or not complete:
             return group
-        hit = next((n for _, n in groups if n.strip().lower() == group.strip().lower()), None)
-        if not hit:
-            raise RuntimeError(f"Service Desk has no Group \u201c{group}\u201d. Closest: {_closest(group, [n for _, n in groups])}.")
-        return hit
+        raise RuntimeError(f"Service Desk has no Group \u201c{group}\u201d. Closest: {_closest(group, [n for _, n in groups])}.")
 
     def check_category(self, category, subcategory):
         """Before creating: the Category and Sub Category as Service Desk spells them, or a clear reason they
@@ -1452,28 +1527,18 @@ class ServiceDesk:
         fixed = {}
         if not category:
             return fixed
-        cats = self.cat_cache.get("")
-        if cats is None:
-            cats = self._names("categories")
-            if cats is not None:
-                self.cat_cache[""] = cats
-        if not cats:
-            return fixed
-        hit = next(((i, n) for i, n in cats if n.strip().lower() == category.strip().lower()), None)
+        hit, cats, complete = self._find("", "categories", category)
         if not hit:
+            if not cats or not complete:
+                return fixed
             raise RuntimeError(f"Service Desk has no Category \u201c{category}\u201d. Closest: {_closest(category, [n for _, n in cats])}.")
         fixed["category"] = hit[1]
         if subcategory and hit[0]:
-            subs = self.cat_cache.get(hit[0])
-            if subs is None:
-                subs = self._names(f"categories/{hit[0]}/subcategories")
-                if subs is not None:
-                    self.cat_cache[hit[0]] = subs
-            if subs:
-                sh = next((n for _, n in subs if n.strip().lower() == subcategory.strip().lower()), None)
-                if not sh:
-                    raise RuntimeError(f"\u201c{subcategory}\u201d isn't a Sub Category of {hit[1]} in Service Desk. Closest: {_closest(subcategory, [n for _, n in subs])}.")
-                fixed["subcategory"] = sh
+            sh, subs, complete = self._find(hit[0], f"categories/{hit[0]}/subcategories", subcategory)
+            if sh:
+                fixed["subcategory"] = sh[1]
+            elif subs and complete:
+                raise RuntimeError(f"\u201c{subcategory}\u201d isn't a Sub Category of {hit[1]} in Service Desk. Closest: {_closest(subcategory, [n for _, n in subs])}.")
         return fixed
 
     def ticket_url(self, rid):
@@ -1522,31 +1587,47 @@ class ServiceDesk:
         if under:
             placed, place = self.find_under(under)
         lost = f" (couldn't find \u201c{under}\u201d in Service Desk, so it isn't filed under it)" if under and not placed else ""
-        tries = []
-        if extras or place:
-            tries.append(({**base, **place, **extras}, lost.strip(" ()")))
-        if place and extras:
-            tries.append(({**base, **place}, "created without the technician/due date; Service Desk refused them"))
-        if place:
-            tries.append(({**base, **extras}, f"not filed under \u201c{under}\u201d; Service Desk refused it"))
-        tries.append((base, ("created without the technician/due date" + (f" and not filed under \u201c{under}\u201d" if place else "") + "; Service Desk refused them") if (extras or place) else lost.strip(" ()")))
+        full = {**base, **place, **extras}
+
+        def filed(body):
+            return bool(place) and all(body.get(k) == v for k, v in place.items())
+
+        def note_for(body):
+            # Say exactly what this version leaves out, from the difference with what was asked for.
+            gone = [w for k, w in (("technician", "the technician"), ("due_by_time", "the due date")) if k in full and k not in body]
+            if "item" in full and "item" not in body:
+                gone.append(f"the Item \u201c{form['item']}\u201d")
+            parts = []
+            if gone:
+                parts.append("created without " + " or ".join(gone))
+            if place and not filed(body):
+                parts.append(f"not filed under \u201c{under}\u201d")
+            if parts:
+                return " and ".join(parts) + "; Service Desk refused " + ("them" if len(gone) + (1 if place and not filed(body) else 0) > 1 else "it")
+            return lost.strip(" ()")
+
+        tries = [full, {**base, **place}, {**base, **extras}, base]
         if base.get("item"):  # the Item is optional on the form: one that doesn't fit shouldn't stop the ticket
-            tries.append(({k: v for k, v in base.items() if k != "item"}, f"created without the Item \u201c{form['item']}\u201d; Service Desk didn't take it"))
+            tries.append({k: v for k, v in base.items() if k != "item"})
         seen_bodies = []
-        tries = [t for t in tries if not (t[0] in seen_bodies or seen_bodies.append(t[0]))]
+        tries = [t for t in tries if not (t in seen_bodies or seen_bodies.append(t))]
         last, errs = None, []
-        for body, note in tries:
+        for body in tries:
             try:
                 r = (self.call("POST", "requests", {"request": body}) or {}).get("request") or {}
-                rid = str(r.get("id") or "")
-                if not SD_RID.match(rid):
-                    raise RuntimeError("Service Desk didn't say which ticket it created.")
-                return {"rid": rid, "id": str(r.get("display_id") or rid), "url": self.ticket_url(rid), **({"note": note} if note else {}), **({"under": placed} if placed and any(k in body for k in ("template", "request_type", "category", "status")) else {})}
-            except RuntimeError as e:
+            except SdRefused as e:
+                # A clear "no": nothing was created, so a simpler version is safe to try. Anything else (no
+                # answer, a server error) stops here: trying again could create the ticket twice.
                 last = e
                 if str(e) not in errs:
                     errs.append(str(e))
                 log(f"service desk: create sent {sorted(body)} -> {e}")  # field names only
+                continue
+            rid = str(r.get("id") or "")
+            if not SD_RID.match(rid):
+                raise RuntimeError("Service Desk accepted the ticket but didn't say its number. Look for it in Service Desk before creating it again.")
+            note = note_for(body)
+            return {"rid": rid, "id": str(r.get("display_id") or rid), "url": self.ticket_url(rid), **({"note": note} if note else {}), **({"under": placed} if filed(body) else {})}
         # Every distinct refusal (the full try and the bare one can differ), naming the value to fix where we can.
         text = " | ".join(errs) if errs else str(last)
         for k, label in (("requester", "Requester"), ("category", "Category"), ("subcategory", "Sub Category"), ("item", "Item")):
