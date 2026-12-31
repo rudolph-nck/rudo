@@ -4,7 +4,7 @@
   Core Work Hub — Service Desk Plus read sync (Phase 1). Runs on Nick's PC only.
 
 .DESCRIPTION
-  Reads open requests in the Core group queues, plus requests closed in the last 90 days, from the
+  Reads open requests in the Core group queues, plus requests closed in the last 400 days (-ClosedDays), from the
   Service Desk Plus REST API v3 and writes tickets.json into the shared hub folder.
 
   * Read-only: never writes to Service Desk.
@@ -14,7 +14,7 @@
         Cloud (Zoho): pwsh -File Connect-ZohoServiceDesk.ps1   (stores a refresh token; each run gets a
                       fresh 1-hour access token from it)
   * Metadata only: ID, subject, requester, status, priority, technician, group, category, dates.
-    Descriptions and notes are never requested. Card/account-number patterns in subjects are masked.
+    Descriptions are never requested; for notes only the time of the latest one is kept, never its text. Card/account-number patterns in subjects are masked.
   * Keeps non-Service-Desk rows already in tickets.json (e.g. a Wrike CSV import).
   * Remembers the last value of technician and priority per ticket in a local state file, so the hub
     can tell when Service Desk changed a field after the hub did (sync conflict -> source wins, logged).
@@ -50,6 +50,9 @@ param(
   # One extra API call per open ticket; turn off with -SkipNotes if the API is rate-limited.
   [switch] $SkipNotes,
   [switch] $Test,
+  # Write tickets.json even when Service Desk returned far fewer tickets than last time (normally that stops the run,
+  # so a renamed group or a lost permission can't empty everyone's board).
+  [switch] $Force,
   # Lists the group names on the 200 most recent requests (with counts), to find the exact name for -Groups. Writes nothing.
   [switch] $ListGroups,
   # Change approvals (CAB): read open changes and who still has to approve them, so the hub can show
@@ -94,6 +97,13 @@ function Write-Log([string] $Message) {
   $dir = Split-Path $LogFile
   if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
   Add-Content -Path $LogFile -Value $line
+}
+
+# Anything unexpected below stops the run with a line in the log (otherwise a broken run leaves no trace and the
+# board just goes stale). Only the message is logged: it never holds a token.
+trap {
+  try { Write-Log "FAILED: $($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))" } catch { }
+  exit 1
 }
 
 # --- Windows Credential Manager (generic credential), via advapi32. No extra modules needed.
@@ -150,6 +160,7 @@ $api = "$($BaseUrl.TrimEnd('/'))/api/v3/requests"
 function Get-Requests([hashtable] $SearchCriteria, [int] $MaxRows = 20000) {
   $start = 1
   $all = [System.Collections.Generic.List[object]]::new()
+  $total = $null
   do {
     $listInfo = @{
       row_count       = 100
@@ -174,7 +185,13 @@ function Get-Requests([hashtable] $SearchCriteria, [int] $MaxRows = 20000) {
     foreach ($r in @(Get-Val $resp 'requests')) { if ($r) { $all.Add($r) } }
     $start += 100
     $more = Get-Val (Get-Val $resp 'list_info') 'has_more_rows'
+    $tc = Get-Val (Get-Val $resp 'list_info') 'total_count'
+    if ($null -ne $tc) { $total = [int]$tc }
   } while ($more -and $start -lt $MaxRows)
+  # Service Desk says how many match. Far fewer read than that means the paging stopped early: don't publish it.
+  if ($null -ne $total -and $total -le $MaxRows -and $all.Count -lt [Math]::Floor($total * 0.9)) {
+    throw "read $($all.Count) of $total matching requests (the list stopped early)"
+  }
   return $all
 }
 
@@ -405,7 +422,31 @@ try {
 
 # --- previous state (per-field change timestamps for conflict detection)
 $state = @{}
-if (Test-Path $StateFile) { (Get-Content $StateFile -Raw | ConvertFrom-Json -AsHashtable).GetEnumerator() | ForEach-Object { $state[$_.Key] = $_.Value } }
+if (Test-Path $StateFile) {
+  try {
+    $old = Get-Content $StateFile -Raw | ConvertFrom-Json -AsHashtable
+    if ($old -isnot [System.Collections.IDictionary]) { throw 'it is empty' }
+    $old.GetEnumerator() | ForEach-Object { $state[$_.Key] = $_.Value }
+  } catch {
+    # A run that was cut off can leave this file broken. With writing to Wrike on, it is the record of what was
+    # already created there, so stop instead of guessing (and risk duplicates). Otherwise set it aside and go on.
+    $bad = "$StateFile.bad-$(Get-Date -Format yyyyMMdd-HHmmss)"
+    if (-not $SkipWrike -and -not $WrikeReadOnly -and (Test-Path (Join-Path $PSScriptRoot 'wrike-writes-on'))) {
+      Write-Log "FAILED: the sync's memory file ($StateFile) can't be read: $($_.Exception.Message). It records what was already created in Wrike. Restore it, or run once with -WrikeReadOnly to rebuild it without touching Wrike."
+      exit 1
+    }
+    Move-Item -LiteralPath $StateFile -Destination $bad -Force
+    Write-Log "WARN: the sync's memory file couldn't be read ($($_.Exception.Message)); set aside as $bad and started fresh."
+  }
+}
+function Save-State {
+  # Whole file or nothing: written beside the real one, then swapped in.
+  $dir = Split-Path $StateFile
+  if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+  $t = "$StateFile.tmp"
+  $state | ConvertTo-Json -Depth 6 | Set-Content -Path $t -Encoding utf8NoBOM
+  Move-Item -LiteralPath $t -Destination $StateFile -Force
+}
 $now = [DateTime]::UtcNow.ToString('o')
 
 $seen = @{}
@@ -463,12 +504,36 @@ $items = foreach ($r in $rows) {
 $ticketsPath = Join-Path $HubFolder 'tickets.json'
 $keep = @()
 $prevChanges = $null
+$prevFile = $null
 if (Test-Path $ticketsPath) {
-  try {
-    $prevFile = Get-Content $ticketsPath -Raw | ConvertFrom-Json -AsHashtable
-    $keep = @($prevFile['items'] | Where-Object { $_['source'] -ne 'SD' })
-    if ($prevFile.ContainsKey('changes')) { $prevChanges = $prevFile['changes'] }
-  } catch { Write-Log "WARN: could not read existing tickets.json: $($_.Exception.Message)" }
+  # Someone may be writing it this second (a CSV import): try a few times. If it still can't be read, stop: going on
+  # would drop the rows that come from elsewhere (Wrike, imports) and the last change-approval list.
+  $why = ''
+  for ($i = 1; $i -le 5 -and -not $prevFile; $i++) {
+    try {
+      $p = Get-Content $ticketsPath -Raw | ConvertFrom-Json -AsHashtable
+      if ($p -isnot [System.Collections.IDictionary]) { throw 'it is empty' }
+      $prevFile = $p
+    } catch { $why = $_.Exception.Message; Start-Sleep -Seconds 2 }
+  }
+  if (-not $prevFile) {
+    if (-not $Force) {
+      Write-Log "FAILED: the existing tickets.json can't be read ($why), so it was left alone. If the file really is damaged, run once with -Force to replace it."
+      exit 1
+    }
+    Write-Log "WARN: the existing tickets.json can't be read ($why); replacing it (-Force)."
+    $prevFile = @{ items = @() }
+  }
+  $keep = @($prevFile['items'] | Where-Object { $_ -and $_['source'] -ne 'SD' })
+  if ($prevFile.ContainsKey('changes')) { $prevChanges = $prevFile['changes'] }
+  # A sudden drop means something changed in Service Desk (group renamed, the sync account lost access), not that
+  # the team closed half its work in 15 minutes. Keep the board as it was and say so.
+  $prevSd = @($prevFile['items'] | Where-Object { $_ -and $_['source'] -eq 'SD' }).Count
+  $nowSd = @($items).Count
+  if (-not $Force -and $prevSd -ge 20 -and $nowSd -lt ($prevSd / 2)) {
+    Write-Log "FAILED: Service Desk returned $nowSd tickets, down from $prevSd. tickets.json was left as it was. Check the group name (-ListGroups) and the sync account's access; if the drop is real, run once with -Force."
+    exit 1
+  }
 }
 
 # --- Wrike: the team's project folder. Replaces the Wrike rows kept above; on failure the last ones stay.
@@ -489,6 +554,9 @@ if (-not $SkipWrike -and (Test-Path $wrikeFile)) {
     } catch {
       Write-Log "WARN: Wrike sync failed, keeping the last Wrike items: $($_.Exception.Message)"
     }
+    # Remember what was created in Wrike now, not at the end: if the rest of this run is cut off, the next run
+    # must not create the same projects and subtasks again.
+    try { Save-State } catch { Write-Log "WARN: couldn't save the sync's memory file: $($_.Exception.Message)" }
   }
 }
 # Tickets already made into Wrike projects stay linked even when this run couldn't reach Wrike.
@@ -507,7 +575,13 @@ if (-not $SkipChanges) {
     $openChanges = @(Get-OpenChanges 200)
     if ($openChanges.Count -gt $MaxChanges) { Write-Log "WARN: $($openChanges.Count) open changes; reading approvals for the newest $MaxChanges (-MaxChanges)." }
     $changes = @(foreach ($c in ($openChanges | Select-Object -First $MaxChanges)) {
-        try { Read-Change $c } catch { Write-Log "WARN: could not read approvals for change $(Get-Val $c 'id'): $($_.Exception.Message)" }
+        try { Read-Change $c } catch {
+          # Keep what we knew about this change, so an approver's "waiting on you" doesn't vanish on a bad run.
+          $cid = [string](Get-Val $c 'id')
+          Write-Log "WARN: could not read approvals for change ${cid}: $($_.Exception.Message)"
+          $changesError = 'Some change approvals could not be refreshed; showing the last known ones.'
+          @($prevChanges | Where-Object { $_ -and [string]$_['rid'] -eq $cid }) | Select-Object -First 1
+        }
       })
   } catch {
     $changesError = "Could not read changes: $($_.Exception.Message)"
@@ -541,7 +615,7 @@ $tmp = Join-Path $HubFolder ('tickets.json.tmp-' + [guid]::NewGuid().ToString('N
 try {
   $snapshot | ConvertTo-Json -Depth 8 | Set-Content -Path $tmp -Encoding utf8NoBOM
   $swapped = $false
-  for ($i = 1; $i -le 15 -and -not $swapped; $i++) {
+  for ($i = 1; $i -le 60 -and -not $swapped; $i++) {
     try { Move-Item -Path $tmp -Destination $ticketsPath -Force; $swapped = $true }
     catch { Start-Sleep -Milliseconds ([Math]::Min(200 * $i, 500)) }
   }
@@ -556,7 +630,5 @@ try {
   if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
 }
 
-$stateDir = Split-Path $StateFile
-if (-not (Test-Path $stateDir)) { New-Item -ItemType Directory -Path $stateDir -Force | Out-Null }
-$state | ConvertTo-Json -Depth 6 | Set-Content -Path $StateFile -Encoding utf8NoBOM
+Save-State
 Write-Log "OK: wrote $(@($items).Count) Service Desk items (+$(@($keep).Count) other)$(if ($null -ne $changes) { ", $(@($changes).Count) open changes" }) to $ticketsPath"
