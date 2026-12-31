@@ -217,7 +217,7 @@ textarea.input { min-height: 84px; resize: vertical; }
 .card .menu-btn { margin-left: auto; width: 32px; height: 32px; min-height: 32px; border-radius: 8px; border: 0; background: transparent; color: var(--text-3); cursor: pointer; display: grid; place-items: center; }
 .card .menu-btn:hover { background: var(--surface-2); color: var(--text); }
 .card .ack { border-left: 3px solid var(--warn); }
-.card.unacked { box-shadow: inset 3px 0 0 var(--warn), var(--shadow); }
+/* No coloured edge for "not acknowledged": the chip on the card already says it in words. */
 .handle { width: 32px; min-height: 44px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text-3); cursor: grab; border-radius: 8px; flex: none; }
 .handle:hover { background: var(--surface-2); color: var(--text); }
 
