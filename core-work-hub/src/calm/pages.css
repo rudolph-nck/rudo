@@ -1,0 +1,143 @@
+/* Calm pass: pages. Loaded after styles.css, so rules here win at equal specificity. */
+
+/* ---- Shared: page titles carry their description as a tooltip; tiles are one line */
+.page-head h1[title] { cursor: help; }
+.pg-menu { position: relative; display: inline-flex; }
+.pg-menu .menu { top: calc(100% + 4px); right: 0; }
+.pg-menu .menu button:disabled { color: var(--text-3); cursor: default; }
+.pg-menu-btn.sm { width: 32px; min-height: 30px; padding: 0; }
+details.pg-fold { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+details.pg-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 12px 16px; font-weight: 700; }
+details.pg-fold > summary::-webkit-details-marker { display: none; }
+details.pg-fold > summary::before { content: '▸'; color: var(--text-3); flex: none; }
+details.pg-fold[open] > summary::before { content: '▾'; }
+details.pg-fold > summary h2 { margin: 0; font-size: 15px; }
+details.pg-fold > summary .muted { font-weight: 500; }
+details.pg-fold[open] > summary { border-bottom: 1px solid var(--border); }
+details.pg-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
+.pg-fold-body { padding: 16px; }
+.pg-more { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 10px; }
+
+/* ---- All tickets: one row of controls, one line per ticket */
+.tk-page .tk-bar { flex-wrap: nowrap; gap: 8px; }
+.tk-page .tk-bar .seg { flex: none; flex-wrap: nowrap; }
+.tk-page .tk-bar .mw-search { flex: 1 1 200px; min-width: 120px; }
+.tk-page .tk-count { margin-left: 4px; white-space: nowrap; }
+.tk-filter-btn { flex: none; }
+.tk-filter-btn[aria-expanded='true'] { border-color: var(--accent); }
+.tk-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; }
+.tk-page .tk-filters { padding: 8px 12px; }
+.tk-page .tk-filters .input { min-height: 34px; min-width: 120px; padding-top: 4px; padding-bottom: 4px; }
+.tk-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.tk-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 14px; border: 1px solid var(--border); background: var(--accent-soft); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tk-chip:hover { border-color: var(--accent); }
+.tk-chips .btn.ghost { margin-left: auto; }
+.tk-page .tk-table { table-layout: fixed; width: 100%; }
+.tk-page .tk-table th:nth-child(1) { width: 150px; }
+.tk-page .tk-table th:nth-child(3) { width: 190px; }
+.tk-page .tk-table th:nth-child(4) { width: 92px; }
+.tk-page .tk-table th:nth-child(5) { width: 140px; }
+.tk-page .tk-table th:nth-child(6), .tk-page .tk-table th:nth-child(7) { width: 150px; }
+.tk-page .tk-table td { vertical-align: middle; padding-top: 8px; padding-bottom: 8px; overflow: hidden; text-overflow: ellipsis; }
+.tk-page .tk-table .tk-title { display: block; max-width: 100%; margin: 0; min-height: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-src-status { margin-left: 6px; }
+@media (max-width: 900px) {
+  .tk-page .tk-bar { flex-wrap: wrap; }
+  .tk-page .tk-table { table-layout: auto; }
+}
+
+/* ---- Settings: each section is a heading you open; closed by default */
+.set-page details.set-fold > summary { cursor: pointer; list-style: none; border-bottom: 0; }
+.set-page details.set-fold > summary::-webkit-details-marker { display: none; }
+.set-page details.set-fold > summary::before { content: '▸'; color: var(--text-3); flex: none; }
+.set-page details.set-fold[open] > summary::before { content: '▾'; }
+.set-page details.set-fold > summary h2 { margin: 0; }
+.set-page details.set-fold > summary:hover h2 { color: var(--accent-text); }
+.set-page details.set-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius); }
+.set-page details.set-fold[open] > summary { border-bottom: 1px solid var(--border); }
+.set-page.page { gap: 8px; }
+/* Sections that bring their own heading row: the arrow sits in front of it instead of a second title. */
+.set-page details.set-fold.ext[open] { position: relative; }
+.set-page details.set-fold.ext[open] > summary { position: absolute; left: 0; top: 0; z-index: 1; width: 36px; height: 52px; padding: 0 0 0 16px; border: 0; }
+.set-page details.set-fold.ext[open] > summary h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.set-page details.set-fold.ext > section.panel { border: 0; box-shadow: none; background: none; }
+.set-page details.set-fold.ext > section.panel > .panel-head { padding-left: 40px; }
+/* Rollout stages: one line each */
+.set-page .ro-phases { display: flex; flex-wrap: wrap; gap: 8px; }
+.set-page .ro-phase { flex-direction: row; align-items: baseline; gap: 8px; padding: 6px 12px; min-height: 36px; border-radius: 10px; }
+
+/* ---- Audit log: one line per change */
+.au-table td { padding-top: 7px; padding-bottom: 7px; }
+.au-table .au-item { max-width: 260px; }
+.au-table .au-item .linkish { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+
+/* ---- Support rotation: who is on now in one row, six shifts, editing folded away */
+.rota-page .rota-now { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 14px; padding: 12px 18px; }
+.rota-page .rota-now .big-name { font-size: 22px; line-height: 1.2; }
+.rota-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
+.rota-facts dt { font-size: 12px; font-weight: 700; color: var(--text-3); }
+.rota-facts dd { margin: 2px 0 0; display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.rota-page .timeline-shifts li { min-height: 44px; grid-template-columns: 130px 24px 1fr auto; }
+.rota-page .timeline-shifts .when { font-weight: 600; white-space: nowrap; }
+.rota-handoff { font-weight: 500; }
+.rota-page .pg-fold .rota-edit { padding: 16px; }
+@media (max-width: 860px) { .rota-page .timeline-shifts li { grid-template-columns: 1fr; } }
+
+/* ---- Time off: two one-line strips, then the calendar */
+.off-page .off-today { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.off-strip { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 8px 16px; min-height: 52px; max-height: 120px; overflow-y: auto; }
+.off-strip h2 { font-size: 14px; margin: 0; white-space: nowrap; }
+.off-strip .out-list { flex-direction: row; flex-wrap: wrap; gap: 4px 14px; flex: 1 1 auto; }
+.off-strip .out-list li { min-height: 32px; gap: 8px; }
+.off-page .cal-scroll { padding: 0 10px 10px; }
+.off-page table.cal { table-layout: fixed; width: 100%; }
+.off-page table.cal th, .off-page table.cal td { min-width: 0; height: 32px; }
+.off-page table.cal thead th:first-child { width: 112px; }
+.off-page table.cal tbody th { padding-right: 6px; overflow: hidden; text-overflow: ellipsis; }
+.off-page table.cal tbody th .row { gap: 6px; }
+.off-page table.cal thead th { font-size: 11px; letter-spacing: -0.02em; }
+.off-page .off-bar { height: 24px; }
+.off-page .viz-head { padding-top: 10px; }
+@media (max-width: 1100px) { .off-page .off-today { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .off-page table.cal { table-layout: auto; width: auto; } .off-page table.cal th, .off-page table.cal td { min-width: 22px; } }
+
+/* ---- Team score: the ranked list first, the explanation folded below it */
+.ts-page .ts-row { padding: 10px 16px; gap: 12px; }
+.ts-page .ts-how .criteria { padding: 14px 16px; }
+
+/* ---- Routine work */
+.rt-page .rt-tiles { display: flex; flex-wrap: wrap; }
+.rt-page .rt-tiles .mw-tile { flex: 0 1 auto; }
+.rt-page .rt-tiles .mw-tile .d { flex-basis: auto; }
+.rt-page .rt-act { align-items: center; }
+.rt-page .rt-act .pg-menu-btn { width: 34px; min-height: 32px; }
+
+/* ---- Panda HQ: dumpster, goals and wins; the explainer is folded at the bottom */
+.panda-page .panda-hero { padding: 12px 16px; gap: 14px; align-items: center; }
+.panda-page .dumpster-scene { max-height: 250px; }
+.panda-page .panda-goals .goal-row { padding-top: 8px; padding-bottom: 8px; }
+
+/* ---- Team room: status is one line until you change it */
+.room .room-grid { margin-top: 0; }
+.my-status.shut { padding: 0; border: 0; background: none; }
+.status-chip { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.status-chip:hover { border-color: var(--border-strong); }
+.status-chip .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 18px; }
+
+/* ---- Projects, Trends, My stats: one-line tiles sized to their content */
+.pj-tiles.compact, .tr-tiles.compact, .ms-tiles.compact { display: flex; flex-wrap: wrap; }
+.pj-tiles.compact .mw-tile, .tr-tiles.compact .mw-tile, .ms-tiles.compact .mw-tile { flex: 0 1 auto; }
+.tr-tiles.compact .mw-tile .d, .ms-tiles.compact .mw-tile .d { flex-basis: auto; }
+.mystats .viz-wrap { max-height: 190px; overflow: hidden; }
+.mystats .viz-wrap svg { max-height: 180px; }
+
+/* ---- Off-path: the three views sit on the title row, not on a row of their own */
+.op-wrap { position: relative; }
+@media (min-width: 1000px) {
+  .op-wrap > .op-tabs { position: absolute; top: 16px; right: 28px; margin: 0; z-index: 1; }
+  .op-wrap > .page > .page-head { padding-right: 420px; min-height: 46px; align-items: center; }
+}
+
+/* ---- Lists: an empty list says what that means */
+.list-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px; text-align: center; }

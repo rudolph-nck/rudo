@@ -20,12 +20,20 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const pastBefore = await past.locator('li.su-row').count();
   check(pastBefore > 0, `past-target items listed (${pastBefore})`);
   check((await p.locator('section', { has: p.locator('h2#su-p1') }).locator('li.su-row').count()) > 0, 'open P1s listed');
+  {
+    const titles = await p.locator('li.su-row .su-title').allInnerTexts();
+    const bumpedSec = await p.locator('section', { has: p.locator('h2#su-bumped') }).locator('li.su-row .su-title').allInnerTexts();
+    check(bumpedSec.every((t) => titles.filter((x) => x === t).length === 1), 'a repeatedly bumped item is not listed a second time (it carries a "bumped" chip where it already is)');
+    check((await p.locator('[data-testid="promises"]').count()) === 0, 'the promise strip is not repeated on Stand-up');
+    check((await p.locator('li.su-row').first().getByRole('button').count()) <= 5, 'a row has the three check-ins, the title and one "more" button');
+  }
 
   // Check-ins: On track / At risk / Blocked with a note; the progress counter moves
   const progress = async () => Number((await p.locator('.su-progress .su-big').innerText()).trim());
   const before = await progress();
   const ck = past.locator('li.su-row').nth(1);
-  await ck.getByRole('button', { name: 'Note' }).click();
+  await ck.getByRole('button', { name: /^More for / }).click();
+  await p.getByRole('menuitem', { name: 'Note' }).click();
   await ck.getByRole('textbox').fill('Vendor patch due Friday');
   await ck.getByRole('radio', { name: 'At risk' }).click();
   await p.waitForTimeout(300);
@@ -37,7 +45,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   // Commit a date: it leaves "past target"
   const first = past.locator('li.su-row').first();
   const title1 = (await first.locator('.su-title').innerText()).trim();
-  await first.getByRole('button', { name: 'Date', exact: true }).click();
+  await first.getByRole('button', { name: /^More for / }).click();
+  await p.getByRole('menuitem', { name: 'Date' }).click();
   const future = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
   await p.locator('dialog[open] input[type=date]').fill(future);
   await p.locator('dialog[open]').getByRole('button', { name: 'Commit' }).click();
@@ -48,7 +57,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   // A P2 a few days past its 3-day target: as a P4 (20-day target, counted from when it opened) it's back on track.
   const row = past.locator('li.su-row').filter({ hasText: /\b[1-6] days? past target \(3-day target\)/ }).first();
   const title2 = (await row.locator('.su-title').innerText()).trim();
-  await row.getByRole('button', { name: 'Priority', exact: true }).click();
+  await row.getByRole('button', { name: /^More for / }).click();
+  await p.getByRole('menuitem', { name: 'Priority' }).click();
   const dlg = p.locator('dialog[open]');
   await dlg.getByRole('radio', { name: 'P4' }).click();
   await dlg.getByRole('button', { name: 'Change to P4' }).click();
@@ -70,8 +80,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/IT Core stand-up/.test(text) && /Open P1s/.test(text), 'Copy for Teams puts a stand-up summary on the clipboard');
 
   // Priority standard: set the start date -> backlog appears, old tickets stop being "past target"
-  await p.goto(file + '?demo&as=nick#/settings'); await p.waitForSelector('#ps-h');
-  const ps = p.locator('section', { has: p.locator('#ps-h') });
+  await p.goto(file + '?demo&as=nick#/settings/ps-h'); await p.waitForSelector('#ps-h');
+  const ps = p.locator('details', { has: p.locator('#ps-h') });
   check((await ps.getByLabel('P1 respond').inputValue()) === '1' && (await ps.getByLabel('P4 resolveDays').inputValue()) === '20', 'standard defaults: P1 1h response, P4 20 days');
   await ps.getByLabel(/Start date/).fill(new Date().toISOString().slice(0, 10));
   await ps.getByRole('button', { name: 'Save' }).click();
@@ -82,14 +92,18 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check((await past.locator('li.su-row').count()) === 0, 'and nothing from the backlog is "past target" on day one');
 
   // Levels: set Wes to Senior; the Team page measures him against the senior split
-  await p.goto(file + '?demo&as=nick#/settings'); await p.waitForSelector('#cap-h');
+  await p.goto(file + '?demo&as=nick#/settings/wip'); await p.waitForSelector('#cap-h');
+  await p.locator('#cap-h').click();
   await p.getByLabel('Wes level').selectOption('senior');
   await p.waitForTimeout(300);
-  check(/Wes/.test(await p.locator('section', { has: p.locator('#cap-h') }).locator('tr', { hasText: 'Senior' }).innerText()), 'Settings shows Wes under the senior time split');
+  check(/Wes/.test(await p.locator('details', { has: p.locator('#cap-h') }).locator('tr', { hasText: 'Senior' }).innerText()), 'Settings shows Wes under the senior time split');
   await p.goto(file + '?demo&as=nick#/team'); await p.waitForSelector('.team-row');
-  check(/Hours vs senior split/.test(await p.locator('.team-row', { hasText: 'Wes' }).innerText()), 'Team page measures Wes against the senior split');
+  check((await p.locator('.team-head').count()) === 1 && (await p.locator('details.team-person[open]').count()) === 0, 'Team page: one header row, each person one line');
+  await p.locator('details.team-person', { hasText: 'Wes' }).locator('summary').click();
+  check(/Hours vs senior split/.test(await p.locator('details.team-person', { hasText: 'Wes' }).innerText()), 'Team page measures Wes against the senior split (behind his row)');
   const onSupport = (await p.locator('.dispatch-card .who').innerText()).trim().split('\n').pop().trim();
-  check(/Hours vs support week split/.test(await p.locator('.team-row', { hasText: onSupport }).innerText()), `whoever is on support (${onSupport}) is measured against the support-week split`);
+  if (!(await p.locator('details.team-person', { hasText: onSupport }).getAttribute('open') !== null)) await p.locator('details.team-person', { hasText: onSupport }).locator('summary').click();
+  check(/Hours vs support week split/.test(await p.locator('details.team-person', { hasText: onSupport }).innerText()), `whoever is on support (${onSupport}) is measured against the support-week split`);
 
   // Analysts see the page but can't re-prioritize
   const w = await ctx.newPage(); w.on('pageerror', (e) => errs.push(e.message));

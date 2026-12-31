@@ -62,6 +62,7 @@ export function Capacity() {
   const nextFree = sum(0, 'free');
   const windowFree = f.sprints.slice(0, 6).reduce((t, _, k) => t + sum(k, 'free'), 0);
   const spill = Object.values(f.spill).reduce((t, x) => t + x, 0);
+  const reserved = f.users.filter((u) => f.reserve[u].days >= 8 && f.reserve[u].perDay > 0);
 
   // Planner
   const [title, setTitle] = useState('');
@@ -106,36 +107,24 @@ export function Capacity() {
     <div className="page cap-page">
       <div className="page-head">
         <div className="grow">
-          <h1>Capacity</h1>
-          <div className="sub">When the team has room for project work, sprint by sprint. Support weeks, time off, work planned into sprints, project work people already own and routine work come off first; what’s left is free.</div>
+          <h1 title="Support weeks, time off, work planned into sprints, project work people already own and routine work come off first; what’s left is free.">Capacity</h1>
+          <div className="sub">When the team has room for project work, sprint by sprint.</div>
         </div>
       </div>
 
-      <div className="mw-tiles cap-tiles">
+      <div className="mw-tiles compact cap-tiles">
         <div className="mw-tile static"><div className="t">Free this sprint</div><div className="n">{h(nextFree)}</div><div className="d">{sprintLabel(f.sprints[0])}, rest of it</div></div>
         <div className="mw-tile static"><div className="t">Free, next 6 sprints</div><div className="n">{h(windowFree)}</div><div className="d">through {fmtShortDate(f.sprints[5].to)}</div></div>
-        <div className={`mw-tile static ${spill ? 'warn' : ''}`}><div className="t">Owned work with no room</div><div className="n">{h(spill)}</div><div className="d">{spill ? 'doesn’t fit in 12 sprints' : 'everything owned fits'}</div></div>
-        <div className="mw-tile static"><div className="t">Projects with no owner</div><div className="n">{f.unowned.length}</div><div className="d">not counted against anyone</div></div>
+        {spill > 0 && <div className="mw-tile static warn"><div className="t">Owned work with no room</div><div className="n">{h(spill)}</div><div className="d">doesn’t fit in 12 sprints</div></div>}
+        {f.unowned.length > 0 && <div className="mw-tile static"><div className="t">Projects with no owner</div><div className="n">{f.unowned.length}</div><div className="d">not counted against anyone</div></div>}
       </div>
 
-      <ChartCard
-        wide
-        title="Team project hours by sprint"
-        sub="What each sprint’s project time is already spoken for, and what’s free. Hover a column for the numbers."
-        legend={PARTS}
-        action={<button className="btn sm ghost" onClick={() => setWide(!wide)}>{wide ? 'Show 6 sprints' : 'Show 12 sprints'}</button>}
-        table={{ head: ['Sprint', 'Dates', ...PARTS.map((p) => p.label), 'Project time'], rows: f.sprints.slice(0, shown).map((s, k) => [sprintLabel(s), fmtSprintDates(s), ...PARTS.map((p) => Math.round(sum(k, p.key as keyof CapCell) * 10) / 10), Math.round(sum(k, 'available') * 10) / 10]) }}
-      >
-        <StackedColumns
-          label="Team project hours by sprint"
-          series={PARTS}
-          height={240}
-          cols={f.sprints.slice(0, shown).map((s, k) => ({ label: s.no, total: Math.round(PARTS.reduce((t, p) => t + sum(k, p.key as keyof CapCell), 0)), parts: PARTS.map((p) => ({ key: p.key, value: Math.round(sum(k, p.key as keyof CapCell)) })) }))}
-        />
-      </ChartCard>
-
       <section className="panel mw-panel" aria-labelledby="cap-who-h">
-        <div className="mw-panel-head wrap"><h2 id="cap-who-h">Who has room, when</h2><span className="small muted">Free project hours per sprint. Darker means more room.</span></div>
+        <div className="mw-panel-head wrap">
+          <h2 id="cap-who-h" title="Red means booked past their project time. Owned project work without a sprint fills the earliest room first, in rank order. Items without an effort count as 6h.">Who has room, when</h2>
+          <span className="small muted">Free project hours per sprint. Darker means more room; red is over.</span>
+          <button className="btn sm ghost" style={{ marginLeft: 'auto' }} onClick={() => setWide(!wide)}>{wide ? 'Show 6 sprints' : 'Show 12 sprints'}</button>
+        </div>
         <div className="table-wrap">
           <table className="table cap-table">
             <thead>
@@ -165,17 +154,35 @@ export function Capacity() {
             </tbody>
           </table>
         </div>
-        <div className="small muted">Red means booked past their project time. Owned project work without a sprint fills the earliest room first, in rank order. Items without an effort count as 6h.</div>
-        <div className="small cap-reserve" data-testid="cap-reserve">
-          <strong>Held back for unplanned work:</strong>{' '}
-          {f.users.map((u) => f.reserve[u]).every((r) => r.days < 8)
-            ? 'nothing yet. Once people have logged time for a couple of weeks, the hub holds back the project time support and interruptions usually take.'
-            : f.users.filter((u) => f.reserve[u].perDay > 0).map((u) => `${name(u)} ${h(f.reserve[u].perDay)} a day (logs about ${h(f.reserve[u].actual ?? 0)} of ${h(f.reserve[u].planned)} project time)`).join(' · ') || 'nobody: people are getting the project time they’re planned for.'}
-        </div>
+        {reserved.length > 0 && (
+          <div className="small cap-reserve" data-testid="cap-reserve">
+            <strong>Held back for unplanned work:</strong>{' '}
+            {reserved.map((u) => `${name(u)} ${h(f.reserve[u].perDay)} a day (logs about ${h(f.reserve[u].actual ?? 0)} of ${h(f.reserve[u].planned)} project time)`).join(' · ')}
+          </div>
+        )}
       </section>
 
-      <section className="panel mw-panel cap-plan" aria-labelledby="cap-plan-h" data-testid="cap-plan">
-        <div className="mw-panel-head"><h2 id="cap-plan-h">Fit a project in</h2><span className="small muted">Try a size, a start and one or two owners, and see when it could be done. Save it as a commitment to hold those hours and track it.</span></div>
+      <details className="ov-more cap-fold" data-testid="cap-chart">
+        <summary><strong>Show chart</strong><span className="small muted">Team project hours by sprint</span></summary>
+      <ChartCard
+          wide
+          title="Team project hours by sprint"
+          sub="What each sprint’s project time is already spoken for, and what’s free."
+          legend={PARTS}
+          table={{ head: ['Sprint', 'Dates', ...PARTS.map((p) => p.label), 'Project time'], rows: f.sprints.slice(0, shown).map((s, k) => [sprintLabel(s), fmtSprintDates(s), ...PARTS.map((p) => Math.round(sum(k, p.key as keyof CapCell) * 10) / 10), Math.round(sum(k, 'available') * 10) / 10]) }}
+        >
+          <StackedColumns
+            label="Team project hours by sprint"
+            series={PARTS}
+            height={240}
+            cols={f.sprints.slice(0, shown).map((s, k) => ({ label: s.no, total: Math.round(PARTS.reduce((t, p) => t + sum(k, p.key as keyof CapCell), 0)), parts: PARTS.map((p) => ({ key: p.key, value: Math.round(sum(k, p.key as keyof CapCell)) })) }))}
+          />
+        </ChartCard>
+      </details>
+
+      <details className="ov-more cap-fold cap-plan" data-testid="cap-plan">
+        <summary><strong id="cap-plan-h">Fit a project in</strong><span className="small muted">Try a size, a start and one or two owners, and see when it could be done</span></summary>
+        <div className="panel mw-panel">
         <div className="cap-form">
           <label className="field grow cap-name"><span>Project</span><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. New core firewall" /></label>
           <label className="field"><span>About how many hours</span><input className="input" type="number" min={1} max={2000} value={hours} onChange={(e) => setHours(Math.max(1, Number(e.target.value) || 1))} style={{ width: 110 }} /></label>
@@ -236,16 +243,16 @@ export function Capacity() {
           </ul>
         )}
         <div className="row" style={{ gap: 8 }}>
-          {canCommit && <button className="btn sm primary" onClick={save} disabled={!people.length}>Save as a commitment</button>}
+          {canCommit && <button className="btn sm primary" onClick={save} disabled={!people.length} title="Holds those hours and tracks the project against them">Save as a commitment</button>}
           <button className="btn sm" onClick={() => { void navigator.clipboard?.writeText(summary()).then(() => toast('Copied. Paste it into an email or Teams.'), () => toast('Couldn’t copy here.')); }}>Copy summary</button>
         </div>
-      </section>
+        </div>
+      </details>
 
+      {commitments.length > 0 && (
       <section className="panel mw-panel" aria-labelledby="cap-commit-h" data-testid="commitments">
-        <div className="mw-panel-head wrap"><h2 id="cap-commit-h">Commitments</h2><span className="small muted">Projects promised by a sprint. Progress is time logged on the project item and its tasks (or finished tasks’ estimates) against what the plan expected by today.</span></div>
-        {commitments.length === 0 ? (
-          <div className="mw-empty muted">Nothing committed yet. Fit a project in above and save it.</div>
-        ) : (
+        <div className="mw-panel-head wrap"><h2 id="cap-commit-h" title="Progress is time logged on the project item and its tasks (or finished tasks’ estimates) against what the plan expected by today.">Commitments</h2><span className="small muted">Projects promised by a sprint.</span></div>
+        {(
           <ul className="cap-commits">
             {commitments.map(({ c, p }) => (
               <li key={c.id} className={`cap-commit ${p.status}`}>
@@ -267,6 +274,7 @@ export function Capacity() {
           </ul>
         )}
       </section>
+      )}
     </div>
   );
 }

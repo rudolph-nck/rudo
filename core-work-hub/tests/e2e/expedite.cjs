@@ -11,11 +11,12 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(file + '?demo&as=nick');
   await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.demo.')).forEach((k) => localStorage.removeItem(k)));
-  await p.goto(file + '?demo&as=nick#/priorities'); await p.reload(); await p.waitForSelector('.pri-summary');
+  await p.goto(file + '?demo&as=nick#/priorities'); await p.reload(); await p.waitForSelector('section#pri-P1');
   // Force "Write runbook" (P3, To Do) and hold Michael's Patch Tuesday
   await p.getByRole('button', { name: /^Force Write runbook/ }).click();
   await p.getByLabel(/Why \(required/).fill('Exam finding: restore runbook due before the board meeting');
   await p.getByLabel('Who works it').selectOption('michael');
+  await p.locator('[data-testid=force-more] > summary').click();
   await p.locator('fieldset.holds label', { hasText: 'Patch Tuesday' }).locator('input').check();
   await p.getByRole('button', { name: 'Force to the top' }).click();
   await p.waitForTimeout(400);

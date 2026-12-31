@@ -1,0 +1,95 @@
+/* Calm pass: drawer. Loaded after styles.css, so rules here win at equal specificity. */
+
+/* ---- Every dialog: less chrome, so the form fits a 640px-high laptop screen without scrolling */
+dialog.modal { max-height: calc(100vh - 24px); }
+dialog.modal:focus { outline: none; }
+.modal-head { padding: 12px 20px 10px; align-items: center; }
+.modal-head h2 { margin: 0; }
+.modal-head > .btn.icon { width: 34px; min-height: 34px; flex: none; }
+.modal-body { padding: 12px 20px 16px; gap: 12px; }
+.modal-foot { padding: 10px 20px; flex-wrap: wrap; }
+dialog.modal textarea.input { min-height: 64px; }
+
+/* ---- Messages: top centre under the top bar, clear of dialog buttons; click to dismiss */
+div.toast, div.toast[popover] { inset: 64px auto auto 50%; cursor: pointer; }
+/* With a ticket open on the right, the message centres over what is left of the page, not over the ticket. */
+body:has(dialog.drawer[open]) div.toast { left: calc((100vw - clamp(480px, 46vw, 560px)) / 2); max-width: calc(100vw - clamp(480px, 46vw, 560px) - 32px); }
+
+/* ---- Grade form: tighter 1-5 pickers */
+.pick button { min-height: 36px; }
+.grade { gap: 8px; }
+
+/* ---- The ticket drawer */
+dialog.drawer { width: clamp(480px, 46vw, 560px); max-width: 100vw; height: 100vh; max-height: 100vh; display: none; flex-direction: column; overflow: hidden; }
+dialog.drawer[open] { display: flex; }
+dialog.drawer::backdrop { background: rgba(10, 14, 25, 0.15); }
+dialog.drawer > .modal-head { position: static; flex: none; align-items: flex-start; }
+dialog.drawer > .modal-head h2 { font-size: 17px; line-height: 1.3; }
+dialog.drawer > .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+dialog.drawer > .modal-foot { position: static; flex: none; align-items: center; }
+dialog.drawer > .modal-foot .btn { min-height: 38px; }
+dialog.drawer .kv { grid-template-columns: 120px 1fr; }
+dialog.drawer h3 { margin: 0; }
+
+/* Where it is: the path and the moves, nothing else */
+dialog.drawer .flow { padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+dialog.drawer .flow-path { flex: 1 1 auto; min-height: 36px; }
+dialog.drawer .flow-step { padding-right: 20px; }
+dialog.drawer .flow-more { max-width: 130px; min-height: 36px; height: 36px; }
+
+/* What's due: status in Service Desk, next update */
+.dw-now { display: grid; gap: 6px; font-size: 13px; }
+.dw-now-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 36px; }
+.dw-k { flex: none; min-width: 120px; white-space: nowrap; color: var(--text-3); font-weight: 600; }
+.dw-now-row .input { width: 150px; min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+.dw-now-row .comm-next { color: var(--text-2); }
+
+/* Owner: one row; the rest behind "Change" */
+dialog.drawer .own-card { padding: 8px 12px; gap: 8px; }
+dialog.drawer .own-main { flex-wrap: nowrap; gap: 10px; }
+dialog.drawer .own-main > .grow { flex: 1 1 auto; }
+dialog.drawer .own-head { font-size: 14px; }
+.own-more-body { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.own-more-body .own-facts { border-top: 0; padding-top: 0; }
+
+dialog.drawer .wrike-link { margin: 0; padding: 8px 12px; }
+dialog.drawer .wrike-link > .row > .grow.small { flex: 1 1 100%; }
+dialog.drawer .wrike-link > .row > svg { display: none; }
+.dw-desc { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog.drawer .dw-comments textarea.input { min-height: 44px; }
+
+/* Folded sections */
+.dw-folds { border-top: 1px solid var(--border); }
+details.dw-fold { border-bottom: 1px solid var(--border); }
+details.dw-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; min-height: 40px; padding: 10px 2px; }
+details.dw-fold > summary::-webkit-details-marker { display: none; }
+details.dw-fold > summary::before { content: '▸'; color: var(--text-3); flex: none; width: 12px; }
+details.dw-fold[open] > summary::before { content: '▾'; }
+details.dw-fold > summary:hover .dw-fold-t { color: var(--accent-text); }
+details.dw-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.dw-fold-t { font-weight: 700; font-size: 14px; flex: none; }
+.dw-fold-hint { color: var(--text-3); font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-fold-body { display: flex; flex-direction: column; gap: 12px; padding: 2px 2px 14px 14px; }
+/* The fold's summary is the heading: the section's own title inside it would say it twice. */
+.dw-fold-body > section > .row > h3 { display: none; }
+.dw-fold-body .ask-section > .row { justify-content: flex-start !important; }
+
+/* ---- Update the requester */
+.lu-top { gap: 8px 14px; align-items: center; }
+.banner.lu-due { padding: 8px 12px; font-size: 13px; }
+.lu-next { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text-2); margin-left: auto; }
+.lu-next .input { width: 150px; min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+.lu-blank { color: var(--warn); font-weight: 600; }
+details.lu-team > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-2); min-height: 28px; display: flex; align-items: center; gap: 6px; list-style: none; }
+details.lu-team > summary::-webkit-details-marker { display: none; }
+details.lu-team > summary::before { content: '▸'; color: var(--text-3); }
+details.lu-team[open] > summary::before { content: '▾'; }
+details.lu-team > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+details.lu-team .field { margin-top: 6px; }
+
+/* ---- New Service Desk ticket */
+.nt-form { gap: 8px; }
+.nt-form .field { gap: 4px; }
+.nt-form .input:not(textarea) { min-height: 38px; padding-top: 6px; padding-bottom: 6px; }
+.nt-template { align-self: flex-end; height: 0; margin-bottom: -8px; position: relative; top: -1px; z-index: 1; line-height: 18px; }
+dialog.modal .grid2 { gap: 12px 14px; }

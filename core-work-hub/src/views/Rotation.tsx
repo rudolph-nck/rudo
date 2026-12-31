@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { Avatar, Icon, toast } from '../components/ui';
-import { addDays, assignable, coverageGaps, currentDispatch, DEFAULT_HANDOVER_HOUR, findPerson, fmtShiftEnd, fmtShiftRange, fmtShiftStart, fmtShortDate, handoverHour, nextDispatch, offDuring, rotationShifts, schedule, shiftAt, shiftEndAt, todayISO, validDay } from '../model/logic';
+import { addDays, assignable, coverageGaps, currentDispatch, DEFAULT_HANDOVER_HOUR, findPerson, fmtShiftRange, fmtShortDate, handoverHour, nextDispatch, offDuring, rotationShifts, schedule, shiftAt, shiftEndAt, shiftStartAt, todayISO, validDay } from '../model/logic';
 import { handoffNote } from '../model/assist';
 import { shiftStats } from '../model/analytics';
 import { Modal } from '../components/ui';
@@ -24,12 +24,21 @@ export function Rotation() {
   const gaps = coverageGaps(cfg, 12, today);
   const [override, setOverride] = useState<OverrideInit | null>(null);
 
+  const [more, setMore] = useState(false);
+  const day = (d: Date) => fmtShortDate(todayISO(d));
+  // "Jan 3 – Jan 10": the handoff hour is the same every time, so it is said once in the heading.
+  const range = (s: DispatchShift) => (s.generated ? `${day(shiftStartAt(cfg, s))} – ${day(shiftEndAt(cfg, s))}` : s.from === s.to ? fmtShortDate(s.from) : `${fmtShortDate(s.from)} – ${fmtShortDate(s.to)}`);
+  const hh = handoverHour(cfg);
+  const handoff = hh < 24 ? new Date(2000, 0, 1, hh).toLocaleTimeString(undefined, { hour: 'numeric' }) : '';
+  const outNow = (r?.order ?? []).map((u) => r?.out.find((o) => o.username === u && (!o.until || o.until >= today))).filter((o): o is NonNullable<typeof o> => !!o);
+  const SHOWN = 6;
+  const visible = more ? shifts : shifts.slice(0, SHOWN);
+
   return (
-    <div className="page">
+    <div className="page rota-page">
       <div className="page-head">
-        <div>
-          <h1>Support rotation</h1>
-          <div className="sub">Level 1 support, in running order. {r?.escalation ? `${name(r.escalation)} is the escalation point.` : ''}</div>
+        <div className="grow">
+          <h1 title={`Level 1 support, in running order.${r?.escalation ? ` ${name(r.escalation)} is the escalation point.` : ''}`}>Support rotation</h1>
         </div>
         <div className="topbar-actions">
           <button className="btn" onClick={() => { const t = handoffNote(state, currentDispatch(state.config)?.analyst, nextDispatch(state.config)?.analyst); navigator.clipboard?.writeText(t).then(() => toast('Handoff note copied. Add anything else, then post it for the next dispatcher.'), () => toast('Couldn’t copy.')); }}>
@@ -38,49 +47,25 @@ export function Rotation() {
         </div>
       </div>
 
-      <div className="rota-top">
-        <section className="panel rota-now" aria-label="On support now">
-          <div className="l">On support now</div>
-          {cur ? (
-            <>
-              <div className="row" style={{ gap: 14, marginTop: 10 }}>
-                <Avatar user={cur.analyst} config={cfg} size="lg" />
-                <div>
-                  <div className="big-name">{name(cur.analyst)}</div>
-                  <div className="muted">until {fmtLong(cur.to)}{cur.generated && handoverHour(cfg) < 24 ? `, ${shiftEndAt(cfg, cur).toLocaleTimeString(undefined, { hour: 'numeric' })}` : ''}{cur.generated ? '' : ' (cover)'}</div>
-                  <div className="small muted">Shift {fmtShiftRange(cfg, cur)}{r ? ` · ${LEN[r.shift].toLowerCase()} rotation` : ''}</div>
-                </div>
-              </div>
-              <div className="esc-path" aria-label="Escalation path">
-                <span>Requester</span><span aria-hidden>→</span><span>Service Desk</span><span aria-hidden>→</span>
-                <strong>Level 1: {name(cur.analyst)}</strong><span aria-hidden>→</span><strong>Escalation: {name(cur.escalation)}</strong>
-              </div>
-              <div className="rota-roles">
-                <div><span className="label">Escalation</span><div className="row"><Avatar user={cur.escalation} config={cfg} />{name(cur.escalation)}</div></div>
-                <div><span className="label">Next up</span><div className="row"><Avatar user={cur.backup ?? shifts[1]?.analyst} config={cfg} />{name(cur.backup ?? shifts[1]?.analyst)}</div></div>
-              </div>
-            </>
-          ) : (
-            <p className="muted">No rotation set yet.{edit ? ' Set it up below.' : ''}</p>
-          )}
-        </section>
-        <section className="panel rota-order" aria-label="Running order">
-          <div className="l">Running order · {r ? LEN[r.shift] : '—'}</div>
-          <ol>
-            {(r?.order ?? []).map((u) => {
-              const out = r?.out.find((o) => o.username === u && (!o.until || o.until >= today));
-              return (
-                <li key={u} className={out ? 'out' : ''}>
-                  <Avatar user={u} config={cfg} />
-                  <span className="grow">{name(u)}</span>
-                  {out && <span className="chip src">Out{out.until ? ` until ${fmtShortDate(out.until)}` : ' for now'}</span>}
-                  {cur?.analyst === u && <span className="chip p3">On now</span>}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      </div>
+      <section className="panel rota-now" aria-label="On support now">
+        {cur ? (
+          <>
+            <Avatar user={cur.analyst} config={cfg} size="lg" />
+            <div className="grow">
+              <div className="l">On support now</div>
+              <div className="big-name">{name(cur.analyst)}</div>
+              <div className="small muted">until {fmtLong(cur.to)}{cur.generated && handoff ? `, ${handoff}` : ''}{cur.generated ? '' : ' (cover)'}{r ? ` · ${LEN[r.shift].toLowerCase()} rotation` : ''}</div>
+            </div>
+            <dl className="rota-facts">
+              <div><dt>Escalation</dt><dd><Avatar user={cur.escalation} config={cfg} />{name(cur.escalation)}</dd></div>
+              <div><dt>Next up</dt><dd><Avatar user={cur.backup ?? shifts[1]?.analyst} config={cfg} />{name(cur.backup ?? shifts[1]?.analyst)}</dd></div>
+              {outNow.length > 0 && <div className="rota-out"><dt>Out of the rotation</dt><dd>{outNow.map((o) => `${name(o.username)} (out ${o.until ? `until ${fmtShortDate(o.until)}` : 'for now'})`).join(', ')}</dd></div>}
+            </dl>
+          </>
+        ) : (
+          <p className="muted" style={{ margin: 0 }}>No rotation set yet.{edit ? ' Set it up under “Edit the rotation” below.' : ''}</p>
+        )}
+      </section>
 
       {gaps.length > 0 && (
         <div className="banner warn" role="alert">
@@ -103,19 +88,15 @@ export function Rotation() {
 
       <section className="panel" aria-labelledby="sched-h">
         <div className="viz-head">
-          <h2 id="sched-h" className="grow">Upcoming shifts</h2>
-          {edit && <span className="small muted">Use Change for one-off covers and swaps; edit the running order below.</span>}
+          <h2 id="sched-h" className="grow" title={edit ? 'Use Change for one-off covers and swaps; the running order is under “Edit the rotation” below.' : undefined}>Upcoming shifts{handoff && <span className="small muted rota-handoff"> · handoff at {handoff}</span>}</h2>
         </div>
         <ol className="timeline-shifts">
-          {shifts.map((s, i) => {
+          {visible.map((s, i) => {
             const now = s === onNow;
             const offs = offDuring(cfg, s.analyst, s.from, s.to);
             return (
               <li key={s.from + s.analyst + i} className={now ? 'now' : ''}>
-                <div className="when">
-                  <strong>{fmtShiftStart(cfg, s)}</strong> – {fmtShiftEnd(cfg, s)}
-                  <div className="small muted">{new Date(s.from + 'T12:00:00').getFullYear()}</div>
-                </div>
+                <div className="when" title={fmtShiftRange(cfg, s) + ', ' + new Date(s.from + 'T12:00:00').getFullYear()}>{range(s)}</div>
                 <span className="track" aria-hidden><i /></span>
                 <div className="row grow wrap">
                   <Avatar user={s.analyst} config={cfg} />
@@ -127,26 +108,37 @@ export function Rotation() {
                     <span key={o.id} className="chip bad">Off {fmtShortDate(o.from > s.from ? o.from : s.from)}{o.to !== o.from ? `–${fmtShortDate(o.to < s.to ? o.to : s.to)}` : ''}</span>
                   ))}
                 </div>
-                <div className="row" style={{ gap: 8 }}>
-                  <span className="small muted">Escalation: {name(s.escalation)}</span>
-                  {edit && (
-                    <button className="btn sm" onClick={() => setOverride({ shift: s, from: s.from < today ? today : s.from, to: s.to, cover: s.backup })} aria-label={`Change ${name(s.analyst)}'s shift ${fmtShortDate(s.from)} to ${fmtShortDate(s.to)}`}>
-                      Change
-                    </button>
-                  )}
-                </div>
+                {edit && (
+                  <button className="btn sm" onClick={() => setOverride({ shift: s, from: s.from < today ? today : s.from, to: s.to, cover: s.backup })} aria-label={`Change ${name(s.analyst)}'s shift ${fmtShortDate(s.from)} to ${fmtShortDate(s.to)}`}>
+                    Change
+                  </button>
+                )}
               </li>
             );
           })}
           {!shifts.length && <li className="muted">Nothing scheduled.</li>}
         </ol>
+        {shifts.length > SHOWN && (
+          <div className="pg-more">
+            <button className="btn sm ghost" aria-expanded={more} onClick={() => setMore((m) => !m)}>{more ? 'Show fewer' : `Show ${shifts.length - SHOWN} more`}</button>
+          </div>
+        )}
       </section>
 
-      <ShiftHistory />
-
       {override && <OverrideDialog init={override} shifts={shifts} onClose={() => setOverride(null)} />}
-      {edit && <RotationEditor />}
-      {edit && <Covers />}
+      {edit && (
+        <details className="pg-fold" data-testid="rota-edit">
+          <summary><h2 id="rot-edit">Edit the rotation</h2><span className="small muted">Running order, shift length, handoff time</span></summary>
+          <RotationEditor />
+        </details>
+      )}
+      {edit && (
+        <details className="pg-fold" data-testid="rota-covers">
+          <summary><h2 id="cover-h">Covers and swaps</h2><span className="small muted">{cfg.dispatch.filter((s) => s.to >= today).length || 'None'} coming up</span></summary>
+          <Covers />
+        </details>
+      )}
+      {(role === 'manager' || role === 'viewer') && <ShiftHistory />}
     </div>
   );
 }
@@ -172,11 +164,7 @@ function RotationEditor() {
   const valid = r.order.length > 0 && r.order.includes(r.current.analyst) && !!r.current.until;
 
   return (
-    <section className="panel" aria-labelledby="rot-edit">
-      <div className="viz-head">
-        <h2 id="rot-edit" className="grow">Edit the rotation</h2>
-        <span className="small muted">Saved to your change file and logged like any other change.</span>
-      </div>
+    <section aria-labelledby="rot-edit">
       <div className="rota-edit">
         <div className="stack">
           <span className="label">Running order</span>
@@ -285,14 +273,8 @@ function Covers() {
     } finally { setBusy(false); }
   };
   return (
-    <section className="panel" aria-labelledby="cover-h">
-      <div className="viz-head">
-        <div className="grow">
-          <h2 id="cover-h">Covers and swaps</h2>
-          <div className="small muted">Someone covering a few days, or two people swapping. These win over the rotation for their dates.</div>
-        </div>
-      </div>
-      <div className="modal-body" style={{ paddingTop: 0 }}>
+    <section aria-labelledby="cover-h" title="Someone covering a few days, or two people swapping. These win over the rotation for their dates.">
+      <div className="modal-body">
         {rows.length > 0 && (
           <table className="table">
             <thead><tr><th>Covering</th><th>From</th><th>To</th><th><span className="sr-only">Remove</span></th></tr></thead>
@@ -421,13 +403,8 @@ function ShiftHistory() {
   const onNow = shiftAt(cfg, rows);
   if (!rows.length) return null;
   return (
-    <section className="panel" aria-labelledby="hist-h">
-      <div className="viz-head">
-        <div className="grow">
-          <h2 id="hist-h">Support shift tracking</h2>
-          <div className="small muted">What came in during each shift and what the person on support triaged, worked and closed. Triaged = graded, sent on from Intake, assigned, or replied to.</div>
-        </div>
-      </div>
+    <details className="pg-fold" aria-labelledby="hist-h">
+      <summary title="What came in during each shift and what the person on support triaged, worked and closed. Triaged = graded, sent on from Intake, assigned, or replied to."><h2 id="hist-h">Support shift tracking</h2><span className="small muted">Last {rows.length} shifts</span></summary>
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -457,6 +434,6 @@ function ShiftHistory() {
           </tbody>
         </table>
       </div>
-    </section>
+    </details>
   );
 }

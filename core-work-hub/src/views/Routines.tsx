@@ -11,6 +11,7 @@ import { dueToCreate, EVERY_LABEL, everyLabel, occurrences, routineDescription, 
 import { BUCKETS, type HubState, type NewEvent, type WorkItem } from '../model/types';
 import { isAdmin } from '../sections';
 import { useNav } from '../nav';
+import { MoreMenu } from './Tickets';
 import { ROUTINE_STARTERS } from '../model/sweep';
 
 /** The hub ticket for one occurrence of a routine. */
@@ -107,9 +108,9 @@ export function Routines() {
   const open = (o: Occurrence) => !(o.item && (o.item.column === 'Done' || o.item.sourceClosed)) && !o.skipped;
   const next30 = occ.filter((o) => o.due <= addDays(today, 30) && open(o));
   const expiring = occ.filter((o) => o.routine.kind === 'expiry' && o.due <= addDays(today, 60) && open(o));
-  const records = (cfg.routines ?? []).flatMap((r) => routineRecord(state, r, new Date(), 6));
-  const scored = records.filter((x) => x.result === 'on time' || x.result === 'late');
-  const onTime = scored.length ? Math.round((100 * scored.filter((x) => x.result === 'on time').length) / scored.length) : undefined;
+  // The next 30 days (and anything overdue) by default; the full four months on request.
+  const [far, setFar] = useState(false);
+  const shownOcc = far ? occ : occ.filter((o) => o.due <= addDays(today, 30));
 
   const save = async () => {
     if (!draft || !draft.title.trim()) return;
@@ -138,24 +139,23 @@ export function Routines() {
     return ['', `Ticket appears ${fmtShortDate(o.opensOn)}`];
   };
   const ownerHow = (r: Routine) => (r.ownerMode === 'support' ? 'whoever is on support' : r.ownerMode === 'rotate' ? `takes turns: ${(r.rotate ?? []).map(name).join(' → ')}` : r.owner ? name(r.owner) : 'dispatcher assigns');
-  const weeks = [...new Set(occ.map((o) => weekOf(o.due)))];
+  const weeks = [...new Set(shownOcc.map((o) => weekOf(o.due)))];
 
   return (
     <div className="page rt-page">
       <div className="page-head">
         <div className="grow">
-          <h1>Routine work</h1>
-          <div className="sub">Patching, reviews and expiry dates. Each becomes a ticket by itself a few days before it’s due, with its checklist, for the right person, so nothing quietly expires.</div>
+          <h1 title="Patching, reviews and expiry dates. Each becomes a ticket by itself a few days before it’s due, with its checklist, for the right person, so nothing quietly expires.">Routine work</h1>
         </div>
         {edit && <div className="topbar-actions"><button className="btn primary" onClick={() => setDraft(blank())}><Icon name="plus" /> Add routine or expiry</button></div>}
       </div>
 
-      <div className="mw-tiles rt-tiles">
-        <div className="mw-tile static"><div className="t">Due in 30 days</div><div className="n">{next30.length}</div><div className="d">{h(next30.reduce((t, o) => t + (o.routine.hours ?? 0), 0))} of work</div></div>
-        <div className={`mw-tile static ${expiring.length ? 'warn' : ''}`}><div className="t">Expiring in 60 days</div><div className="n">{expiring.length}</div><div className="d">{expiring.length ? expiring.map((o) => o.routine.title).slice(0, 2).join(', ') : 'nothing soon'}</div></div>
-        <div className={`mw-tile static ${onTime !== undefined && onTime < 80 ? 'bad' : onTime !== undefined ? 'ok' : ''}`}><div className="t">Done on time</div><div className="n">{onTime === undefined ? '—' : `${onTime}%`}</div><div className="d">{scored.length ? `last ${scored.length} finished` : 'none finished yet'}</div></div>
-        <div className="mw-tile static"><div className="t">Routine work a year</div><div className="n">{h((cfg.routines ?? []).reduce((t, r) => t + (r.hours ?? 0) * PER_YEAR[r.every], 0))}</div><div className="d">from the hours on each routine</div></div>
-      </div>
+      {(next30.length > 0 || expiring.length > 0) && (
+        <div className="mw-tiles compact rt-tiles">
+          {next30.length > 0 && <div className="mw-tile static"><div className="t">Due in 30 days</div><div className="n">{next30.length}</div><div className="d">{h(next30.reduce((t, o) => t + (o.routine.hours ?? 0), 0))} of work</div></div>}
+          {expiring.length > 0 && <div className="mw-tile static warn"><div className="t">Expiring in 60 days</div><div className="n">{expiring.length}</div><div className="d">{expiring.map((o) => o.routine.title).slice(0, 2).join(', ')}</div></div>}
+        </div>
+      )}
 
       {draft && (
         <section className="panel mw-panel routine-form" aria-label="Routine">
@@ -222,11 +222,11 @@ export function Routines() {
       )}
 
       <section className="panel mw-panel" aria-labelledby="rt-h">
-        <div className="mw-panel-head"><h2 id="rt-h" className="grow">Coming up</h2><span className="small muted">Next 4 months, by week</span></div>
-        {occ.length ? (
+        <div className="mw-panel-head"><h2 id="rt-h" className="grow">Coming up</h2><span className="small muted">{far ? 'Next 4 months' : 'Next 30 days'}</span>{occ.length > shownOcc.length || far ? <button className="btn sm ghost" aria-pressed={far} onClick={() => setFar((f) => !f)}>{far ? 'Show 30 days' : 'Show 4 months'}</button> : null}</div>
+        {shownOcc.length ? (
           <div className="rt-weeks">
             {weeks.map((w) => {
-              const list = occ.filter((o) => weekOf(o.due) === w);
+              const list = shownOcc.filter((o) => weekOf(o.due) === w);
               const hours = list.filter(open).reduce((t, o) => t + (o.routine.hours ?? 0), 0);
               return (
                 <div key={w} className="rt-week">
@@ -249,8 +249,12 @@ export function Routines() {
                           <div className="rt-owner">{o.owner ? <span className="row nowrap" style={{ gap: 6 }}><Avatar user={o.owner} config={cfg} />{name(o.owner)}</span> : <span className="muted">Dispatcher assigns</span>}{o.routine.ownerMode === 'rotate' && <div className="small muted">taking turns</div>}{o.routine.ownerMode === 'support' && <div className="small muted">on support then</div>}</div>
                           <span className={`chip ${tone}`}>{label}</span>
                           <div className="rt-act">
-                            {!o.item && !o.skipped && canMake && <button className="btn sm" onClick={() => void makeNow(o)}>Make ticket now</button>}
-                            {!o.item && !o.skipped && edit && <button className="btn sm ghost" onClick={() => void skip(o)}>Skip this one</button>}
+                            {!o.item && !o.skipped && (canMake || edit) && (
+                              <MoreMenu label={`Actions for ${o.routine.title}, due ${fmtShortDate(o.due)}`}>
+                                {canMake && <button role="menuitem" onClick={() => void makeNow(o)}>Make ticket now</button>}
+                                {edit && <button role="menuitem" onClick={() => void skip(o)}>Skip this one</button>}
+                              </MoreMenu>
+                            )}
                             {o.skipped && edit && <button className="btn sm ghost" onClick={() => void unskip(o)}>Undo skip</button>}
                           </div>
                         </li>
@@ -262,13 +266,13 @@ export function Routines() {
             })}
           </div>
         ) : (
-          <div className="small muted" style={{ padding: 16 }}>{isAdmin(role) ? 'Nothing set up yet. Add patching, reviews and certificate expiries so they turn into tickets on time.' : 'Nothing scheduled.'}</div>
+          <div className="small muted" style={{ padding: 16 }}>{occ.length ? 'Nothing due in the next 30 days.' : isAdmin(role) ? 'Nothing set up yet. Add patching, reviews and certificate expiries so they turn into tickets on time.' : 'Nothing scheduled.'}</div>
         )}
       </section>
 
-      {(cfg.routines?.length ?? 0) > 0 && (
-        <section className="panel mw-panel" aria-labelledby="rl-h">
-          <div className="mw-panel-head"><h2 id="rl-h" className="grow">All routines</h2><span className="small muted">Dots: the last few, oldest first (green on time, red late, grey skipped, outline still open)</span></div>
+      {isAdmin(role) && (cfg.routines?.length ?? 0) > 0 && (
+        <details className="pg-fold" data-testid="manage-routines">
+          <summary title="Dots: the last few, oldest first (green on time, red late, grey skipped, outline still open)"><h2 id="rl-h">Manage routines</h2><span className="small muted">{cfg.routines!.length} set up · {h((cfg.routines ?? []).reduce((t, r) => t + (r.hours ?? 0) * PER_YEAR[r.every], 0))} a year</span></summary>
           <ul className="routine-list">
             {[...(cfg.routines ?? [])].sort((a, b) => a.title.localeCompare(b.title)).map((r) => {
               const rec = routineRecord(state, r, new Date(), 6);
@@ -287,7 +291,7 @@ export function Routines() {
               );
             })}
           </ul>
-        </section>
+        </details>
       )}
     </div>
   );

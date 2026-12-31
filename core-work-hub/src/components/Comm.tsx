@@ -8,6 +8,8 @@ import type { NewEvent, WorkItem } from '../model/types';
 import { Icon, Modal, Tip, openLink, toast } from './ui';
 
 const dateIso = (d: Date) => todayISO(d);
+/** The blank in the suggested status update (see commTemplate). */
+const BLANK = '<what changed>';
 const fmtDue = (d: Date) => d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** Small status chip for cards and lists. Nothing when the ticket is on track. */
@@ -117,43 +119,62 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
     await save(true);
   };
 
+  // The suggested "Status update" has a blank to fill in. Posting it as it is sends the requester "<what changed>".
+  const blank = text.includes(BLANK);
+  const toTicket = direct || (item.source === 'SD' && !!item.source_url); // the main button puts the note on the ticket
+  const noteBox = useRef<HTMLTextAreaElement>(null);
+  const selectBlank = () => {
+    const el = noteBox.current;
+    const at = el ? el.value.indexOf(BLANK) : -1;
+    if (!el || at < 0) return;
+    el.focus();
+    el.setSelectionRange(at, at + BLANK.length);
+  };
+  const cancel = <button className="btn" onClick={onClose}>Cancel</button>;
+  const told = <button className="btn" onClick={() => save(false)} title="You already put a note on the ticket, or called, emailed or messaged them: record it here so the clock resets">Already told them</button>;
+
   return (
     <Modal
       open
       onClose={onClose}
-      title={`Update the requester · #${item.source_id}`}
+      title={<span title={item.title}>Update the requester · #{item.source_id}</span>}
       footer={direct ? (
         <>
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn" onClick={() => save(false)} title="You already put a note on the ticket, or called, emailed or messaged them">Already updated them</button>
-          <button className="btn primary" disabled={posting || !text.trim() || !dateOk} onClick={postToSd}><Icon name="check" size={16} /> {posting ? 'Posting…' : posted ? 'Posted. Save it in the hub' : 'Post to Service Desk as you'}</button>
+          {cancel}
+          {told}
+          <button className="btn primary" disabled={posting || !text.trim() || !dateOk || (blank && !posted)} onClick={postToSd}><Icon name="check" size={16} /> {posting ? 'Posting…' : posted ? 'Posted. Save it in the hub' : 'Post to Service Desk as you'}</button>
         </>
       ) : item.source === 'SD' && item.source_url ? (
         <>
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn" onClick={() => save(false)} title="A phone call, Teams or email: record it here so the clock resets">Updated them another way</button>
-          <button className="btn primary" onClick={copyAndOpen}><Icon name="link" size={16} /> Copy note and open the ticket</button>
+          {cancel}
+          {told}
+          <button className="btn primary" disabled={blank || !text.trim()} onClick={copyAndOpen} title={`Copies the note and opens #${item.source_id} in Service Desk to paste it`}><Icon name="link" size={16} /> Copy note and open the ticket</button>
         </>
       ) : (
         <>
-          <button className="btn" onClick={onClose}>Cancel</button>
+          {cancel}
           <button className="btn primary" onClick={() => save(false)}><Icon name="check" size={16} /> I updated the requester</button>
         </>
       )}
     >
-      <p style={{ margin: 0 }}><strong>{item.title}</strong></p>
       {st && (
-        <div className={`banner ${st.lateMinutes ? 'error' : st.level === 'soon' ? 'warn' : 'info'}`}>
+        <div className={`banner lu-due ${st.lateMinutes ? 'error' : st.level === 'soon' ? 'warn' : 'info'}`}>
           {st.label} {st.lateMinutes ? `was due ${fmtDue(st.due)} (${fmtBusiness(std, st.lateMinutes)} late)` : `due ${fmtDue(st.due)}`}.
-          {st.last ? ` Last update ${st.last.at.toLocaleString()} (${sourceText(st.last.source)}).` : ' No update recorded yet.'}
+          {st.last ? ` Last update ${fmtDue(st.last.at)} (${sourceText(st.last.source)}).` : ' No update recorded yet.'}
         </div>
       )}
-      <div className="seg" role="radiogroup" aria-label="Kind of update" style={{ alignSelf: 'flex-start' }}>
-        {(['first', 'update', 'follow-up'] as const).map((k) => (
-          <button key={k} role="radio" aria-checked={kind === k} onClick={() => { setKind(k); resuggest(k, next); }}>
-            {k === 'first' ? 'First response' : k === 'follow-up' ? 'Requester follow-up' : 'Status update'}
-          </button>
-        ))}
+      <div className="row wrap lu-top">
+        <div className="seg" role="radiogroup" aria-label="Kind of update">
+          {(['first', 'update', 'follow-up'] as const).map((k) => (
+            <button key={k} role="radio" aria-checked={kind === k} onClick={() => { setKind(k); resuggest(k, next); }}>
+              {k === 'first' ? 'First response' : k === 'follow-up' ? 'Requester follow-up' : 'Status update'}
+            </button>
+          ))}
+        </div>
+        <label className="lu-next">
+          <span>Next update by</span>
+          <input className="input" type="date" max="9999-12-31" min={todayISO()} value={next} onChange={(e) => { setNext(e.target.value); resuggest(kind, e.target.value); }} />
+        </label>
       </div>
       {kind === 'follow-up' && attempts >= 1 && (
         <div className="banner warn">
@@ -162,51 +183,58 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
             : 'Second attempt: per the standard, copy the requester’s manager.'}
         </div>
       )}
-      <label className="field" style={{ maxWidth: 220 }}>
-        <span>Next update by</span>
-        <input className="input" type="date" max="9999-12-31" min={todayISO()} value={next} onChange={(e) => { setNext(e.target.value); resuggest(kind, e.target.value); }} />
-      </label>
       <label className="field">
         <span>{direct ? 'Note for the requester' : 'Note for the requester (paste into Service Desk)'}</span>
-        <textarea className="input" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea ref={noteBox} className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} data-autofocus={BLANK} aria-describedby={blank && toTicket ? 'lu-blank' : undefined} />
       </label>
+      {blank && toTicket && !posted && (
+        <p id="lu-blank" className="small lu-blank" style={{ margin: 0 }}>
+          Say what changed in place of <button className="linkish" onClick={selectBlank}>{BLANK}</button> before it goes on the ticket.
+        </p>
+      )}
       {direct && (
         <label className="sd-post-note">
           <input type="checkbox" checked={showToRequester} onChange={(e) => setShowToRequester(e.target.checked)} />
           The requester can see this note (and gets the usual Service Desk email)
         </label>
       )}
-      <div className="row wrap">
-        <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch { toast('Copy failed: select the text and copy it.'); } }}>Copy note</button>
-        {item.source_url && (
-          <a className="btn" href={item.source_url} target="_blank" rel="noreferrer">Open #{item.source_id} in Service Desk <Icon name="link" size={16} /></a>
-        )}
-      </div>
-      <label className="field">
-        <span>Hub note (optional, for the team)</span>
-        <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Called the requester; vendor ETA Friday" />
-      </label>
-      {direct ? (
+      {!direct && sd.available && !sd.status?.connected && item.source === 'SD' && (
         <p className="small muted" style={{ margin: 0 }}>
-          “Post to Service Desk as you” puts this note on #{item.source_id} under your name and logs the update here, in one step. Nothing else on the ticket changes.
-        </p>
-      ) : (
-        <p className="small muted" style={{ margin: 0 }}>
-          Post the note on the ticket in Service Desk, then click “I posted it”. This logs the update with your name and resets the clock.
-          {sd.available && !sd.status?.connected && item.source === 'SD' && (
-            <> <button className="linkish" onClick={() => setConnectOpen(true)}>Connect Service Desk</button> and the hub posts it for you.</>
-          )}
+          <button className="linkish" onClick={() => setConnectOpen(true)}>Connect Service Desk</button> and the hub posts it for you.
         </p>
       )}
+      <details className="lu-team">
+        <summary>Add a note for the team</summary>
+        <label className="field">
+          <span>Hub note (optional)</span>
+          <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Called the requester; vendor ETA Friday" />
+        </label>
+      </details>
       {connectOpen && <SdConnectDialog open onClose={() => setConnectOpen(false)} />}
     </Modal>
   );
 }
 
-/** Communication section for the card details. */
+/** One line for the top of the ticket: what the requester is owed next, and when. */
+export function CommNext({ item }: { item: WorkItem }) {
+  const { state } = useHub();
+  const st = commStatus(state, item);
+  if (!st) return null;
+  const std = standardOf(state.config);
+  return (
+    <span className="comm-next" data-testid="comm-next">
+      {st.label} due {fmtDue(st.due)}{' '}
+      {st.level !== 'ok' && <span className={`chip ${st.level === 'soon' ? 'warn' : 'bad'}`}>{st.lateMinutes ? `${fmtBusiness(std, st.lateMinutes)} late` : 'due soon'}</span>}
+    </span>
+  );
+}
+
+/** Is there a communication clock on this ticket at all? (No clock, no "Log update".) */
+export const useHasComm = (item: WorkItem) => !!commStatus(useHub().state, item);
+
+/** Communication standard for the card details: last update, who acts, the target, and what was logged. */
 export function CommSection({ item }: { item: WorkItem }) {
-  const { state, readOnly } = useHub();
-  const [open, setOpen] = useState(false);
+  const { state } = useHub();
   const st = commStatus(state, item);
   if (!st) return null;
   const std = standardOf(state.config);
@@ -214,10 +242,6 @@ export function CommSection({ item }: { item: WorkItem }) {
   const name = (u?: string) => findPerson(state.config, u)?.name ?? u ?? '—';
   return (
     <section className="stack">
-      <div className="row">
-        <h3 className="grow">Communication standard</h3>
-        {!readOnly && <button className="btn sm primary" onClick={() => setOpen(true)}>Log update</button>}
-      </div>
       <dl className="kv">
         <dt>Next</dt>
         <dd>
@@ -242,7 +266,6 @@ export function CommSection({ item }: { item: WorkItem }) {
           ))}
         </ul>
       )}
-      {open && <LogUpdateDialog item={item} onClose={() => setOpen(false)} />}
     </section>
   );
 }

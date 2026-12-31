@@ -1,6 +1,8 @@
 // Catch-up: sweep the old open work in small batches (still needed? close it? make it a project?), and give the
 // undocumented routine work (certificates, releases, patching ...) a home so it is planned and counted.
+import { duplicateScan, type DupPair } from './dupes';
 import { leadership, stillOpen } from './leadership';
+import { TICKET_EFFORT_HOURS } from './logic';
 import type { Routine } from './routines';
 import type { HubState, WorkItem } from './types';
 
@@ -10,6 +12,18 @@ export const SWEEP_BATCH = 20;
 export const SWEEP_MIN_AGE = 30;
 /** A "still needed" answer holds this long before the item comes back to the sweep. */
 export const SWEEP_HOLD_DAYS = 60;
+/** "Probably dead": open at least this long ... */
+export const DEAD_AGE_DAYS = 90;
+/** ... and nothing has happened to it for at least this long. */
+export const DEAD_IDLE_DAYS = 90;
+/** "Asked, no answer": the requester was asked at least this many days ago and it is still open. */
+export const ASKED_WAIT_DAYS = 7;
+/** "Really a project": a ticket sized over this many hands-on hours (more than a day of work). */
+export const PROJECT_OVER_HOURS = 8;
+/** "Quick wins": sized at this many hands-on hours or less. */
+export const QUICK_MAX_HOURS = 1;
+/** The pile is compared with this many days ago. */
+export const PILE_LOOKBACK_DAYS = 28;
 
 export interface SweepRow { item: WorkItem; age: number; idle: number; asked?: string }
 
@@ -22,6 +36,83 @@ export function sweepQueue(state: HubState, owner?: string, now = new Date()): S
     .map((i) => ({ item: i, age: Math.floor((t - new Date(i.created).getTime()) / DAY), idle: Math.floor((t - new Date(i.touched).getTime()) / DAY), asked: i.swept?.verdict === 'asked' ? i.swept.ts : undefined }))
     .filter((r) => r.age >= SWEEP_MIN_AGE && !(r.item.swept && t - new Date(r.item.swept.ts).getTime() < SWEEP_HOLD_DAYS * DAY && r.item.swept.verdict === 'keep'))
     .sort((a, b) => b.age - a.age);
+}
+
+export type SweepPass = 'all' | 'dupes' | 'dead' | 'asked' | 'project' | 'quick';
+export const SWEEP_PASSES: { key: SweepPass; label: string; hint: string }[] = [
+  { key: 'all', label: 'Everything old', hint: `Open over ${SWEEP_MIN_AGE} days, oldest first. Decide each one.` },
+  { key: 'dupes', label: 'Duplicates', hint: 'The same job tracked twice. Keep one and the other stops counting.' },
+  { key: 'dead', label: 'Probably dead', hint: `Open ${DEAD_AGE_DAYS}+ days and nothing has happened for ${DEAD_IDLE_DAYS}+ days. Close it, or ask.` },
+  { key: 'asked', label: 'Asked, no answer', hint: `Asked ${ASKED_WAIT_DAYS}+ days ago and still open. Ready to close.` },
+  { key: 'project', label: 'Really a project', hint: 'Tickets sized at more than a day of work. Open one to move it to projects.' },
+  { key: 'quick', label: 'Quick wins', hint: 'Sized at an hour or less. Open one and finish it.' },
+];
+
+const days = (from: string | undefined, t: number) => (from ? Math.floor((t - new Date(from).getTime()) / DAY) : 0);
+const ownedBy = (i: WorkItem, owner?: string) => owner === undefined || (owner === '' ? !i.owner : i.owner === owner);
+const toRow = (i: WorkItem, t: number): SweepRow => ({ item: i, age: days(i.created, t), idle: days(i.touched, t), asked: i.swept?.verdict === 'asked' ? i.swept.ts : undefined });
+const heldAsKept = (i: WorkItem, t: number) => i.swept?.verdict === 'keep' && t - new Date(i.swept.ts).getTime() < SWEEP_HOLD_DAYS * DAY;
+/** The size someone actually gave it, in hands-on hours. Ungraded work has no size (no guessing from priority or title). */
+export const sizedHours = (i: WorkItem): number | undefined => (i.effort && i.effort >= 1 && i.effort <= 5 ? TICKET_EFFORT_HOURS[Math.round(i.effort) - 1] : undefined);
+const openRows = (state: HubState, owner: string | undefined, t: number) =>
+  [...state.items.values()].filter((i) => stillOpen(i) && !i.expedite && ownedBy(i, owner)).map((i) => toRow(i, t)).sort((a, b) => b.age - a.age);
+
+/** Pass 2: open 90+ days, nothing has happened for 90+ days, nobody said "still needed" lately, requester not asked yet. */
+export function deadQueue(state: HubState, owner?: string, now = new Date()): SweepRow[] {
+  const t = now.getTime();
+  return openRows(state, owner, t).filter((r) => r.age >= DEAD_AGE_DAYS && r.idle >= DEAD_IDLE_DAYS && !r.asked && !heldAsKept(r.item, t));
+}
+
+/** Pass 3: the requester was asked a week or more ago and the item is still open. Longest wait first. */
+export function askedQueue(state: HubState, owner?: string, now = new Date()): SweepRow[] {
+  const t = now.getTime();
+  return openRows(state, owner, t).filter((r) => r.asked && t - new Date(r.asked).getTime() >= ASKED_WAIT_DAYS * DAY).sort((a, b) => a.asked!.localeCompare(b.asked!));
+}
+
+/**
+ * Pass 4: Service Desk or hub tickets, still open as tickets, that are sized over a day of work (effort "2-3 days"
+ * or "1 wk+"), plus Service Desk tickets graded Project that never left Service Desk. Wrike items, hub projects and
+ * the project backlog are projects already.
+ */
+export function projectQueue(state: HubState, owner?: string, now = new Date()): SweepRow[] {
+  const t = now.getTime();
+  return openRows(state, owner, t).filter((r) => r.item.source !== 'Wrike' && !r.item.backlog
+    && (r.item.bucket === 'Project' ? r.item.source === 'SD' : (sizedHours(r.item) ?? 0) > PROJECT_OVER_HOURS));
+}
+
+/** Pass 5: open work somebody sized at an hour or less. Not the project backlog, not projects. */
+export function quickQueue(state: HubState, owner?: string, now = new Date()): SweepRow[] {
+  const t = now.getTime();
+  return openRows(state, owner, t).filter((r) => !r.item.backlog && r.item.bucket !== 'Project' && (sizedHours(r.item) ?? Infinity) <= QUICK_MAX_HOURS);
+}
+
+/** Pass 1: pairs the duplicate finder sees among open work (either side matches the owner filter). */
+export function dupQueue(state: HubState, owner?: string): DupPair[] {
+  return duplicateScan(state).filter((p) => ownedBy(p.a, owner) || ownedBy(p.b, owner));
+}
+
+export interface SweepPasses { all: SweepRow[]; dupes: DupPair[]; dead: SweepRow[]; asked: SweepRow[]; project: SweepRow[]; quick: SweepRow[] }
+export function sweepPasses(state: HubState, owner?: string, now = new Date()): SweepPasses {
+  return { all: sweepQueue(state, owner, now), dupes: dupQueue(state, owner), dead: deadQueue(state, owner, now), asked: askedQueue(state, owner, now), project: projectQueue(state, owner, now), quick: quickQueue(state, owner, now) };
+}
+
+/**
+ * The pile now and four weeks ago. "Then" counts work that existed then and is either still open, or has a closed
+ * date after that day. Work that left the pile with no date on it (merged as a duplicate, or moved to a project
+ * with no closed date) can't be placed in time and is left out of both numbers.
+ */
+export function pileTrend(state: HubState, now = new Date(), lookbackDays = PILE_LOOKBACK_DAYS): { open: number; before: number } {
+  const then = now.getTime() - lookbackDays * DAY;
+  let open = 0, before = 0;
+  for (const i of state.items.values()) {
+    const isOpen = stillOpen(i);
+    if (isOpen) open++;
+    if (i.stale || i.duplicateOf || i.outsideTeam || i.parent_id) continue;
+    if (new Date(i.created).getTime() > then) continue;
+    const left = i.backlogDropped?.ts ?? i.done;
+    if (isOpen || (left && new Date(left).getTime() > then)) before++;
+  }
+  return { open, before };
 }
 
 /** What the sweep has done this week and in total (last 90 days). */

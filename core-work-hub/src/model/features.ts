@@ -21,6 +21,8 @@ export const PHASES: { id: string; label: string; when: string; on: FeatureKey[]
   { id: 'all', label: 'Everything', when: 'Once it feels stable', on: ['todos', 'insights', 'priorities', 'standup', 'wip', 'teamscore', 'pandahq', 'pandaplus'] },
 ];
 
-/** Everything is on unless the manager switched it off (existing hubs keep working as they did). */
-export const isOn = (cfg: HubConfig | undefined, key: FeatureKey) => cfg?.features?.[key] !== false;
+/** The extras a new team doesn't need on day one: off until the manager switches them on in Settings → Rollout. */
+export const STARTS_OFF: FeatureKey[] = ['teamscore', 'insights'];
+/** A switch the manager set wins. Otherwise the everyday parts are on and the extras start off. */
+export const isOn = (cfg: HubConfig | undefined, key: FeatureKey) => cfg?.features?.[key] ?? !STARTS_OFF.includes(key);
 export const phaseOf = (cfg: HubConfig | undefined) => PHASES.find((p) => FEATURES.every((f) => isOn(cfg, f.key) === p.on.includes(f.key)));

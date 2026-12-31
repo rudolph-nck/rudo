@@ -18,7 +18,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/Migrate department file shares/.test(await p.locator('.pj-table').innerText()), 'with each project’s title');
   check((await p.locator('.pj-table tbody tr').first().locator('.pj-col').innerText()) === 'Doing', 'projects in progress are listed first');
   check(await p.locator('.pj-prog').count() > 0, 'projects with tasks show progress');
-  await p.getByRole('button', { name: /All projects/ }).click();
+  // With nothing finished yet there is no separate "All projects" (it would repeat Open).
+  if (await p.getByRole('button', { name: /All projects/ }).count()) await p.getByRole('button', { name: /All projects/ }).click();
   check((await p.locator('.pj-table tbody tr').count()) >= open, 'All projects includes done ones');
   await p.getByLabel('Search projects').fill('runbook');
   check((await p.locator('.pj-table tbody tr').count()) === 1, 'search narrows the list');
@@ -47,12 +48,15 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/^priority/i.test(await p.locator('th[aria-sort="ascending"]').innerText()), 'the sorted column is marked');
   await p.getByRole('button', { name: /^Priority/ }).click();
   check((await p.locator('th[aria-sort="descending"]').count()) === 1, 'clicking again reverses it');
+  await p.getByRole('button', { name: /^Filters/ }).click();
   const st = p.getByLabel('Status');
   const opt = (await st.locator('option').allInnerTexts())[1];
   await st.selectOption({ index: 1 });
   check(Number((await p.locator('.tk-count').innerText()).replace(/\D/g, '')) === Number(/\((\d+)\)/.exec(opt)[1]), `filter by source status (${opt})`);
+  check((await p.locator('.tk-chip').count()) === 1, 'the active filter shows as a chip');
   await p.getByRole('button', { name: 'Clear filters' }).click();
-  const [tdl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: /Export CSV/ }).click()]);
+  await p.getByRole('button', { name: 'More actions for this list' }).click();
+  const [tdl] = await Promise.all([p.waitForEvent('download'), p.getByRole('menuitem', { name: /Export CSV/ }).click()]);
   check(/^tickets-all-\d{4}-\d{2}-\d{2}\.csv$/.test(tdl.suggestedFilename()), 'tickets export to CSV');
 
   // Intake: status at a glance, and the full details
@@ -60,7 +64,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/Status/.test(await p.locator('.q-facts').innerText()) && (await p.locator('.q-item .q-status').count()) > 0, 'Intake shows each ticket’s status');
   await p.getByRole('button', { name: 'Open details' }).click();
   await p.waitForSelector('dialog[open]');
-  check(/(Service Desk|Wrike) status|Status/.test(await p.locator('dialog[open]').innerText()), 'Open details shows the full ticket details from Intake');
+  { const sum = p.locator('dialog[open] details[data-fold="details"]:not([open]) > summary'); if (await sum.count()) await sum.first().click(); } // the ticket's Details section is folded by default
+  check(/(Service Desk|Wrike) status|Status/.test(await p.locator('dialog[open]').innerText()) && /Requester/.test(await p.locator('dialog[open] details[data-fold="details"]').innerText()), 'Open details shows the full ticket details from Intake');
   console.log('errors', errs);
   if (errs.length) process.exitCode = 1;
   await b.close();

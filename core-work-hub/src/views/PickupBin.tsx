@@ -54,7 +54,7 @@ export function PickupBin({ n, label }: { n: number; label: string }) {
     <section className="panel mw-panel pickup" aria-labelledby="pu-h" data-testid="pickup-bin">
       <div className="mw-panel-head wrap">
         <h2 id="pu-h">Pick up project work</h2>
-        <span className="muted small">In priority order. Take any of the first {PICK_WINDOW} that fit; reaching further down asks why.</span>
+        <span className="muted small">In priority order. Take any of the first {PICK_WINDOW} that fit.</span>
       </div>
       <div className="pickup-room" data-testid="my-room">
         <div className="sp-bar pickup-bar" role="meter" aria-valuemin={0} aria-valuemax={room.available} aria-valuenow={room.planned + room.held} aria-label="Your project hours this sprint">
@@ -70,17 +70,16 @@ export function PickupBin({ n, label }: { n: number; label: string }) {
       {mine.length > 0 && (
         <div className="pickup-mine">
           <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-            <h3 className="grow">Your {label}</h3>
+            <h3 className="grow">Your plan for {label}</h3>
             {committed ? <span className="chip ok" data-testid="plan-committed">Plan confirmed {new Date(committed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
-              : !readOnly && <button className="btn sm primary" data-testid="plan-commit" onClick={() => void confirmPlan()}>Confirm my plan</button>}
+              : !readOnly && <button className="btn sm primary" data-testid="plan-commit" title="Tells Nick this is what you will work on this sprint. Hand back anything that won’t fit first." onClick={() => void confirmPlan()}>Confirm my plan</button>}
           </div>
-          {!committed && <p className="small muted">Confirming tells Nick this is what you will work on this sprint. Anything that won't fit, hand back now rather than carry it.</p>}
           <ul className="planner-cards">
             {mine.map((i) => (
               <li key={i.id} className="planner-card">
                 <div className="grow planner-card-main">
-                  <div className="row planner-card-meta"><PriorityChip p={i.priority} /><SourceBadge item={i} /><span className="small muted">{h(planHours(i))} · {i.backlog ? 'from the backlog' : i.column}</span></div>
                   <button className="linkish planner-title" onClick={() => openItem(i.id)}>{i.title}</button>
+                  <div className="row planner-card-meta"><PriorityChip p={i.priority} /><SourceBadge item={i} /><span className="small muted">{h(planHours(i))} · {i.backlog ? 'from the backlog' : i.column}</span></div>
                 </div>
                 {!readOnly && !workDone(i) && <button className="btn sm ghost" onClick={() => void handBack(i)}>Hand back</button>}
               </li>
@@ -94,6 +93,7 @@ export function PickupBin({ n, label }: { n: number; label: string }) {
           <li key={r.item.id} className={`pickup-row s-${r.status}`} data-status={r.status}>
             <span className="pickup-pos" aria-label={`Number ${r.position} in the bin`}>{r.position}</span>
             <div className="grow planner-card-main">
+              <button className="linkish planner-title" onClick={() => openItem(r.item.id)}>{r.item.title}</button>
               <div className="row planner-card-meta">
                 <PriorityChip p={r.item.priority} />
                 <SourceBadge item={r.item} />
@@ -101,7 +101,6 @@ export function PickupBin({ n, label }: { n: number; label: string }) {
                 {(r.status === 'carried' || r.status === 'decide') && <span className="chip warn">Carried over</span>}
                 <span className="small muted">{r.item.effort ? h(r.hours) : 'no size yet: you size it'}{r.item.system ? ` · ${state.config.systems.find((s) => s.id === r.item.system)?.name ?? ''}` : ''}</span>
               </div>
-              <button className="linkish planner-title" onClick={() => openItem(r.item.id)}>{r.item.title}</button>
               {sizing?.id === r.item.id && (
                 <div className="pickup-why" role="group" aria-label="How big is it?">
                   <span className="small">No size yet. About how long will it take you?</span>

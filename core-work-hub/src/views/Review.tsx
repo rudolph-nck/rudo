@@ -1,7 +1,7 @@
 // Ticket review: go through one person's open tickets with them (a 1:1, or before they're unexpectedly out) and
 // decide each one. Reassigning happens right here (in Service Desk too); everything else becomes a to-do on the
 // owner's My work and a note on the ticket, so what was agreed doesn't live only in someone's memory.
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useNav } from '../nav';
 import { useUi } from '../components/actions';
@@ -12,7 +12,7 @@ import { analysts, findPerson, fmtAge, fmtShortDate, suggestOwner } from '../mod
 import { awayNote, reviewRows, reviewSummary, type ReviewRow } from '../model/review';
 import { DIRECTIVE_LABEL, type DirectiveAction, type NewEvent } from '../model/types';
 
-const ACTIONS: DirectiveAction[] = ['close', 'reassign', 'other-team', 'hold', 'keep', 'note'];
+const ACTIONS: DirectiveAction[] = ['keep', 'close', 'reassign', 'other-team', 'hold', 'note'];
 interface Draft { action?: DirectiveAction; note: string; to: string; team: string }
 
 export function Review() {
@@ -25,6 +25,25 @@ export function Review() {
   const canEdit = role === 'manager' && !readOnly;
   const decided = rows.filter((r) => r.item.directive && !r.item.directive.done).length;
   const away = who ? awayNote(cfg, who) : undefined;
+  // Tickets with an outcome picked but not saved yet, so "Done" never drops a choice silently.
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  useEffect(() => setPending(new Set()), [who]);
+  const markPending = useCallback((id: string, on: boolean) => setPending((p) => {
+    if (p.has(id) === on) return p;
+    const n = new Set(p);
+    if (on) n.add(id); else n.delete(id);
+    return n;
+  }), []);
+  const finish = () => {
+    const unsaved = rows.filter((r) => pending.has(r.item.id));
+    if (unsaved.length) {
+      document.querySelector(`[data-item="${CSS.escape(unsaved[0].item.id)}"]`)?.scrollIntoView({ block: 'center' });
+      return toast(`${unsaved.length} ticket${unsaved.length === 1 ? ' has' : 's have'} a choice that isn’t saved yet. Save or set ${unsaved.length === 1 ? 'it' : 'them'} back to “${DIRECTIVE_LABEL.keep}”.`);
+    }
+    const open = rows.filter((r) => !r.moved).length;
+    toast(`Review with ${findPerson(cfg, who)?.name ?? who} done: ${decided} decided, ${Math.max(0, open - decided)} unchanged.`);
+    go('review');
+  };
 
   const copy = async () => {
     const text = who ? reviewSummary(state, who) : '';
@@ -37,11 +56,7 @@ export function Review() {
     <div className="page" data-testid="review">
       <div className="page-head">
         <div className="grow">
-          <h1>Ticket review</h1>
-          <div className="sub">
-            Go through someone’s open tickets with them and decide each one. Reassigning happens right away, in Service Desk too.
-            Everything else lands on their My work as a to-do, and on the ticket, until it’s done.
-          </div>
+          <h1 title="Go through someone’s open tickets with them and decide each one. Reassigning happens right away, in Service Desk too. Everything else lands on their My work as a to-do, and on the ticket, until it’s done.">Ticket review</h1>
         </div>
       </div>
 
@@ -67,14 +82,20 @@ export function Review() {
       {who && !rows.length && <div className="panel muted">{findPerson(cfg, who)?.name} has no open tickets.</div>}
       {who && rows.length > 0 && (
         <ol className="plain-list review-list">
-          {rows.map((r) => <ReviewItem key={r.item.id} row={r} who={who} canEdit={canEdit} />)}
+          {rows.map((r) => <ReviewItem key={r.item.id} row={r} who={who} canEdit={canEdit} onPending={markPending} />)}
         </ol>
+      )}
+      {who && rows.length > 0 && canEdit && (
+        <div className="row review-done">
+          <span className="small muted grow">Tickets you leave on “{DIRECTIVE_LABEL.keep}” stay exactly as they are: nothing is recorded or sent for them.</span>
+          <button className="btn primary" onClick={finish}>Done, rest unchanged</button>
+        </div>
       )}
     </div>
   );
 }
 
-function ReviewItem({ row, who, canEdit }: { row: ReviewRow; who: string; canEdit: boolean }) {
+function ReviewItem({ row, who, canEdit, onPending }: { row: ReviewRow; who: string; canEdit: boolean; onPending: (id: string, on: boolean) => void }) {
   const { state, commit } = useHub();
   const { openItem } = useUi();
   const sd = useSd();
@@ -93,17 +114,23 @@ function ReviewItem({ row, who, canEdit }: { row: ReviewRow; who: string; canEdi
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
   useEffect(() => { if (!editing) setDraft(fresh()); }, [d?.ts]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Untouched, a ticket reads "Keep working it" and nothing is recorded; the note and Save appear once a choice is made.
+  const [touched, setTouched] = useState(false);
   const set = (p: Partial<Draft>) => setDraft({ ...draft, ...p });
+  const action: DirectiveAction = draft.action ?? 'keep';
+  const open = !!d || touched;
+  const unsaved = canEdit && editing && !row.moved && touched;
+  useEffect(() => { onPending(i.id, unsaved); return () => onPending(i.id, false); }, [i.id, unsaved, onPending]);
+  const reset = () => { setTouched(false); setDraft(fresh()); };
   const direct = (extra: Partial<Draft> = {}): NewEvent => {
-    const x = { ...draft, ...extra };
+    const x = { ...draft, action, ...extra };
     return { type: 'item.direct', item: i.id, data: { action: x.action!, ...(x.note.trim() ? { note: x.note.trim() } : {}), ...(x.action === 'reassign' ? { to: x.to } : {}), ...(x.action === 'other-team' ? { team: x.team } : {}) } };
   };
 
   const save = async () => {
-    if (!draft.action) return toast('Pick what to do with it first.');
-    if (draft.action === 'reassign') return reassign();
+    if (action === 'reassign') return reassign();
     setBusy(true);
-    if (await commit([direct()])) { setEditing(false); toast(`Saved: ${name(who)} sees it on My work.`); }
+    if (await commit([direct()])) { setEditing(false); setTouched(false); toast(`Saved: ${name(who)} sees it on My work.`); }
     setBusy(false);
   };
 
@@ -123,7 +150,7 @@ function ReviewItem({ row, who, canEdit }: { row: ReviewRow; who: string; canEdi
       setBusy(false);
       return toast('Connect Service Desk first (your picture → Service Desk connection): this ticket has a technician there.');
     } else events.push({ type: 'item.update', item: i.id, data: { owner: to } });
-    if (await commit(events)) { setEditing(false); toast(`Reassigned to ${name(to)}${i.source === 'SD' && sd.ready ? ' in Service Desk and the hub' : ''}.`); }
+    if (await commit(events)) { setEditing(false); setTouched(false); toast(`Reassigned to ${name(to)}${i.source === 'SD' && sd.ready ? ' in Service Desk and the hub' : ''}.`); }
     setBusy(false);
   };
 
@@ -146,16 +173,16 @@ function ReviewItem({ row, who, canEdit }: { row: ReviewRow; who: string; canEdi
             {canEdit && <button className="btn sm ghost" onClick={() => setEditing(true)}>Change</button>}
           </div>
         )}
+        {canEdit && editing && !row.moved && (
+          <select className="input review-pick" value={action} aria-label={`Decision for ${i.title}`} onChange={(e) => { setTouched(true); set({ action: e.target.value as DirectiveAction }); }}>
+            {ACTIONS.map((a) => <option key={a} value={a}>{DIRECTIVE_LABEL[a]}</option>)}
+          </select>
+        )}
       </div>
 
-      {canEdit && editing && !row.moved && (
+      {canEdit && editing && !row.moved && open && (
         <div className="review-edit stack">
-          <div className="seg wrap" role="radiogroup" aria-label={`Decision for ${i.title}`}>
-            {ACTIONS.map((a) => (
-              <button key={a} type="button" role="radio" aria-checked={draft.action === a} onClick={() => set({ action: a })}>{DIRECTIVE_LABEL[a]}</button>
-            ))}
-          </div>
-          {draft.action === 'reassign' && (
+          {action === 'reassign' && (
             <label className="row wrap" style={{ gap: 8 }}>
               <span className="small">To</span>
               <select className="input" value={draft.to} onChange={(e) => set({ to: e.target.value })} aria-label={`Reassign ${i.title} to`}>
@@ -167,24 +194,23 @@ function ReviewItem({ row, who, canEdit }: { row: ReviewRow; who: string; canEdi
               {recommended && draft.to === recommended.username && <span className="small muted">{recommended.reason}</span>}
             </label>
           )}
-          {draft.action === 'other-team' && (
+          {action === 'other-team' && (
             <input className="input" placeholder="Which team? (e.g. Dev team, Facilities)" value={draft.team} onChange={(e) => set({ team: e.target.value })} aria-label={`Team for ${i.title}`} />
           )}
-          {draft.action && (
-            <textarea className="input" rows={2} placeholder={draft.action === 'close' ? 'What to put in the resolution, or anything to check first' : draft.action === 'reassign' ? 'Hand-off note for the new owner' : 'Notes for them'} value={draft.note} onChange={(e) => set({ note: e.target.value })} aria-label={`Note for ${i.title}`} />
-          )}
+          <textarea className="input" rows={2} placeholder={action === 'close' ? 'What to put in the resolution, or anything to check first' : action === 'reassign' ? 'Hand-off note for the new owner' : 'Notes for them'} value={draft.note} onChange={(e) => set({ note: e.target.value })} aria-label={`Note for ${i.title}`} />
           <div className="row wrap" style={{ gap: 8 }}>
-            {draft.action === 'reassign' ? (
+            {action === 'reassign' ? (
               <button className="btn primary" disabled={busy || !draft.to} onClick={reassign}>{busy ? 'Reassigning…' : `Reassign to ${name(draft.to) || '…'} now`}</button>
             ) : (
-              <button className="btn primary" disabled={busy || !draft.action} onClick={save}>{draft.action === 'close' ? `Leave it for ${name(who)} to close` : 'Save'}</button>
+              <button className="btn primary" disabled={busy} onClick={save}>{action === 'close' ? `Leave it for ${name(who)} to close` : 'Save'}</button>
             )}
-            {draft.action === 'close' && sd.canWrite(i) && <button className="btn" onClick={() => setClosing(true)}>Close it now</button>}
-            {d && <button className="btn ghost" onClick={() => { setDraft(fresh()); setEditing(false); }}>Cancel</button>}
-            {d && <button className="btn ghost" onClick={async () => { if (await commit([{ type: 'item.direct', item: i.id, data: { action: null } }])) { setDraft({ note: '', to: recommended?.username ?? '', team: '' }); toast('Decision cleared.'); } }}>Clear decision</button>}
+            {action === 'close' && sd.canWrite(i) && <button className="btn" onClick={() => setClosing(true)}>Close it now</button>}
+            {!d && <button className="btn ghost" onClick={reset}>Leave unchanged</button>}
+            {d && <button className="btn ghost" onClick={() => { reset(); setEditing(false); }}>Cancel</button>}
+            {d && <button className="btn ghost" onClick={async () => { if (await commit([{ type: 'item.direct', item: i.id, data: { action: null } }])) { setTouched(false); setDraft({ note: '', to: recommended?.username ?? '', team: '' }); toast('Decision cleared.'); } }}>Clear decision</button>}
           </div>
           <SdStatusDialog item={i} open={closing} onClose={() => setClosing(false)} initial={DEFAULT_CLOSE_STATUS} title={`Close #${i.source_id ?? ''}`}
-            onDone={async () => { await commit([direct({ action: 'close' }), { type: 'item.direct.done', item: i.id, data: { note: 'Closed in the review' } }]); setEditing(false); }} />
+            onDone={async () => { await commit([direct({ action: 'close' }), { type: 'item.direct.done', item: i.id, data: { note: 'Closed in the review' } }]); setEditing(false); setTouched(false); }} />
         </div>
       )}
     </li>

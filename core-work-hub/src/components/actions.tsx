@@ -4,7 +4,8 @@ import { addDays, checkWip, doingFor, personWipLimit, rankKeyAt, rankedList, tod
 import { BUCKETS, BUCKET_LABEL, COLUMN_LABEL, isRanked, type Bucket, type Column, type NewEvent, type Source, type WorkItem } from '../model/types';
 import { Icon, Modal, toast } from './ui';
 import { ItemDrawer } from './ItemDrawer';
-import { useSd, useSdPickup } from './ServiceDesk';
+import { DEFAULT_CLOSE_STATUS, DEFAULT_REOPEN_STATUS, SdConnectDialog, SdStatusDialog, sdStatusOptions, useSd, useSdPickup } from './ServiceDesk';
+import { statusColumn } from '../model/replay';
 import { NewSdTicketDialog } from './NewTicket';
 import { RolloverDialog, SplitDialog } from './Split';
 
@@ -47,6 +48,8 @@ export function rankEvents(list: WorkItem[], item: WorkItem, index: number, buck
 
 /** Leaving Doing for one of these means the work is being taken off someone's plate: ask why. */
 const OFF_PLATE: Column[] = ['On Hold', 'Ready', 'To Do'];
+/** One-click reasons for putting work on hold (they fill the reason box; it can still be edited). */
+const HOLD_REASONS = ['Waiting on vendor', 'Waiting on requester', 'Reprioritized', 'Blocked by another team'];
 
 interface PendingHold {
   item: WorkItem;
@@ -68,6 +71,7 @@ interface PendingOverride {
 export function UiProvider({ children }: { children: ReactNode }) {
   const { state, me, grader, readOnly, commit, store } = useHub();
   const sdPickup = useSdPickup();
+  const sd = useSd();
   const [itemId, setItemId] = useState<string>();
   const [itemTab, setItemTab] = useState<'grade' | undefined>();
   const [newOpen, setNewOpen] = useState<{ parent?: WorkItem } | null>(null);
@@ -77,6 +81,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [swapOut, setSwapOut] = useState<string>('');
   const [hold, setHold] = useState<PendingHold | null>(null);
   const [sdOwned, setSdOwned] = useState<{ item: WorkItem; to: Column } | null>(null);
+  // Connected: the hub changes the ticket's status in Service Desk itself (preset to what the person asked for).
+  const [sdSet, setSdSet] = useState<{ item: WorkItem; to: Column; initial: string } | null>(null);
+  const [sdConnect, setSdConnect] = useState(false);
   const [holdTo, setHoldTo] = useState<Column>('On Hold');
   const [holdReason, setHoldReason] = useState('');
   const [holdRelease, setHoldRelease] = useState(false);
@@ -107,7 +114,15 @@ export function UiProvider({ children }: { children: ReactNode }) {
       // Service Desk status drives Waiting and Done for synced tickets: change the status there instead.
       const synced = item.source === 'SD' && !!state.snapshot?.items.some((t) => t.source === 'SD' && t.source_id === item.source_id);
       if (synced && (state.config.sourceDrivenColumns.includes(to) || item.statusDriven)) {
-        setSdOwned({ item, to });
+        if (sd.canWrite(item)) {
+          const initial =
+            to === 'Done'
+              ? DEFAULT_CLOSE_STATUS
+              : to === 'Waiting'
+                ? sdStatusOptions(state).find((o) => statusColumn(state.config, o) === 'Waiting') ?? ''
+                : state.config.serviceDesk?.reopenStatus ?? DEFAULT_REOPEN_STATUS;
+          setSdSet({ item, to, initial });
+        } else setSdOwned({ item, to });
         return false;
       }
       if (!grader && item.ownerFromSource && item.owner !== me) {
@@ -119,9 +134,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
         return false;
       }
       // Closing checklist: before a hub item is marked Done, confirm the requester knows and docs are handled.
-      if (to === 'Done' && !synced && opts.checks === undefined) {
+      if (to === 'Done' && !synced && opts.checks === undefined && item.requester) {
         return new Promise<boolean>((resolve) => {
-          setTold(!item.requester);
+          setTold(false);
           setDocs('na');
           setClosing({ item, opts, resolve });
         });
@@ -191,7 +206,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       }
       return commit([...events, mv()]);
     },
-    [commit, grader, me, openItem, readOnly, state],
+    [commit, grader, me, openItem, readOnly, state, sd],
   );
 
   const pickUp = useCallback(
@@ -312,55 +327,68 @@ export function UiProvider({ children }: { children: ReactNode }) {
           hold?.resolve(false);
           setHold(null);
         }}
-        title="Take it off the plate"
+        title={hold?.to === 'On Hold' ? 'Put on hold' : 'Take it off the plate'}
         footer={
           <>
             <button className="btn" onClick={() => { hold?.resolve(false); setHold(null); }}>
               Cancel
             </button>
             <button className="btn primary" disabled={!holdReason.trim()} onClick={confirmHold}>
-              Move to {COLUMN_LABEL[holdTo]}
+              {hold?.to === 'On Hold' ? 'Put on hold' : `Move to ${COLUMN_LABEL[holdTo]}`}
             </button>
           </>
         }
       >
-        <p style={{ margin: 0 }}>
-          <strong>{hold?.item.title}</strong> is leaving Doing
-          {hold?.item.owner ? ` (${findPerson(state.config, hold.item.owner)?.name ?? hold.item.owner})` : ''}. Where should it go?
-        </p>
-        <div className="seg" role="radiogroup" aria-label="Destination" style={{ alignSelf: 'flex-start' }}>
-          {OFF_PLATE.map((c) => (
-            <button
-              key={c}
-              role="radio"
-              aria-checked={holdTo === c}
-              onClick={() => {
-                setHoldTo(c);
-                setHoldRelease(c !== 'On Hold' && !hold?.item.ownerFromSource);
-              }}
-            >
-              {COLUMN_LABEL[c]}
-            </button>
-          ))}
-        </div>
-        <p className="small muted" style={{ margin: 0 }}>
-          {holdTo === 'On Hold'
-            ? 'Paused on purpose. Doesn’t count against anyone’s WIP limit; the reason shows on the card.'
-            : holdTo === 'Ready'
-              ? 'Ranked and ready for whoever has capacity to pick up next.'
-              : 'Back into the bucket’s ranked To Do list for re-planning.'}
-        </p>
+        {hold?.to === 'On Hold' ? (
+          <>
+            <p style={{ margin: 0 }}><strong>{hold.item.title}</strong></p>
+            <div className="hold-why" role="group" aria-label="Common reasons">
+              {HOLD_REASONS.map((r) => (
+                <button key={r} type="button" className={`chip-btn ${holdReason === r ? 'on' : ''}`} aria-pressed={holdReason === r} onClick={() => setHoldReason(r)}>{r}</button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <p style={{ margin: 0 }}>
+              <strong>{hold?.item.title}</strong> is leaving Doing
+              {hold?.item.owner ? ` (${findPerson(state.config, hold.item.owner)?.name ?? hold.item.owner})` : ''}. Where should it go?
+            </p>
+            <div className="seg" role="radiogroup" aria-label="Destination" style={{ alignSelf: 'flex-start' }}>
+              {OFF_PLATE.map((c) => (
+                <button
+                  key={c}
+                  role="radio"
+                  aria-checked={holdTo === c}
+                  onClick={() => {
+                    setHoldTo(c);
+                    setHoldRelease(c !== 'On Hold' && !hold?.item.ownerFromSource);
+                  }}
+                >
+                  {COLUMN_LABEL[c]}
+                </button>
+              ))}
+            </div>
+            <p className="small muted" style={{ margin: 0 }}>
+              {holdTo === 'On Hold'
+                ? 'Paused on purpose. Doesn’t count against anyone’s WIP limit; the reason shows on the card.'
+                : holdTo === 'Ready'
+                  ? 'Ranked and ready for whoever has capacity to pick up next.'
+                  : 'Back into the bucket’s ranked To Do list for re-planning.'}
+            </p>
+          </>
+        )}
         <label className="field">
-          <span>Why is it coming off the plate? (required)</span>
+          <span>{hold?.to === 'On Hold' ? 'Why? (required, shows on the card)' : 'Why is it coming off the plate? (required)'}</span>
           <textarea className="input" value={holdReason} onChange={(e) => setHoldReason(e.target.value)} placeholder="e.g. Reprioritized for the core upgrade; resume after Dec 5" autoFocus />
         </label>
-        {hold?.item.ownerFromSource && (
+        {hold?.to !== 'On Hold' && hold?.item.ownerFromSource && (
           <p className="small" style={{ margin: 0, color: 'var(--warn)', fontWeight: 600 }}>
             Assigned in Service Desk. To free it for someone else, change the technician on{' '}
             {hold.item.source_url ? <a href={hold.item.source_url} target="_blank" rel="noreferrer">#{hold.item.source_id}</a> : `#${hold.item.source_id}`} in Service Desk.
           </p>
         )}
-        {hold?.item.owner && !hold.item.ownerFromSource && (
+        {hold?.to !== 'On Hold' && hold?.item.owner && !hold.item.ownerFromSource && (
           <label className="toggle" style={{ alignSelf: 'flex-start' }}>
             <input type="checkbox" checked={holdRelease} onChange={(e) => setHoldRelease(e.target.checked)} />
             Release {findPerson(state.config, hold.item.owner)?.name ?? hold.item.owner} so anyone can pick it up
@@ -411,6 +439,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
         footer={
           <>
             <button className="btn" onClick={() => setSdOwned(null)}>Cancel</button>
+            {sd.available && !sd.status?.connected && !readOnly && (
+              <button className="btn" data-testid="sd-owned-connect" onClick={() => { setSdOwned(null); setSdConnect(true); }}>Connect Service Desk</button>
+            )}
             {sdOwned?.item.source_url && (
               <a className="btn primary" href={sdOwned.item.source_url} target="_blank" rel="noreferrer" onClick={() => setSdOwned(null)}>
                 Open #{sdOwned.item.source_id} in Service Desk <Icon name="link" size={16} />
@@ -431,6 +462,16 @@ export function UiProvider({ children }: { children: ReactNode }) {
           </p>
         )}
       </Modal>
+      {sdSet && (
+        <SdStatusDialog
+          item={state.items.get(sdSet.item.id) ?? sdSet.item}
+          open
+          onClose={() => setSdSet(null)}
+          initial={sdSet.initial}
+          title={`${sdSet.to === 'Done' ? 'Close' : sdSet.to === 'Waiting' ? 'Waiting on someone ·' : 'Change status ·'} #${sdSet.item.source_id ?? ''}`}
+        />
+      )}
+      {sdConnect && <SdConnectDialog open onClose={() => setSdConnect(false)} />}
       <Modal
         open={!!blocked}
         onClose={() => setBlocked(null)}
@@ -457,7 +498,10 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [requester, setRequester] = useState('');
-  const [source, setSource] = useState<Source | 'SDnew'>('Hub');
+  // A ticket is the default when this person can create one; they can still pick Hub only or Wrike.
+  const [picked, setSource] = useState<Source | 'SDnew' | undefined>();
+  const source: Source | 'SDnew' = picked === 'SDnew' && !canCreate ? 'Hub' : picked ?? (canCreate ? 'SDnew' : 'Hub');
+  const [connectOpen, setConnectOpen] = useState(false);
   const [sourceId, setSourceId] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
   const [bucket, setBucket] = useState<Bucket | ''>(parent?.bucket ?? '');
@@ -514,28 +558,26 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
       }
     >
       {!parent && (
-        <p className="muted" style={{ margin: 0 }}>
-          No ticket, no work: anything from email should be forwarded to Service Desk. Use this for projects, Wrike tasks, and calendar maintenance.
+        // First question. Service Desk tickets already come in by the sync, so there's no "existing ticket" choice.
+        <div className="seg nw-where" role="radiogroup" aria-label="Where it lives">
+          {canCreate && <button type="button" role="radio" aria-checked={false} onClick={() => setSource('SDnew')}>Service Desk ticket</button>}
+          <button type="button" role="radio" aria-checked={source === 'Hub'} onClick={() => setSource('Hub')} title="Projects and calendar maintenance">Hub only</button>
+          <button type="button" role="radio" aria-checked={source === 'Wrike'} onClick={() => setSource('Wrike')} title="A Wrike task, entered by hand">Wrike task</button>
+        </div>
+      )}
+      {!parent && !canCreate && sd.available && !sd.status?.connected && (
+        <p className="small muted" style={{ margin: 0 }}>
+          Requests belong in Service Desk. <button type="button" className="linkish" onClick={() => setConnectOpen(true)}>Connect</button> to create the ticket from here.
         </p>
       )}
-      {!parent && (
-        // First question. Service Desk tickets already come in by the sync, so there's no "existing ticket" choice.
-        <label className="field">
-          <span>Where it lives</span>
-          <select className="input" value={source} onChange={(e) => setSource(e.target.value as Source | 'SDnew')} aria-label="Where it lives">
-            {canCreate && <option value="SDnew">New Service Desk ticket (create it now)</option>}
-            <option value="Hub">Hub only (project, calendar maintenance)</option>
-            <option value="Wrike">Wrike task (entered by hand)</option>
-          </select>
-        </label>
-      )}
+      {connectOpen && <SdConnectDialog open onClose={() => setConnectOpen(false)} />}
       <label className="field">
         <span>Title</span>
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus placeholder={parent ? 'A task that fits in a day' : 'What needs doing?'} />
       </label>
       {!parent && (
         <>
-          <div className="grid2">
+          {grader && <div className="grid2">
             <label className="field">
               <span>Suggested bucket (optional)</span>
               <select className="input" value={bucket} onChange={(e) => setBucket(e.target.value as Bucket | '')}>
@@ -547,7 +589,7 @@ function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => 
                 ))}
               </select>
             </label>
-          </div>
+          </div>}
           {source === 'Wrike' && (
             <div className="grid2">
               <label className="field">

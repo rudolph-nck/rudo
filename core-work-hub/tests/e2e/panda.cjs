@@ -45,13 +45,15 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check((await p.locator('#lb-h').innerText()).includes('Only you can see this'), 'Nick still sees the leaderboard, marked private');
 
   // Overview analytics
-  await p.goto(file + '?demo&as=nick#/overview'); await p.waitForSelector('.hero');
+  await p.goto(file + '?demo&as=nick#/overview'); await p.waitForSelector('table.team-load');
   check((await p.locator('#ranks-h').count()) === 0, 'the Overview has no closed-by-person ranking (it lives on Panda HQ)');
   await p.locator('details.ov-more > summary').click();
   check(/Time to assign/.test(await p.locator('main').innerText()), 'Overview shows time to assign');
   {
     const q = await ctx.newPage(); q.on('pageerror', (e) => errs.push(e.message));
     await q.goto(file + '?demo&as=trey#/pandahq'); await q.waitForSelector('#pts-h');
+    check(await q.locator('.pts-chart').isVisible() === false, 'the points explainer is folded away until asked for');
+    await q.locator('#pts-h').click();
     check((await q.locator('.pts-chart .pts-row:not(.head)').count()) === 4 && /\+2 closed on time/.test(await q.locator('.pts-legend').innerText()), 'Panda HQ shows the points chart: P1–P4 with the on-time and backlog bonuses');
     await q.goto(file + '?demo&as=trey#/mine'); await q.waitForSelector('.mw-row');
     check((await q.locator('.mw-row .pts-chip').count()) === (await q.locator('.mw-row').count()), 'every item in My work shows what it is worth');
@@ -68,11 +70,13 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
     // The guests-and-loot test upgrade: on by default, and one switch in Settings puts the original back.
     const q = await ctx.newPage(); q.on('pageerror', (e) => errs.push(e.message));
     await q.goto(file + '?demo&as=nick#/pandahq'); await q.waitForSelector('.dumpster-scene');
+    await q.locator('#pts-h').click();
     check(await q.locator('.panda-loot-guide').count() === 1 && /Blammo!/.test(await q.locator('.panda-loot-guide').innerText()), 'Panda HQ shows the loot legend (upgrade on)');
     const pts = await q.locator('.pts-chart').innerText();
     await q.goto(file + '?demo&as=nick#/settings'); await q.waitForSelector('h1');
     await q.getByLabel(/Panda HQ guests and loot/).first().uncheck(); await q.waitForTimeout(300);
     await q.goto(file + '?demo&as=nick#/pandahq'); await q.waitForSelector('.dumpster-scene');
+    await q.locator('#pts-h').click();
     check(await q.locator('.panda-loot-guide').count() === 0 && await q.locator('.pts-chart').innerText() === pts, 'switched off: the original Panda HQ, same points');
     await q.goto(file + '?demo&as=nick#/settings'); await q.waitForSelector('h1');
     await q.getByLabel(/Panda HQ guests and loot/).first().check(); await q.waitForTimeout(300);

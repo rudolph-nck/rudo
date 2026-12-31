@@ -42,11 +42,12 @@ export function ScalePick({ label, value, onChange, levels, short, points, disab
         />
         {extra}
       </div>
-      {levels && (
-        <div className={`scale-meaning ${value ? '' : 'muted'}`} aria-live="polite">
-          {value ? <><strong>{value}:</strong> {levels[value - 1]}</> : 'Pick a value. Hover a number to see what it means.'}
+      {/* What the chosen value means. Before a choice there is nothing to say: hovering a number explains it. */}
+      {levels && value ? (
+        <div className="scale-meaning" aria-live="polite">
+          <strong>{value}:</strong> {levels[value - 1]}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

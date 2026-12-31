@@ -77,7 +77,15 @@ describe('Navigation by role', () => {
     expect(sectionsFor('analyst').map((x) => x.label)).toEqual(['My work', 'Work', 'Plan', 'Team']);
     expect(sectionOf('analyst', 'standup')?.id).toBe('plan');
     for (const v of ['settings', 'audit', 'overview'] as const) expect(canOpen('analyst', v)).toBe(false);
-    for (const v of ['mine', 'board', 'triage', 'priorities', 'standup', 'pandahq', 'teamscore', 'rotation', 'timeoff', 'notifications', 'training'] as const) expect(canOpen('analyst', v)).toBe(true);
+    for (const v of ['mine', 'board', 'triage', 'priorities', 'standup', 'pandahq', 'rotation', 'timeoff', 'notifications', 'training'] as const) expect(canOpen('analyst', v)).toBe(true);
+  });
+  it('the extras start off and appear once the manager switches them on', () => {
+    for (const v of ['teamscore', 'trends', 'offpath'] as const) expect(canOpen('manager', v)).toBe(false);
+    const on = { ...defaultConfig(), features: { teamscore: true, insights: true } };
+    for (const v of ['teamscore', 'trends', 'offpath'] as const) expect(canOpen('manager', v, on)).toBe(true);
+    expect(canOpen('analyst', 'teamscore', on)).toBe(true);
+    // A switch the manager set always wins, including off for something that starts on.
+    expect(canOpen('manager', 'standup', { ...defaultConfig(), features: { standup: false } })).toBe(false);
   });
 });
 

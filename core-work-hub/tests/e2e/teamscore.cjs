@@ -16,6 +16,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check((await p.locator('.banner.tie').count()) === 1, 'demo tie is flagged');
   await p.locator('.ts-row').first().locator('.ts-score').hover();
   check(/department-wide priority/.test(await p.locator('.tip.open').innerText()), 'hovering the score explains it');
+  check((await p.locator('.ts-c').count()) === 0, 'the rating bars stay folded until asked for');
+  await p.locator('.ts-row').first().getByRole('button', { name: /^Show ratings/ }).click();
   await p.locator('.ts-row').first().locator('.ts-c').first().hover();
   check(/Business value · 30% of the score[\s\S]*Team average/.test(await p.locator('.tip.open').innerText()), 'hovering a criterion explains it and the team average');
   await p.mouse.move(5, 995);

@@ -13,10 +13,19 @@ const now = new Date();
 
 describe('needs you', () => {
   const ds = decisionsFor(s, 'nick', 'manager', now);
-  it('lists only rows with something in them, and the total adds them up', () => {
+  it('lists only rows with something in them; the total leaves out the stand-up agenda and counts a ticket once', () => {
     expect(ds.length).toBeGreaterThan(0);
     expect(ds.every((x) => x.count > 0)).toBe(true);
-    expect(decisionTotal(ds)).toBe(ds.reduce((n, x) => n + x.count, 0));
+    const rows = ds.filter((x) => !x.agenda);
+    const sum = rows.reduce((n, x) => n + x.count, 0);
+    const tickets = new Set(rows.flatMap((x) => x.ids ?? []));
+    const uncounted = rows.filter((x) => !x.ids).reduce((n, x) => n + x.count, 0);
+    expect(decisionTotal(ds)).toBe(tickets.size + uncounted);
+    expect(decisionTotal(ds)).toBeLessThanOrEqual(sum);
+    expect(rows.every((x) => !x.ids || x.ids.length === x.count)).toBe(true);
+    const su = ds.find((x) => x.key === 'standup');
+    if (su) expect(decisionTotal([su])).toBe(0);
+    expect(decisionTotal([{ key: 'a', label: '', hint: '', count: 2, view: 'board', ids: ['1', '2'] }, { key: 'b', label: '', hint: '', count: 2, view: 'board', ids: ['2', '3'] }])).toBe(3);
     expect(new Set(ds.map((x) => x.key)).size).toBe(ds.length);
   });
   it('Intake and "no owner" use the same counts as their pages', () => {

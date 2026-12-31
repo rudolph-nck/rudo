@@ -22,6 +22,10 @@ export interface Decision {
   urgent?: boolean;
   view: View;
   param?: string;
+  /** What is behind the count (ticket ids where there are tickets), so one ticket under two rows adds one to the total. */
+  ids?: string[];
+  /** A meeting agenda, not a decision: shown as a link and left out of the total. */
+  agenda?: boolean;
 }
 
 /** Waiting to be graded (Intake), the same count everywhere. */
@@ -37,19 +41,24 @@ export function decisionsFor(state: HubState, me: string, role: Role | undefined
   const out: Decision[] = [];
   const add = (d: Decision) => { if (d.count > 0) out.push(d); };
   const notices = noticesFor(state, me, now).filter((n) => n.role === 'manager' && n.status.level === 'manager');
-  add({ key: 'escalated', label: 'Escalated to you', hint: 'requesters owed an update, past the support step', count: notices.length, urgent: true, view: 'notifications' });
-  const tk = takeoverReport(state, now).filter((r) => r.waiting || r.needsFollowUp);
-  add({ key: 'takeover', label: 'Priority takeovers', hint: 'not acknowledged yet, or paused work to sort out', count: tk.length, urgent: true, view: 'overview', param: 'takeovers' });
-  add({ key: 'approve', label: 'Changes to approve', hint: 'CAB approvals waiting on you', count: approvalsFor(state, me).length, view: 'mine' });
-  add({ key: 'asks', label: 'Teammates asking you', hint: 'help requests', count: asksForMe(state, me).filter((a) => a.status === 'open').length, view: 'mine' });
+  add({ key: 'escalated', label: 'Escalated to you', hint: 'requesters owed an update, past the support step', count: notices.length, urgent: true, view: 'notifications', ids: notices.map((n) => n.item.id) });
+  // Not the ones this person raised themselves by grading or assigning and that are simply waiting to be seen:
+  // the owner still gets the acknowledgement, but your own filing shouldn't come back as a decision for you.
+  const tk = takeoverReport(state, now).filter((r) => r.needsFollowUp || (r.waiting && r.alert.by !== me));
+  add({ key: 'takeover', label: 'Priority takeovers', hint: 'not acknowledged yet, or paused work to sort out', count: tk.length, urgent: true, view: 'overview', param: 'takeovers', ids: tk.map((r) => r.alert.item) });
+  add({ key: 'approve', label: 'Changes to approve', hint: 'CAB approvals waiting on you', count: approvalsFor(state, me).length, view: 'mine', param: 'approvals' });
+  add({ key: 'asks', label: 'Teammates asking you', hint: 'help requests', count: asksForMe(state, me).filter((a) => a.status === 'open').length, view: 'mine', param: 'asks' });
   let su = 0;
   try { su = standup(state, now).mustDiscuss; } catch { su = 0; }
-  add({ key: 'standup', label: 'For stand-up', hint: 'past target, last day today, or P1', count: su, view: 'standup' });
-  const rolled = [...state.items.values()].filter((i) => !i.stale && i.sprint && needsRollDecision(state.config, i, now)).length;
-  add({ key: 'rolled', label: 'Rolled over twice', hint: 'split, unblock, re-size or send back', count: rolled, view: 'alloc' });
-  add({ key: 'intake', label: 'To grade', hint: 'in Intake', count: intakeItems(state).length, view: 'triage' });
-  add({ key: 'unowned', label: 'No owner', hint: 'graded work nobody owns', count: unowned(state).length, view: 'assign' });
-  add({ key: 'close', label: 'Ready to close', hint: 'resolved, or every task under it done', count: readyToClose(state, me, role).length, view: 'list', param: 'close' });
+  add({ key: 'standup', label: 'Stand-up agenda', hint: 'past target, last day today, or P1', count: su, view: 'standup', agenda: true });
+  const rolled = [...state.items.values()].filter((i) => !i.stale && i.sprint && needsRollDecision(state.config, i, now));
+  add({ key: 'rolled', label: 'Rolled over twice', hint: 'split, unblock, re-size or send back', count: rolled.length, view: 'alloc', ids: rolled.map((i) => i.id) });
+  const intake = intakeItems(state);
+  add({ key: 'intake', label: 'To grade', hint: 'in Intake', count: intake.length, view: 'triage', ids: intake.map((i) => i.id) });
+  const un = unowned(state);
+  add({ key: 'unowned', label: 'No owner', hint: 'graded work nobody owns', count: un.length, view: 'assign', ids: un.map((i) => i.id) });
+  const close = readyToClose(state, me, role);
+  add({ key: 'close', label: 'Ready to close', hint: 'resolved, or every task under it done', count: close.length, view: 'list', param: 'close', ids: close.map((i) => i.id) });
   add({ key: 'conflicts', label: 'Priority clashes', hint: 'two people’s work fighting for the same slot', count: priorityConflicts(state, now).length, view: 'priorities' });
   let dupes = 0;
   try { dupes = duplicateScan(state).length; } catch { dupes = 0; }
@@ -57,4 +66,17 @@ export function decisionsFor(state: HubState, me: string, role: Role | undefined
   return out;
 }
 
-export const decisionTotal = (ds: Decision[]) => ds.reduce((n, d) => n + d.count, 0);
+/**
+ * How many things are waiting on the manager. The stand-up agenda is a meeting, not a decision, so it is left out;
+ * a ticket that sits under several rows (an escalated P1 that is also a takeover) counts once.
+ */
+export function decisionTotal(ds: Decision[]): number {
+  const seen = new Set<string>();
+  let n = 0;
+  for (const d of ds) {
+    if (d.agenda) continue;
+    if (!d.ids) { n += d.count; continue; }
+    for (const id of d.ids) if (!seen.has(id)) { seen.add(id); n++; }
+  }
+  return n;
+}

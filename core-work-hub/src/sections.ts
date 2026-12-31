@@ -35,7 +35,7 @@ function work(manager: boolean): Section {
     label: 'Work',
     tabs: [
       { view: 'board', label: 'Board', sub: [{ view: 'board', label: 'Board' }, { view: 'priorities', label: 'By priority' }] },
-      { view: 'triage', label: 'Intake', sub: [{ view: 'triage', label: 'Grade' }, { view: 'assign', label: 'Assign' }, ...(manager ? [{ view: 'dupes' as View, label: 'Duplicates' }] : [])] },
+      { view: 'triage', label: 'Intake', sub: [{ view: 'triage', label: 'Intake' }, { view: 'assign', label: 'Assign' }, ...(manager ? [{ view: 'dupes' as View, label: 'Duplicates' }] : [])] },
       { view: 'projects', label: 'Projects', sub: [{ view: 'projects', label: 'Active' }, { view: 'backlog', label: 'Backlog' }, { view: 'teamscore', label: 'Team score' }] },
       { view: 'tickets', label: 'All tickets', sub: [{ view: 'tickets', label: 'All tickets' }, { view: 'sweep', label: 'Catch-up' }] },
     ],
@@ -93,8 +93,8 @@ function allSections(role?: Role): Section[] {
         label: 'Plan',
         tabs: [
           { view: 'sprint', label: 'Sprint' },
-          { view: 'alloc', label: 'Allocation', sub: [{ view: 'alloc', label: 'Allocation' }, { view: 'capacity', label: 'Capacity' }] },
-          { view: 'team', label: 'People' },
+          // One place for "who is carrying what": this sprint, the weeks ahead, and person by person.
+          { view: 'alloc', label: 'Workload', sub: [{ view: 'alloc', label: 'Allocation' }, { view: 'capacity', label: 'Capacity' }, { view: 'team', label: 'People' }] },
           CALENDAR,
           { view: 'routines', label: 'Routine work' },
         ],
@@ -115,24 +115,19 @@ function allSections(role?: Role): Section[] {
       { id: 'audit', icon: 'log', label: 'Audit log', tabs: [{ view: 'audit', label: 'Audit log', sub: [{ view: 'audit', label: 'Audit log' }, { view: 'rules', label: 'Behind the curtain' }] }], admin: true },
       SETTINGS,
     ];
+  // An analyst's menu is the few places they work in every day. Stand-up, People and Routine work still open
+  // (search, links, the manager's screen in the meeting) but don't take a menu slot.
   return [
-    { ...MINE, tabs: [...MINE.tabs, { view: 'pandahq', label: 'Panda HQ' }] },
+    MINE,
     work(false),
-    {
-      id: 'plan',
-      icon: 'calendar',
-      label: 'Plan',
-      tabs: [
-        { view: 'sprint', label: 'Sprint' },
-        { view: 'standup', label: 'Stand-up' },
-        { view: 'team', label: 'People' },
-        CALENDAR,
-        { view: 'routines', label: 'Routine work' },
-      ],
-    },
-    TEAM,
+    { id: 'plan', icon: 'calendar', label: 'Plan', tabs: [{ view: 'sprint', label: 'Sprint' }, CALENDAR] },
+    { ...TEAM, tabs: [...TEAM.tabs, { view: 'pandahq', label: 'Panda HQ' }] },
   ];
 }
+
+/** Pages an analyst can open that are not in their menu (found by search or a link). */
+const ANALYST_EXTRA: { view: View; label: string }[] = [{ view: 'standup', label: 'Stand-up' }, { view: 'team', label: 'People' }, { view: 'routines', label: 'Routine work' }];
+export const extraPages = (role?: Role, cfg?: HubConfig) => (isAdmin(role) ? [] : ANALYST_EXTRA.filter((x) => shown(x.view, cfg)));
 
 /** Pages reached from the top bar, the profile menu (Help and training) or links, not from the side menu. */
 const ALWAYS: View[] = ['notifications', 'list', 'training', 'bulkgrade'];
@@ -141,7 +136,7 @@ export const homeFor = (role?: Role): View => (isAdmin(role) ? 'overview' : 'min
 
 export function canOpen(role: Role | undefined, view: View, cfg?: HubConfig, me?: string): boolean {
   if (view === 'report') return isAdmin(role);
-  return ALWAYS.includes(view) || sectionsFor(role, cfg, me).some((s) => s.tabs.some((t) => tabViews(t).includes(view)));
+  return ALWAYS.includes(view) || extraPages(role, cfg).some((x) => x.view === view) || sectionsFor(role, cfg, me).some((s) => s.tabs.some((t) => tabViews(t).includes(view)));
 }
 
 /** The tab a page sits under (its own tab, or the tab whose sub-menu holds it). */
@@ -154,5 +149,5 @@ export function sectionOf(role: Role | undefined, view: View, prefer?: string, c
   if (view === 'report') return all.find((s) => s.id === 'today');
   const has = (s: Section) => s.tabs.some((t) => tabViews(t).includes(view));
   const kept = prefer ? all.find((s) => s.id === prefer && has(s)) : undefined;
-  return kept ?? all.find(has);
+  return kept ?? all.find(has) ?? (extraPages(role, cfg).some((x) => x.view === view) ? all.find((s) => s.id === 'plan') : undefined);
 }

@@ -29,20 +29,27 @@ export function nextSteps(item: WorkItem, grader: boolean): Step[] {
   }
 }
 
-export function StatusFlow({ item }: { item: WorkItem }) {
+/** The one button a ticket in this stage most likely needs (the drawer keeps it in its footer). */
+export function primaryStep(item: WorkItem, grader: boolean, readOnly: boolean): Step | undefined {
+  if (readOnly || item.statusDriven) return undefined;
+  return nextSteps(item, grader).find((s) => s.primary);
+}
+
+export function StatusFlow({ item, omitPrimary }: { item: WorkItem; /** The main next step is shown elsewhere (the drawer's footer). */ omitPrimary?: boolean }) {
   const { readOnly, grader } = useHub();
   const { requestMove } = useUi();
   const col = item.column;
   const paused = col === 'Waiting' || col === 'On Hold';
   const at = paused ? PATH.indexOf('Doing') : PATH.indexOf(col);
-  const steps = readOnly || item.statusDriven ? [] : nextSteps(item, grader);
+  const all = readOnly || item.statusDriven ? [] : nextSteps(item, grader);
+  const steps = omitPrimary ? all.filter((s) => !s.primary) : all;
   const others = COLUMNS.filter((c) => c !== col);
+  // "Move to…" is for the unusual moves. Graders always get it; everyone else only when the buttons don't already
+  // cover the way forward (from Doing: done, waiting, on hold) or there is something to send back.
+  const moveTo = grader || all.length < 3;
+  const acting = !readOnly && !item.statusDriven && (steps.length > 0 || moveTo);
   return (
-    <section className="flow" aria-label="Where it is">
-      <div className="flow-head">
-        <span className="own-label">Where it is</span>
-        <span className="flow-now"><strong>{COLUMN_LABEL[col]}</strong> · {STAGE_MEANING[col]}</span>
-      </div>
+    <section className="flow" aria-label="Where it is" title={`${COLUMN_LABEL[col]}: ${STAGE_MEANING[col]}`}>
       <ol className="flow-path" aria-label="Stages">
         {col === 'Intake' && <li className="flow-step now" aria-current="step"><span className="dot" />Intake</li>}
         {PATH.map((c, k) => {
@@ -56,15 +63,17 @@ export function StatusFlow({ item }: { item: WorkItem }) {
           );
         })}
       </ol>
-      {!readOnly && !item.statusDriven && (
+      {acting && (
         <div className="flow-actions">
           {steps.map((s) => (
             <button key={s.to + s.label} className={`btn sm${s.primary ? ' primary' : ''}`} onClick={() => requestMove(item, s.to)}>{s.label}</button>
           ))}
-          <select className="input flow-more" aria-label="Move to" value="" onChange={(e) => { const to = e.target.value as Column; if (to) void requestMove(item, to); }}>
-            <option value="">Move to…</option>
-            {others.map((c) => <option key={c} value={c}>{COLUMN_LABEL[c]}</option>)}
-          </select>
+          {moveTo && (
+            <select className="input flow-more" aria-label="Move to" value="" onChange={(e) => { const to = e.target.value as Column; if (to) void requestMove(item, to); }}>
+              <option value="">Move to…</option>
+              {others.map((c) => <option key={c} value={c}>{COLUMN_LABEL[c]}</option>)}
+            </select>
+          )}
         </div>
       )}
     </section>

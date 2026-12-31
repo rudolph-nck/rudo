@@ -35,7 +35,9 @@ const SHOTS = process.env.SHOTS;
   check(/assigned to Wes in Service Desk/.test(await p.locator('.toast').last().innerText().catch(() => '')), 'and says so');
 
   // Manager sees the takeover waiting on Wes
-  await p.evaluate(() => { location.hash = '#/overview'; }); await p.waitForSelector('h1');
+  await p.evaluate(() => { location.hash = '#/overview'; }); await p.waitForSelector('.ny-row[data-key="takeover"]');
+  await p.locator('.ny-row[data-key="takeover"]').click();
+  await p.waitForSelector('section[aria-labelledby="tko-h"]');
   const tko = p.locator('section[aria-labelledby="tko-h"]');
   check(await tko.count() === 1 && /Waiting on Wes/.test(await tko.innerText()), 'Overview: Priority takeovers shows it waiting on Wes');
 
@@ -44,8 +46,11 @@ const SHOTS = process.env.SHOTS;
   const rows = p.locator('.backlog-table tbody tr');
   check(await rows.count() === 4, 'Backlog lists the 4 tickets closed as "moved to project"');
   check(/Wi-Fi access points/.test(await rows.nth(2).innerText()), 'until ordered, the oldest parked comes first (the newest is last)');
-  await rows.nth(2).getByRole('button', { name: 'Top' }).click(); await p.waitForTimeout(200);
-  check(/Wi-Fi access points/.test(await rows.nth(0).innerText()), '"Top" makes it next up');
+  await rows.nth(2).getByRole('button', { name: /^More for/ }).click();
+  await p.getByRole('menuitem', { name: 'Move to top' }).click(); await p.waitForTimeout(200);
+  check(/Wi-Fi access points/.test(await rows.nth(0).innerText()), '"Move to top" (under the row\'s More menu) makes it next up');
+  const fits = await p.evaluate(() => { const t = document.querySelector('.backlog-table'), w = t.closest('.table-wrap'); return t.getBoundingClientRect().width <= w.clientWidth + 1; });
+  check(fits, 'the backlog table fits its panel: the row actions are on screen');
   await rows.nth(0).locator('select[aria-label^="Planned owner"]').selectOption('trey'); await p.waitForTimeout(200);
   await rows.nth(0).locator('select[aria-label^="Priority"]').selectOption('P2'); await p.waitForTimeout(200);
   check((await rows.nth(0).locator('select[aria-label^="Planned owner"]').inputValue()) === 'trey', 'planned owner saved');
@@ -77,6 +82,7 @@ const SHOTS = process.env.SHOTS;
   check(/This comes before your current work/.test(await pop.innerText()), 'it says it comes before his current work');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   check(await pop.count() === 1, 'Escape does not dismiss it: it must be acknowledged');
+  check(await pop.getByRole('button', { name: /I see it/ }).evaluate((e) => e === document.activeElement), 'the keyboard starts on “I see it”, not on the ticket link');
   if (SHOTS) await p.screenshot({ path: SHOTS + '/takeover-owner.png' });
   await pop.getByRole('button', { name: /I see it/ }).click(); await p.waitForTimeout(400);
   check(await pop.count() === 0, 'acknowledged: the pop-up closes');

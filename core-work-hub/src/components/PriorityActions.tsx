@@ -12,7 +12,8 @@ const R: Record<Priority, number> = { P1: 1, P2: 2, P3: 3, P4: 4 };
 export function ReprioritizeDialog({ item, to: initial, onClose }: { item: WorkItem; to?: Priority; onClose: () => void }) {
   const { state, commit } = useHub();
   const ps = priorityStandardOf(state.config);
-  const [to, setTo] = useState<Priority>(initial ?? (item.priority === 'P4' ? 'P3' : 'P4'));
+  // Opens on the priority it has: nothing changes (and the longer "lowering" questions stay away) until one is picked.
+  const [to, setTo] = useState<Priority>(initial ?? item.priority ?? 'P3');
   const [reason, setReason] = useState('');
   const [told, setTold] = useState(false);
   const [aware, setAware] = useState(false);
@@ -52,24 +53,22 @@ export function ReprioritizeDialog({ item, to: initial, onClose }: { item: WorkI
       <p className="small muted" style={{ margin: 0 }}>{PRIORITY_MEANING[to]} Target: {fmtResolve(ps[to], to)}.</p>
       <label className="field">
         <span>Why?{lower ? ' (required when lowering)' : ' (optional)'}</span>
-        <textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={lower ? 'e.g. P1 outage this week; requester agreed it can wait until Dec 15' : 'e.g. Exam finding due Friday'} autoFocus />
+        <textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={lower ? 'e.g. P1 outage this week; requester agreed it can wait until Dec 15' : 'e.g. Exam finding due Friday'} data-autofocus />
       </label>
       {lower && (
-        <>
-          <label className="toggle" style={{ alignSelf: 'flex-start' }}>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <label className="toggle">
             <input type="checkbox" checked={told} onChange={(e) => setTold(e.target.checked)} />
             Requester told
           </label>
-          <div className="row" style={{ gap: 8 }}>
-            <button className="btn sm" onClick={() => { void navigator.clipboard?.writeText(message); toast('Message copied. Paste it into Service Desk.'); }}>Copy a message for the requester</button>
-          </div>
-          <label className="toggle" style={{ alignSelf: 'flex-start' }}>
+          <label className="toggle">
             <input type="checkbox" checked={aware} onChange={(e) => setAware(e.target.checked)} />
             Discussed with my manager
           </label>
-        </>
+          <button className="btn sm ghost" onClick={() => { void navigator.clipboard?.writeText(message); toast('Message copied. Paste it into Service Desk.'); }}>Copy a message for the requester</button>
+        </div>
       )}
-      {(item.column === 'To Do' || item.column === 'Ready') && (
+      {!same && (item.column === 'To Do' || item.column === 'Ready') && (
         <label className="toggle" style={{ alignSelf: 'flex-start' }}>
           <input type="checkbox" checked={reRank} onChange={(e) => setReRank(e.target.checked)} />
           Move it in the {COLUMN_LABEL[item.column]} rank to match (currently #{item.rank})

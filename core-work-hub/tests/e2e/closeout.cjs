@@ -18,7 +18,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(await mine.count() === 1 && /#48093/.test(await mine.innerText()), 'Wes: "Ready to close" lists his ticket with no reply after 2 follow-ups');
   check(/2 follow-ups/.test(await mine.innerText()), 'it shows the attempts');
 
-  await p.goto(file + '?demo&as=nick#/overview'); await p.waitForSelector('h1');
+  await p.goto(file + '?demo&as=nick#/overview'); await p.waitForSelector('[data-testid="ov-also"]');
+  await p.locator('[data-testid="ov-also"] > summary').click();
   const team = p.locator('section[aria-labelledby="co-team-h"]');
   check(await team.count() === 1 && /#48093/.test(await team.innerText()) && /Wes/.test(await team.innerText()), 'Manager: the team list shows it with the owner');
   await team.getByRole('button', { name: 'Policy' }).click();

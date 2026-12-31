@@ -2,7 +2,7 @@
 // to see their work by platform and move it: reassign (in Service Desk too when connected; Wrike assignees change in
 // Wrike), decide on rolled-over work, split what's too big. Only the team uses the hub, so every change lands back in
 // the platform everyone else watches.
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useNav } from '../nav';
 import { useUi } from '../components/actions';
@@ -27,6 +27,9 @@ export function Allocation() {
   const A = useMemo(() => allocation(state, now), [state, now]);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Opening a person near the bottom of the screen: bring their work into view, or nothing seems to happen.
+  const detail = useRef<HTMLTableRowElement>(null);
+  useEffect(() => { if (open) detail.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, [open]);
   const cfg = state.config;
   const name = (u?: string) => (u ? findPerson(cfg, u)?.name ?? u : 'Nobody');
   const people = cfg.people.filter((p) => p.role === 'analyst' || p.works);
@@ -50,7 +53,7 @@ export function Allocation() {
       <div className="page-head">
         <div className="grow">
           <h1>Allocation</h1>
-          <div className="sub">Who is carrying what in Service Desk and Wrike, against what each person should handle. {sprintTitle(cfg, A.sprint)}.</div>
+          <div className="sub">Who is carrying what in Service Desk and Wrike. Open a person to see and move their work.</div>
         </div>
       </div>
 
@@ -67,9 +70,8 @@ export function Allocation() {
             <thead>
               <tr>
                 <th>Person</th>
-                <th>Should handle a week</th>
-                <th className="num">Service Desk</th>
-                <th className="num">Wrike</th>
+                <th className="num" title="Open work they own, in hours by size. “Past” is past the priority’s target; “quiet” is no activity for 14+ days.">Service Desk</th>
+                <th className="num" title="Open work they own, in hours by size. Split tasks of a Wrike item count as Wrike.">Wrike</th>
                 <th>{sprintTitle(cfg, A.sprint)}</th>
                 <th className="num">Now</th>
                 <th>Flags</th>
@@ -83,9 +85,8 @@ export function Allocation() {
                       <button className="linkish alloc-person" onClick={() => setOpen(open === p.user ? null : p.user)} aria-expanded={open === p.user}>
                         <Avatar user={p.user} config={cfg} /> <b>{p.name}</b>
                       </button>
-                      <div className="small muted">{p.shouldLabel}</div>
+                      <div className="small muted" title={`Should handle a week: projects ${h(p.should.projects)} · tickets ${h(p.should.owner_tickets + p.should.dispatch)} · upkeep ${h(p.should.maintenance + p.should.documentation)} (from Settings)`}>{p.shouldLabel}</div>
                     </td>
-                    <td className="small">Projects {h(p.should.projects)} · Tickets {h(p.should.owner_tickets + p.should.dispatch)} · Upkeep {h(p.should.maintenance + p.should.documentation)}</td>
                     <td className="num"><LoadCell l={p.sd} /></td>
                     <td className="num"><LoadCell l={p.wrike} wrike /></td>
                     <td>
@@ -93,10 +94,17 @@ export function Allocation() {
                       <div className="small muted">{p.sprint.committed ? 'Plan confirmed' : 'Not confirmed'}{p.sprint.sayDo !== undefined ? ` · last sprint ${p.sprint.sayDo}% done` : ''}</div>
                     </td>
                     <td className={`num ${p.doing > p.wipLimit ? 'danger-text' : ''}`}>{p.doing}/{p.wipLimit}</td>
-                    <td>{p.flags.length ? <div className="alloc-flags">{p.flags.map((f) => <span key={f} className={`chip ${f === 'idle' || f === 'uncommitted' ? 'warn' : 'bad'}`}>{FLAG_LABEL[f]}</span>)}</div> : <span className="chip ok">Moving</span>}</td>
+                    <td>
+                      {p.flags.length ? (
+                        <div className="alloc-flags">
+                          {p.flags.slice(0, 2).map((f) => <span key={f} className={`chip ${f === 'idle' || f === 'uncommitted' ? 'warn' : 'bad'}`}>{FLAG_LABEL[f]}</span>)}
+                          {p.flags.length > 2 && <span className="chip" tabIndex={0} title={p.flags.slice(2).map((f) => FLAG_LABEL[f]).join(' · ')} aria-label={`Also: ${p.flags.slice(2).map((f) => FLAG_LABEL[f]).join(', ')}`}>+{p.flags.length - 2}</span>}
+                        </div>
+                      ) : <span className="chip ok">Moving</span>}
+                    </td>
                   </tr>
                   {open === p.user && (
-                    <tr className="alloc-detail"><td colSpan={7}><PersonWork p={p} people={people} busy={busy || readOnly} grader={grader} onOpen={openItem} onReassign={reassign} onDecide={openRollover} onSplit={openSplit} /></td></tr>
+                    <tr className="alloc-detail" ref={detail}><td colSpan={6}><PersonWork p={p} people={people} busy={busy || readOnly} grader={grader} onOpen={openItem} onReassign={reassign} onDecide={openRollover} onSplit={openSplit} /></td></tr>
                   )}
                 </Fragment>
               ))}
@@ -105,31 +113,6 @@ export function Allocation() {
         </div>
       </section>
 
-      {(A.unowned.sd.length + A.unowned.wrike.length + A.unowned.hub.length > 0) && (
-        <section className="panel" aria-label="No owner">
-          <h2>No owner yet</h2>
-          <div className="alloc-plats">
-            {(['SD', 'Wrike', 'Hub'] as Plat[]).map((pl) => {
-              const list = pl === 'SD' ? A.unowned.sd : pl === 'Wrike' ? A.unowned.wrike : A.unowned.hub;
-              if (!list.length) return null;
-              return (
-                <div key={pl}>
-                  <h3>{PLAT_LABEL[pl]} · {list.length}</h3>
-                  <ul className="alloc-list">
-                    {list.slice(0, 12).map((i) => (
-                      <li key={i.id}>
-                        <PriorityChip p={i.priority} /> <SourceBadge item={i} /> <button className="linkish" onClick={() => openItem(i.id)}>{i.title}</button>
-                        {grader && !readOnly && <AssignTo people={people} value="" onPick={(u) => void reassign(i, u)} label={`Assign ${i.title}`} />}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-      <p className="small muted">Should handle: each person’s weekly split by level (or their support week), from Settings. Service Desk and Wrike: open work they own, in hours by size; “past” is past the priority’s target, “quiet” is no activity for 14+ days. Split tasks of a Wrike item count as Wrike.</p>
     </div>
   );
 }

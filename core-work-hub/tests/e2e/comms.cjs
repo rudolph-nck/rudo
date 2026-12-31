@@ -20,9 +20,15 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const before = await trey.locator('.notice').count();
   const firstTitle = (await trey.locator('.notice').first().innerText()).split('\n').find((l) => /SD #\d+/.test(l)) ?? '';
   const lateFor = async (t) => (await trey.locator('.notice').allInnerTexts()).filter((x) => x.includes(t) && /Escalated|Overdue|late/.test(x)).length;
-  await trey.locator('.notice').first().getByRole('button', { name: /Log update|Follow up/ }).click();
+  {
+    // One action per row: Log update for your own ticket; for someone else's the row leads with Nudge and Follow up is under "more".
+    const row = trey.locator('.notice').first();
+    const direct = row.getByRole('button', { name: /^(Log update|Follow up)$/ });
+    if (await direct.count()) await direct.click();
+    else { await row.getByRole('button', { name: /^More for / }).click(); await trey.getByRole('menuitem', { name: 'Follow up' }).click(); }
+  }
   check(/IT Core/.test(await trey.locator('dialog[open] textarea').inputValue()), 'log dialog offers a ready-to-paste note');
-  await trey.getByRole('button', { name: /Updated them another way|I updated the requester/ }).click();
+  await trey.getByRole('button', { name: /Already told them|I updated the requester/ }).click();
   await trey.waitForTimeout(300);
   // The late notice goes; a P1 may come straight back as "Due soon" for its next 2-hour update, depending on the time of day.
   check((await trey.locator('.notice').count()) <= before && (await lateFor(firstTitle)) === 0, 'logging the update clears the late notification');

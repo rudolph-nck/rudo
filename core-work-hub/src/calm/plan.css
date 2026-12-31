@@ -1,0 +1,77 @@
+/* Calm pass: plan. Loaded after styles.css, so rules here win at equal specificity. */
+
+/* ---- Sprint: plan first, charts in a closed block */
+.sprint-page .sprint-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sprint-head-slot:empty { display: none; }
+.sprint-head-slot { display: inline-flex; margin-right: 6px; }
+details.sprint-charts .sprint-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; }
+details.sprint-charts .sprint-grid .viz-card.wide { grid-column: auto; }
+@media (max-width: 900px) { details.sprint-charts .sprint-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- Sprint planner: three people across at 1366, four at 1536; no scroller inside the page */
+.planner-grid { grid-template-columns: 264px minmax(0, 1fr); gap: 12px; margin-top: 0; }
+.planner-pool { position: static; max-height: none; overflow: visible; padding: 10px; gap: 8px; align-content: start; }
+.planner-lanes { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; align-items: start; }
+.planner-lane { min-height: 0; padding: 10px; gap: 6px; }
+.planner-cards { gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.planner-card { min-width: 0; }
+.planner-swap .planner-sub { flex: 1 1 0; }
+.planner-empty { height: 40px; padding: 0 10px; display: grid; place-items: center; }
+.planner-card { padding: 6px 8px; }
+.planner-card-main { gap: 4px; }
+.planner-title { color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.planner-title:hover { color: var(--accent-text); }
+.planner-card-meta { min-width: 0; row-gap: 2px; }
+.planner-sub { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.planner-filters { gap: 2px; flex-wrap: nowrap; }
+.planner-filters .btn.sm { padding-inline: 8px; white-space: nowrap; }
+.planner-card-acts { flex-wrap: wrap; align-items: center; row-gap: 4px; }
+.planner-card select.input.planner-size, .planner-card select.input.planner-for { height: 32px; min-height: 32px; padding: 0 20px 0 8px; }
+.planner-card select.input.planner-size { flex: 0 0 auto; width: 80px; }
+/* One row: size, then the sub-line. "Plan for / Move to" takes the sub-line's place on hover or keyboard focus
+   (dragging does the same job). On touch screens it is always there, with the sub-line above it. */
+.planner-swap { position: relative; flex: 1 1 84px; min-width: 0; min-height: 32px; display: flex; align-items: center; }
+.planner-swap select.input.planner-for { width: 100%; max-width: none; flex: none; }
+@media (hover: hover) {
+  .planner-swap.has-move select.input.planner-for { position: absolute; inset: 0; opacity: 0; }
+  .planner-card:hover .planner-swap.has-move select.input.planner-for, .planner-swap.has-move select.input.planner-for:focus { opacity: 1; }
+  .planner-card:hover .planner-swap.has-move .planner-sub, .planner-swap.has-move:focus-within .planner-sub { visibility: hidden; }
+}
+@media (hover: none) {
+  .planner-card-acts { flex-wrap: wrap; }
+  .planner-swap { flex-direction: column; align-items: stretch; gap: 4px; flex-basis: 120px; }
+}
+.planner-card-acts .btn.sm { min-height: 32px; flex: none; }
+@media (max-width: 980px) { .planner-grid { grid-template-columns: 1fr; } }
+
+/* ---- Project backlog: the whole row, actions included, fits a 1060px page */
+.backlog-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-left: auto; font-size: 13px; color: var(--text-2); }
+.backlog-stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+.backlog-table td, .backlog-table th { padding: 8px 8px; }
+.backlog-table .bk-rank { width: 1%; white-space: nowrap; }
+.bk-arrows { display: inline-grid; gap: 2px; }
+.bk-arrows .btn.icon.sm { width: 28px; min-height: 20px; height: 20px; font-size: 12px; }
+.backlog-table .bk-ticket { min-width: 220px; }
+.bk-note { border: 0; background: none; padding: 0 4px; color: var(--text-3); cursor: pointer; vertical-align: middle; }
+.bk-note:disabled { cursor: default; }
+.bk-note:hover:not(:disabled), .bk-note:focus-visible { color: var(--accent-text); }
+.bk-note-form { gap: 6px; margin-top: 6px; flex-wrap: nowrap; }
+.bk-note-form .input { min-width: 0; }
+.backlog-table select.input.bk-owner { width: 130px; max-width: 130px; min-width: 0; }
+.backlog-table input.input.bk-target { width: 130px; max-width: 130px; padding-inline: 8px; }
+.backlog-table .bk-acts { width: 1%; white-space: nowrap; }
+.backlog-table .bk-acts .btn.icon.sm { width: 34px; flex: none; }
+
+/* ---- Leadership: numbers and actions first; the evidence opens on request */
+.lead-foot { display: none; }
+@media print { .lead-foot { display: block; } }
+details.lead-more { margin: 0; }
+details.lead-more .plat-grid { margin-top: 0; margin-bottom: 16px; }
+details.lead-more .viz-grid { margin-bottom: 16px; }
+.lead-kpi .n { font-size: 24px; }
+.lead-kpi { padding: 10px 14px; }
+.lead-kpis { margin: 0; }
+
+/* ---- Capacity: who has room first; the chart and the project fitter open on request */
+details.cap-fold { margin: 0; }
+details.cap-fold[open] > summary { margin-bottom: 12px; }

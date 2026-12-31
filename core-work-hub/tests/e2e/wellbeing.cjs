@@ -62,17 +62,23 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await n.keyboard.press('Escape');
 
   // Closing checklist on a hub item
-  await n.goto(file + '?demo&as=nick#/board'); await n.waitForSelector('.card');
-  const hubCard = n.locator('article.card').filter({ hasText: 'Create Lending SharePoint site' }).first();
+  await n.evaluate(() => localStorage.setItem('cwh.doneOpen', '1')); // Done is tucked away until opened
+  await n.goto(file + '?demo&as=nick#/board'); await n.reload(); await n.waitForSelector('.card');
+  const hubCard = n.locator('article.card').filter({ hasText: 'Clean up stale MFA methods' }).first();
   await hubCard.getByRole('button', { name: /Actions for/ }).click();
   await n.getByRole('menuitem', { name: 'Done' }).click();
   await n.waitForSelector('dialog[open]');
   check(/Before you close it/.test(await n.locator('dialog[open]').innerText()), 'closing hub work asks: requester told? documentation?');
   await n.locator('dialog[open]').getByRole('radio', { name: 'Still to do' }).click();
   await n.getByRole('button', { name: 'Mark done' }).click(); await n.waitForTimeout(400);
-  check((await n.locator('.cell[aria-label^="Done"] article.card', { hasText: 'Create Lending SharePoint site' }).count()) === 1, 'it moves to Done');
+  check((await n.locator('.cell[aria-label^="Done"] article.card', { hasText: 'Clean up stale MFA methods' }).count()) === 1, 'it moves to Done');
+  // Nobody is waiting to hear about work with no requester: it closes without the questions.
+  const noReq = n.locator('article.card').filter({ hasText: 'Create Lending SharePoint site' }).first();
+  await noReq.getByRole('button', { name: /Actions for/ }).click();
+  await n.getByRole('menuitem', { name: 'Done' }).click(); await n.waitForTimeout(400);
+  check((await n.locator('dialog[open]').count()) === 0 && (await n.locator('.cell[aria-label^="Done"] article.card', { hasText: 'Create Lending SharePoint site' }).count()) === 1, 'work with no requester closes without the checklist');
   await n.goto(file + '?demo&as=nick#/mine'); await n.waitForSelector('.td-card');
-  check((await n.locator('.td-text', { hasText: 'Document: Create Lending SharePoint site' }).count()) === 1, '“Still to do” documentation goes on the to-do list');
+  check((await n.locator('.td-text', { hasText: 'Document: Clean up stale MFA methods' }).count()) === 1, '“Still to do” documentation goes on the to-do list');
 
   console.log('errors', errs);
   if (errs.length) process.exitCode = 1;

@@ -64,16 +64,17 @@ export function Projects() {
   const tiles: [Show, string, number, string][] = [
     ['active', 'In progress', counts.active, 'In Doing now'],
     ['open', 'Open', all.length - counts.done, `${counts.next} up next · ${counts.paused} on hold or waiting · ${counts.intake} not graded`],
-    ['done', 'Done', counts.done, 'Finished projects'],
-    ['all', 'All projects', all.length, 'Open and done'],
+    // With nothing finished, "Done" is empty and "All projects" is the same list as "Open".
+    ...(counts.done > 0 || show === 'done' || show === 'all' ? ([['done', 'Done', counts.done, 'Finished projects'], ['all', 'All projects', all.length, 'Open and done']] as [Show, string, number, string][]) : []),
   ];
+  const anyStarted = rows.some(({ i }) => i.started);
+  const anyDue = rows.some(({ i }) => dueOf(i));
 
   return (
     <div className="page">
       <div className="page-head">
         <div className="grow">
-          <h1>Projects</h1>
-          <div className="sub">Every project in one list, from Intake to Done: who owns it, where it is, its team score and how far along it is.</div>
+          <h1 title="Every project in one list, from Intake to Done: who owns it, where it is, its team score and how far along it is.">Projects</h1>
         </div>
         <div className="topbar-actions">
           <PlatformSwitch />
@@ -81,12 +82,11 @@ export function Projects() {
         </div>
       </div>
 
-      <div className="mw-tiles pj-tiles" role="group" aria-label="Show">
+      <div className="mw-tiles compact pj-tiles" role="group" aria-label="Show">
         {tiles.map(([k, label, n, sub]) => (
-          <button key={k} className="mw-tile" aria-pressed={show === k} onClick={() => setShow(k)}>
+          <button key={k} className="mw-tile" aria-pressed={show === k} onClick={() => setShow(k)} title={sub}>
             <span className="t">{label}</span>
             <span className="n">{n}</span>
-            <span className="d">{sub}</span>
           </button>
         ))}
       </div>
@@ -112,8 +112,8 @@ export function Projects() {
                 <th>Owner</th>
                 <th title="Team score (rank among open projects)">Team score</th>
                 <th>Progress</th>
-                <th>Started</th>
-                <th>Due</th>
+                {anyStarted && <th>Started</th>}
+                {anyDue && <th>Due</th>}
               </tr>
             </thead>
             <tbody>
@@ -144,8 +144,8 @@ export function Projects() {
                       </div>
                     ) : col === 'Done' ? <span className="small muted">Done {fmtShortDate(i.done?.slice(0, 10))}</span> : <span className="muted">—</span>}
                   </td>
-                  <td>{i.started ? fmtShortDate(i.started.slice(0, 10)) : <span className="muted">—</span>}</td>
-                  <td>{dueOf(i) ? <span className={col !== 'Done' && dueOf(i)! < new Date().toISOString().slice(0, 10) ? 'danger-text' : ''}>{i.commitment ? 'Promised ' : ''}{fmtShortDate(dueOf(i))}</span> : <span className="muted">—</span>}</td>
+                  {anyStarted && <td>{i.started ? fmtShortDate(i.started.slice(0, 10)) : <span className="muted">—</span>}</td>}
+                  {anyDue && <td>{dueOf(i) ? <span className={col !== 'Done' && dueOf(i)! < new Date().toISOString().slice(0, 10) ? 'danger-text' : ''}>{i.commitment ? 'Promised ' : ''}{fmtShortDate(dueOf(i))}</span> : <span className="muted">—</span>}</td>}
                 </tr>
               ))}
             </tbody>

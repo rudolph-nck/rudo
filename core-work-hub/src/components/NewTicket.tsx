@@ -56,7 +56,8 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
   const [sdItem, setSdItem] = useState('');
   const [vendorId, setVendorId] = useState('');
   const [subject, setSubject] = useState(initialTitle ?? '');
-  const [description, setDescription] = useState(TICKET_TEMPLATE);
+  // Starts empty, with the incident template as the hint: the untouched template used to pass as a description.
+  const [description, setDescription] = useState('');
   const [group, setGroup] = useState(teamGroup(state) ?? '');
   // Service Desk's own required fields. The last choices are remembered on this PC.
   const [sdf, setSdf] = useState<{ mode: string; request_type: string; service_category: string; status: string }>(() => {
@@ -110,17 +111,27 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
   const d = draft.system || !system ? draft : { ...draft, system };
   const grade = grading ? effectiveGrade(d) : undefined;
 
-  const missing = [
-    !requester.trim() && 'Requester name', !category.trim() && 'Category', !subcategory.trim() && 'Sub Category',
-    subject.trim().length <= 2 && 'Subject', !description.trim() && 'Description',
+  const sdMissing = [
     !sdf.request_type.trim() && 'Request type', !sdf.service_category.trim() && 'Service category', !sdf.mode.trim() && 'Mode', !sdf.status.trim() && 'Status', !group.trim() && 'Group',
+  ].filter(Boolean) as string[];
+  const missing = [
+    subject.trim().length <= 2 && 'Subject', !requester.trim() && 'Requester name', !category.trim() && 'Category', !subcategory.trim() && 'Sub Category',
+    !description.trim() && 'Description',
+    ...sdMissing,
     grading && !grade && 'the grade (bucket and the three scores)',
   ].filter(Boolean) as string[];
+  // Service Desk's own fields are remembered from last time, so they stay folded away unless one needs you.
+  const [sdOpen, setSdOpen] = useState(false);
+  const sdNeedsYou = sdMissing.length > 0;
+  useEffect(() => { if (sdNeedsYou) setSdOpen(true); }, [sdNeedsYou]);
 
   // Every way this can stop says why, inside the dialog (a message behind the dialog is easy to miss).
   const save = async () => {
     if (busy) return;
-    if (missing.length) return setErr(`Still needed: ${missing.join(', ')}.`);
+    if (missing.length) {
+      if (sdMissing.length) setSdOpen(true);
+      return setErr(`Still needed: ${missing.join(', ')}.`);
+    }
     if (!sd.api?.create) return setErr('Service Desk isn’t connected on this PC: connect it on My work (Connect Service Desk), then try again.');
     setErr('');
     setBusy(true);
@@ -145,6 +156,7 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
       });
     } catch (e) {
       setBusy(false);
+      setSdOpen(true); // Service Desk refused it: its fields are the usual reason, so show them
       const m = (e as Error).message;
       // The updated helper always adds Service Desk's codes; a bare "failed." means the old one is still running.
       return setErr(`Service Desk didn’t create it: ${m}${/error \d+: failed\.$/.test(m) ? ' The desktop helper looks out of date: run “Restart Core Work Hub”, then try again.' : ''}`);
@@ -208,20 +220,20 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
   const req = <span className="danger-text" aria-hidden>*</span>;
   return (
     <Modal open onClose={onClose} title="New Service Desk ticket"
-      footer={<>{err && <span className="danger-text grow" role="alert" data-testid="new-ticket-error" style={{ fontWeight: 600, fontSize: 13 }}>{err}</span>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy} onClick={save} data-testid="new-ticket-save">{busy ? 'Creating…' : grading ? 'Create, graded' : 'Create and send to Intake'}</button></>}>
-      <div className="stack" data-testid="new-ticket">
+      footer={<>{err && <span className="danger-text grow" role="alert" data-testid="new-ticket-error" style={{ fontWeight: 600, fontSize: 13 }}>{err}</span>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy} onClick={save} data-testid="new-ticket-save" title={grading ? undefined : 'It goes to Intake, where the manager or the person on support grades it.'}>{busy ? 'Creating…' : grading ? 'Create, graded' : 'Create and send to Intake'}</button></>}>
+      <div className="stack nt-form" data-testid="new-ticket">
         {onBack && (
-          <label className="field">
-            <span>Where it lives</span>
-            <select className="input" value="SDnew" onChange={(e) => e.target.value !== 'SDnew' && onBack()} aria-label="Where it lives">
-              <option value="SDnew">New Service Desk ticket (create it now)</option>
-              <option value="Hub">Hub only or Wrike task (back to New work)</option>
-            </select>
-          </label>
+          // Same first question, in the same place, as the New work dialog this came from.
+          <div className="seg nw-where" role="radiogroup" aria-label="Where it lives">
+            <button type="button" role="radio" aria-checked>Service Desk ticket</button>
+            <button type="button" role="radio" aria-checked={false} onClick={onBack} title="Back to New work: projects, calendar maintenance, or a Wrike task entered by hand">Hub only or Wrike task</button>
+          </div>
         )}
-        <p className="small muted" style={{ margin: 0 }}>Created in Service Desk under your name and filed under <strong>{newTicketUnder(state)}</strong>. Same fields as the incident form.</p>
+        <label className="field"><span>Subject {req}</span>
+          <input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Summary of issue" maxLength={250} data-autofocus />
+        </label>
         <label className="field"><span>Requester name {req}</span>
-          <input className="input" list="nt-req" value={requester} onChange={(e) => setRequester(e.target.value)} placeholder="Name or email, as in Service Desk" maxLength={100} autoFocus />
+          <input className="input" list="nt-req" value={requester} onChange={(e) => setRequester(e.target.value)} placeholder="Name or email, as in Service Desk" maxLength={100} />
           <datalist id="nt-req">{lists.requesters.map((x) => <option key={x} value={x} />)}</datalist>
         </label>
         <div className="grid2">
@@ -234,43 +246,48 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
             <datalist id="nt-sub">{lists.subs.map((x) => <option key={x} value={x} />)}</datalist>
           </label>
         </div>
-        <div className="grid2">
-          <label className="field"><span>Vendor Ticket ID</span>
-            <input className="input" value={vendorId} onChange={(e) => setVendorId(e.target.value)} maxLength={60} />
-          </label>
-          <label className="field"><span>Item</span>
-            <input className="input" list="nt-item" value={sdItem} onChange={(e) => setSdItem(e.target.value)} maxLength={100} />
-            <datalist id="nt-item">{lists.items.map((x) => <option key={x} value={x} />)}</datalist>
-          </label>
-        </div>
-        <label className="field"><span>Subject {req}</span>
-          <input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Summary of issue" maxLength={250} />
-        </label>
+        {/* Sits at the right end of the Description label's line (outside the label, so it isn't the labelled control). */}
+        {!description.trim() && <button type="button" className="linkish small nt-template" onClick={() => setDescription(TICKET_TEMPLATE)}>Use the incident template</button>}
         <label className="field"><span>Description {req} <span className="muted">(no member data)</span></span>
-          <textarea className="input" rows={9} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={20000} aria-label="Description" />
+          <textarea className="input" rows={5} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={20000} aria-label="Description" placeholder={TICKET_TEMPLATE} />
         </label>
-        <div className="grid2">
-          <SdPick label="Request type" value={sdf.request_type} list={opts?.requestTypes} onChange={(v) => setSdf({ ...sdf, request_type: v })} req={req} />
-          <SdPick label="Service category" value={sdf.service_category} list={opts?.serviceCategories} onChange={(v) => setSdf({ ...sdf, service_category: v })} req={req} />
-        </div>
-        <div className="grid2">
-          <SdPick label="Mode" value={sdf.mode} list={opts?.modes} onChange={(v) => setSdf({ ...sdf, mode: v })} req={req} />
-          <SdPick label="Status" value={sdf.status} list={opts?.statuses} onChange={(v) => setSdf({ ...sdf, status: v })} req={req} />
-        </div>
-        <label className="field"><span>Group {req}</span>
-          {opts?.groups.length ? (
-            // A real list from Service Desk (a typed name that isn't a Service Desk group is what made creates fail).
-            <select className="input" value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group">
-              <option value="">Pick the group…</option>
-              {opts.groups.map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-          ) : (
-            <>
-              <input className="input" list="nt-grp" value={group} onChange={(e) => setGroup(e.target.value)} maxLength={100} aria-label="Group" />
-              <datalist id="nt-grp">{lists.groups.map((x) => <option key={x} value={x} />)}</datalist>
-            </>
-          )}
-        </label>
+        <details className="lu-team nt-sd" data-testid="new-ticket-sd" open={sdOpen} onToggle={(e) => setSdOpen(e.currentTarget.open)}>
+          <summary>Service Desk fields ({[sdf.request_type, sdf.service_category, sdf.mode, sdf.status, group].map((x) => x.trim()).filter(Boolean).join(' · ') || 'none picked yet'})</summary>
+          <div className="stack" style={{ marginTop: 8 }}>
+            <p className="small muted" style={{ margin: 0 }}>Created under your name and filed under <strong>{newTicketUnder(state)}</strong>. These are remembered from your last ticket.</p>
+            <div className="grid2">
+              <SdPick label="Request type" value={sdf.request_type} list={opts?.requestTypes} onChange={(v) => setSdf({ ...sdf, request_type: v })} req={req} />
+              <SdPick label="Service category" value={sdf.service_category} list={opts?.serviceCategories} onChange={(v) => setSdf({ ...sdf, service_category: v })} req={req} />
+            </div>
+            <div className="grid2">
+              <SdPick label="Mode" value={sdf.mode} list={opts?.modes} onChange={(v) => setSdf({ ...sdf, mode: v })} req={req} />
+              <SdPick label="Status" value={sdf.status} list={opts?.statuses} onChange={(v) => setSdf({ ...sdf, status: v })} req={req} />
+            </div>
+            <label className="field"><span>Group {req}</span>
+              {opts?.groups.length ? (
+                // A real list from Service Desk (a typed name that isn't a Service Desk group is what made creates fail).
+                <select className="input" value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group">
+                  <option value="">Pick the group…</option>
+                  {opts.groups.map((x) => <option key={x} value={x}>{x}</option>)}
+                </select>
+              ) : (
+                <>
+                  <input className="input" list="nt-grp" value={group} onChange={(e) => setGroup(e.target.value)} maxLength={100} aria-label="Group" />
+                  <datalist id="nt-grp">{lists.groups.map((x) => <option key={x} value={x} />)}</datalist>
+                </>
+              )}
+            </label>
+            <div className="grid2">
+              <label className="field"><span>Vendor Ticket ID</span>
+                <input className="input" value={vendorId} onChange={(e) => setVendorId(e.target.value)} maxLength={60} />
+              </label>
+              <label className="field"><span>Item</span>
+                <input className="input" list="nt-item" value={sdItem} onChange={(e) => setSdItem(e.target.value)} maxLength={100} />
+                <datalist id="nt-item">{lists.items.map((x) => <option key={x} value={x} />)}</datalist>
+              </label>
+            </div>
+          </div>
+        </details>
         {grader ? (
           <section className="stack" style={{ gap: 8 }}>
             <label className="row" style={{ gap: 8 }}>
@@ -280,9 +297,7 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
             {grading && <GradeForm item={pseudo} draft={d} onChange={setDraft} />}
             {grading && !grade && <p className="small muted" style={{ margin: 0 }}>Pick a bucket and the three scores to grade it.</p>}
           </section>
-        ) : (
-          <p className="small muted" style={{ margin: 0 }}>It goes to Intake, where Nick or the person on support grades it.</p>
-        )}
+        ) : null}
       </div>
     </Modal>
   );

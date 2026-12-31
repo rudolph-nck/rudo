@@ -58,6 +58,7 @@ function AlertDialog({ p, count }: { p: PendingAlert; count: number }) {
   const { openItem } = useUi();
   const cfg = state.config;
   const ref = useRef<HTMLDialogElement>(null);
+  const ackBtn = useRef<HTMLButtonElement>(null);
   const { alert: a, item } = p;
   const owner = p.as.includes('owner');
   const support = p.as.includes('support');
@@ -72,6 +73,8 @@ function AlertDialog({ p, count }: { p: PendingAlert; count: number }) {
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
+    // Not the ticket link (Enter there opens Service Desk): the one thing this dialog asks for.
+    ackBtn.current?.focus();
   }, []);
 
   const ack = async () => {
@@ -152,7 +155,7 @@ function AlertDialog({ p, count }: { p: PendingAlert; count: number }) {
       </div>
       <div className="modal-foot">
         <button className="btn" onClick={() => openItem(item.id)}>Open the card</button>
-        <button className="btn primary" disabled={busy} onClick={ack}><Icon name="check" size={16} /> {busy ? 'Saving…' : owner && pause.size ? `I see it: pause ${pause.size} and acknowledge` : 'I see it: acknowledge'}</button>
+        <button ref={ackBtn} className="btn primary" disabled={busy} onClick={ack}><Icon name="check" size={16} /> {busy ? 'Saving…' : owner && pause.size ? `I see it: pause ${pause.size} and acknowledge` : 'I see it: acknowledge'}</button>
       </div>
     </dialog>
   );

@@ -58,26 +58,29 @@ function SimpleCard({ item, menu }: { item: WorkItem; menu?: React.ReactNode }) 
         )}
         {item.expedite && <span className="chip forced" title={`Forced priority: ${item.expedite.reason} (requested by ${item.expedite.requestedBy})`}>FORCED</span>}
         <PriorityChip p={item.priority} />
+        <span className="grow" />
+        <Avatar user={item.owner} config={cfg} external={item.owner ? undefined : item.source_owner} />
         {menu}
       </div>
-      <button className="title" onClick={() => openItem(item.id)} onPointerDown={(e) => e.stopPropagation()}>
+      <button className="title" title={item.title} onClick={() => openItem(item.id)} onPointerDown={(e) => e.stopPropagation()}>
         {item.title}
       </button>
-      <div className="foot">
-        <Avatar user={item.owner} config={cfg} external={item.owner ? undefined : item.source_owner} />
-        {first ? first[1] : <span className="muted small" title={`Opened ${new Date(item.created).toLocaleDateString()}`}>{fmtAge(item.created)}</span>}
-        {rest.length > 0 && (
-          <button className="more-sig" onClick={() => openItem(item.id)} onPointerDown={(e) => e.stopPropagation()} title={`Also: ${rest.map(([k]) => restNames[k]).join(', ')}`} aria-label={`${rest.length} more: ${rest.map(([k]) => restNames[k]).join(', ')}`}>
-            +{rest.length}
-          </button>
-        )}
-        <span className="grow" />
-        {canPick && (
-          <button className="btn sm primary pickup" onClick={() => void pickUp(item)} onPointerDown={(e) => e.stopPropagation()} aria-label={`Pick up ${item.title}`}>
-            Pick up
-          </button>
-        )}
-      </div>
+      {(first || canPick) && (
+        <div className="foot">
+          {first?.[1]}
+          {rest.length > 0 && (
+            <button className="more-sig" onClick={() => openItem(item.id)} onPointerDown={(e) => e.stopPropagation()} title={`Also: ${rest.map(([k]) => restNames[k]).join(', ')}`} aria-label={`${rest.length} more: ${rest.map(([k]) => restNames[k]).join(', ')}`}>
+              +{rest.length}
+            </button>
+          )}
+          <span className="grow" />
+          {canPick && (
+            <button className="btn sm primary pickup" onClick={() => void pickUp(item)} onPointerDown={(e) => e.stopPropagation()} aria-label={`Pick up ${item.title}`}>
+              Pick up
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -219,8 +222,9 @@ export function MoveMenu({ item, actions = [] }: { item: WorkItem; actions?: { l
               <button key={a.label} role="menuitem" onClick={() => { close(); a.run(); }}>{a.label}</button>
             ))}
             {actions.length > 0 && <div className="nav-sep" />}
-            <div className="menu-label">Move to</div>
-            {COLUMNS.filter((c) => c !== item.column).map((c) => (
+            {/* Callers that pass their own actions (My work) already cover the moves in plain words: don't list them twice. */}
+            {actions.length === 0 && <div className="menu-label">Move to</div>}
+            {actions.length === 0 && COLUMNS.filter((c) => c !== item.column).map((c) => (
               <button
                 key={c}
                 role="menuitem"
@@ -232,7 +236,7 @@ export function MoveMenu({ item, actions = [] }: { item: WorkItem; actions?: { l
                 {COLUMN_LABEL[c]}
               </button>
             ))}
-            <div className="nav-sep" />
+            {actions.length === 0 && <div className="nav-sep" />}
             <button role="menuitem" onClick={() => { close(); openItem(item.id); }}>
               Open details
             </button>
@@ -244,6 +248,7 @@ export function MoveMenu({ item, actions = [] }: { item: WorkItem; actions?: { l
 }
 
 export function SortableCard({ item, disabled }: { item: WorkItem; disabled?: boolean }) {
+  const mode = useCardMode();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, data: { item }, disabled });
   const ref = (el: HTMLElement | null) => {
     setNodeRef(el);
@@ -254,7 +259,7 @@ export function SortableCard({ item, disabled }: { item: WorkItem; disabled?: bo
     <article
       ref={ref}
       style={style}
-      className={`card ${isDragging ? 'dragging' : ''} ${item.owner && !item.acked && item.column !== 'Done' && item.column !== 'Intake' ? 'unacked' : ''}`}
+      className={`card ${mode} ${isDragging ? 'dragging' : ''} ${item.owner && !item.acked && item.column !== 'Done' && item.column !== 'Intake' ? 'unacked' : ''}`}
       aria-label={`${item.title}${item.rank ? `, rank ${item.rank}` : ''}`}
       {...attributes}
       {...listeners}

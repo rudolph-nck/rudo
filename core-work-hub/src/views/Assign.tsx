@@ -70,8 +70,7 @@ export function Assign() {
     <div className="page">
       <div className="page-head">
         <div className="grow">
-          <h1>Assign</h1>
-          <div className="sub">Open tickets nobody owns yet, in the hub or in Service Desk. Each has a recommended owner from platform ownership: the system’s listed owner from the ownership map (from the ticket’s category, or a system named in its title). With no platform, it’s the next person in the round robin (least open work first). People who are off today are skipped, and you’re warned before giving someone work that takes them over the off-path tolerance.</div>
+          <h1 title="Open tickets nobody owns yet, in the hub or in Service Desk. The recommended owner is the system’s listed owner on the ownership map; with no system, the next person in the round robin (least open work first). People who are off are skipped.">Assign</h1>
         </div>
       </div>
       {!canAct && <div className="banner info">{readOnly ? 'Read-only view.' : 'The manager and whoever is dispatching assign these. You can take one yourself from the ticket.'}</div>}
@@ -94,9 +93,9 @@ export function Assign() {
       ) : (
         <>
           <section className="panel bulk-bar" aria-label="Summary" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <div className="row wrap" style={{ gap: 8 }}>{(() => { const n = queue.filter((i) => i.column === 'Intake').length; return <><strong data-testid="assign-noowner">{queue.length - n} with no owner</strong>{n ? <span className="small muted">plus {n} still in Intake (grading sets the owner)</span> : null}</>; })()}</div>
+            <div className="row wrap" style={{ gap: 8 }}>{(() => { const n = queue.filter((i) => i.column === 'Intake').length; return n ? <><strong>{queue.length} to assign</strong><span className="small muted"><span data-testid="assign-noowner">{queue.length - n} with no owner</span>, {n} not graded yet</span></> : <strong data-testid="assign-noowner">{queue.length} with no owner</strong>; })()}</div>
             <div className="row wrap" style={{ gap: 8, marginLeft: 'auto' }}>
-              <button className="btn primary" disabled={!canAct || busy} onClick={() => void assign(queue)}>
+              <button className="btn primary" disabled={!canAct || busy} onClick={() => void assign(queue)} title={sd.ready ? 'Service Desk tickets get the same technician in Service Desk too, as you. Nothing else on the ticket changes.' : undefined}>
                 <Icon name="check" size={16} /> {busy ? 'Assigning…' : `Assign all ${queue.length} as shown`}
               </button>
             </div>
@@ -117,26 +116,29 @@ export function Assign() {
                       </td>
                       <td>{i.priority ? <PriorityChip p={i.priority} /> : <span className="small muted">—</span>}</td>
                       <td>
-                        <div className="row" style={{ gap: 8 }}>
+                        <div className="assign-rec">
                           {u && <Avatar user={u} config={cfg} />}
-                          <select className="input" style={{ minWidth: 150 }} value={u} disabled={!canAct} aria-label={`Owner for ${i.title}`} onChange={(e) => setPicks({ ...picks, [i.id]: e.target.value })}>
+                          <select className="input" value={u} disabled={!canAct} aria-label={`Owner for ${i.title}`} onChange={(e) => setPicks({ ...picks, [i.id]: e.target.value })}>
                             <option value="">Choose…</option>
                             {assignable(cfg).map((p) => <option key={p.username} value={p.username}>{p.name}{p.username === rec?.username ? ' (recommended)' : ''}</option>)}
                           </select>
+                          {(() => {
+                            const why = changed ? `You changed it (recommended: ${personName(state, rec?.username)})` : rec?.reason ?? '';
+                            const sys = cfg.systems.find((x) => x.id === rec?.system);
+                            const listed = sys ? listedOwners(sys) : [];
+                            const chk = sys ? offCheck(i, u, rec?.system) : undefined;
+                            const offNote = chk ? `Off-path for ${personName(state, u)}: their off-path work would be ${chk.pct}%${chk.over ? `, over the ${tol}% tolerance` : ''}` : '';
+                            const platText = sys ? `${sys.name}${rec?.guessed ? ' (guess)' : ''}: ${listed.length ? listed.map((x) => `${personName(state, x)}${x === sys.primary ? ' (primary)' : ''}`).join(', ') : 'nobody listed'}` : '';
+                            return (
+                              <div className="assign-notes small" title={[why, platText, offNote].filter(Boolean).join('\n')}>
+                                <div className="muted assign-why">{why}</div>
+                                <div className="assign-plat">
+                                  {chk?.over ? <span className="ot-over">{offNote}</span> : sys ? <><span className="strong">{sys.name}</span>{rec?.guessed ? <span className="muted"> (guess)</span> : null}: {listed.length ? listed.map((x, k) => <span key={x} className={x === u ? 'strong' : 'muted'}>{k ? ', ' : ''}{personName(state, x)}{x === sys.primary ? ' (primary)' : ''}</span>) : <span className="muted">nobody listed</span>}{chk ? <span className="muted"> · off-path {chk.pct}%</span> : null}</> : null}
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
-                        <div className="small muted assign-why">{changed ? `You changed it (recommended: ${personName(state, rec?.username)})` : rec?.reason}</div>
-                        {(() => {
-                          const s = cfg.systems.find((x) => x.id === rec?.system);
-                          if (!s) return <div className="assign-plat" />;
-                          const listed = listedOwners(s);
-                          const chk = offCheck(i, u, rec?.system);
-                          return (
-                            <>
-                              <div className="small assign-plat"><span className="strong">{s.name}</span>{rec?.guessed ? <span className="muted"> (guess)</span> : null}: {listed.length ? listed.map((x, k) => <span key={x} className={x === u ? 'strong' : 'muted'}>{k ? ', ' : ''}{personName(state, x)}{x === s.primary ? ' (primary)' : ''}</span>) : <span className="muted">nobody listed</span>}</div>
-                              {chk && <div className={`small assign-plat ${chk.over ? 'ot-over' : 'muted'}`}>Off-path for {personName(state, u)}: their off-path work would be {chk.pct}%{chk.over ? `, over the ${tol}% tolerance` : ''}</div>}
-                            </>
-                          );
-                        })()}
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <button className="btn sm" disabled={!canAct || !u || busy} onClick={() => void assign([i])}>Assign</button>
@@ -147,7 +149,7 @@ export function Assign() {
               </tbody>
             </table>
           </div>
-          <p className="small muted">{sd.ready ? 'Service Desk tickets are assigned in Service Desk too, as you, with the same technician. Nothing else on the ticket changes.' : 'Connect Service Desk (your picture → Service Desk connection) and assigning here sets the technician in Service Desk too.'}</p>
+          {!sd.ready && <p className="small muted">Connect Service Desk (your picture → Service Desk connection) and assigning here sets the technician in Service Desk too.</p>}
         </>
       )}
     </div>

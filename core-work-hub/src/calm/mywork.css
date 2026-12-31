@@ -1,0 +1,48 @@
+/* Calm pass: mywork. Loaded after styles.css, so rules here win at equal specificity. */
+
+/* Head: greeting left, updates ring and the three buttons right, on one row; the chips get the full width below. */
+.my-work > .page-head { align-items: center; row-gap: 6px; }
+.my-work > .page-head > .grow { display: contents; }
+.my-work > .page-head h1 { grid-column: 1; grid-row: 1; margin: 0; }
+.my-work > .page-head .sub { grid-column: 1 / -1; margin: 0; }
+.my-work .mw-context { grid-column: 1 / -1; margin-top: 0; align-items: center; }
+.my-work .mw-context button.chip { cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; border: 0; }
+.mw-head-acts { grid-column: 2; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.mw-head-acts .upd-ring { align-self: center; padding: 3px 12px 3px 4px; gap: 8px; }
+.mw-head-acts .upd-ring svg { width: 30px; height: 30px; }
+.mw-head-acts .upd-ring strong { font-size: 13px; }
+@media (max-width: 860px) { .mw-head-acts { grid-column: 1; grid-row: auto; justify-content: flex-start; } }
+.my-work .mw-focus .mw-fh:first-of-type { margin-top: 0; }
+
+/* Stat tiles: one line of chips. What each counts is on the tooltip. */
+.my-work .mw-tiles.compact { display: flex; flex-wrap: wrap; gap: 8px; }
+.my-work .mw-tiles.compact .mw-tile { flex: 0 1 auto; flex-wrap: nowrap; align-items: center; min-height: 36px; padding: 4px 14px 4px 16px; border-radius: 999px; }
+.my-work .mw-tiles.compact .mw-tile .n { font-size: 17px; }
+.my-work .mw-tiles.compact .mw-tile .t { font-size: 13px; white-space: nowrap; }
+.my-work .mw-tiles.compact .mw-how { flex-basis: auto; margin: 0 0 0 4px; white-space: nowrap; }
+.my-work .mw-today { font-size: 13px; }
+
+/* A tile or the fold scrolls this panel into view: stop clear of the sticky top bar. */
+.mw-all { scroll-margin-top: 72px; }
+
+/* By status inside My work: only the columns with work in them, sharing the width. */
+.my-work .mw-board { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); overflow-x: visible; }
+.my-work .mw-board > .mw-empty { grid-column: 1 / -1; }
+.my-work .mw-bcol { min-height: 0; }
+
+/* Log time: room for the bucket's whole name. */
+.mw-time .mw-log { grid-template-columns: 64px minmax(0, 1fr) auto; }
+.mw-time .mw-log .input { padding-left: 8px; padding-right: 8px; }
+.mw-time .mw-log select.input { padding-right: 24px; }
+
+/* Getting started folds to its header and progress bar. */
+.gs-toggle { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.gs-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.gs-toggle .muted { display: inline-flex; align-items: center; gap: 4px; }
+.gs-chev { display: inline-flex; transform: rotate(-90deg); }
+.gs-folded .gs-chev { transform: rotate(90deg); }
+
+/* Put on hold: one-click reasons. New work: where it lives. */
+.hold-why { display: flex; flex-wrap: wrap; gap: 6px; }
+.nw-where { align-self: flex-start; }
+.my-work .mw-focus .mw-empty { padding: 10px; }

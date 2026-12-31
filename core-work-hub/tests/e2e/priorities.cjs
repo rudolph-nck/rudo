@@ -2,6 +2,8 @@
 const { chromium } = require('playwright');
 const file = 'file://' + require('path').resolve(__dirname, '../../dist/index.html');
 const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
+// Sections of the ticket drawer are folded by default: open one before looking inside it.
+const fold = async (pg, id) => { await pg.waitForSelector(`dialog[open] details[data-fold="${id}"]`, { state: 'attached' }); const s = pg.locator(`dialog[open] details[data-fold="${id}"]:not([open]) > summary`); if (await s.count()) await s.first().click(); };
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1600, height: 1000 } });
@@ -11,7 +13,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(file + '?demo&as=nick');
   await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.demo.')).forEach((k) => localStorage.removeItem(k)));
-  await p.goto(file + '?demo&as=nick#/priorities'); await p.reload(); await p.waitForSelector('.pri-summary');
+  await p.goto(file + '?demo&as=nick#/priorities'); await p.reload(); await p.waitForSelector('section#pri-P1');
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/priorities.png', fullPage: false });
   const p1 = p.locator('section#pri-P1 tbody tr');
   check((await p1.count()) >= 1, 'P1 group lists open P1 work first');
@@ -26,18 +28,20 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   // Raise a P3 to P1 with a reason
   const row = p.locator('section#pri-P3 tbody tr').first();
   const title = (await row.locator('button.linkish').innerText()).trim();
-  await row.getByRole('radio', { name: 'P1' }).click();
+  check((await row.getByRole('button').count()) <= 2 && (await row.evaluate((e) => e.getBoundingClientRect().height)) <= 64, 'a row is one line: the title, and one priority control (not four buttons)');
+  await row.locator('select.pri-pick').selectOption('P1');
   await p.getByLabel(/Why\?/).fill('Exam finding due Friday');
   await p.getByRole('button', { name: 'Change to P1' }).click();
   await p.waitForTimeout(300);
   check((await p.locator('section#pri-P1 tbody tr', { hasText: title }).count()) === 1, `raised "${title}" to P1`);
   await p.locator('section#pri-P1 button.linkish', { hasText: title }).first().click();
   await p.waitForSelector('dialog[open]');
+  await fold(p, 'priority'); await fold(p, 'history');
   check(/P3 → P1 by Nick: Exam finding due Friday/.test(await p.locator('dialog[open]').innerText()), 'priority history on the item shows before → after with the reason');
   check(/changed priority to P1: Exam finding due Friday/.test(await p.locator('dialog[open]').innerText()), 'item history (audit) records the change');
   if (process.env.SHOTS) { await p.keyboard.press('Escape'); await p.locator('.conflicts').scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.SHOTS + '/priorities-conflicts.png' }); }
   // Analysts see it read-only
-  const w = await ctx.newPage(); await w.goto(file + '?demo&as=wes#/priorities'); await w.waitForSelector('.pri-summary');
+  const w = await ctx.newPage(); await w.goto(file + '?demo&as=wes#/priorities'); await w.waitForSelector('section#pri-P1');
   check((await w.locator('.pri-pick').count()) === 0, 'analysts (not on support) see priorities read-only');
   console.log('errors', errs);
   if (errs.length) process.exitCode = 1;

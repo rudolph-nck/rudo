@@ -59,8 +59,7 @@ export function Trends() {
     <div className="page">
       <div className="page-head">
         <div className="grow">
-          <h1>Trends</h1>
-          <div className="sub">Tickets in and out each week, what the next few weeks probably bring, and when tickets arrive. Hover any point for the numbers.</div>
+          <h1 title="Tickets in and out each week, what the next few weeks probably bring, and when tickets arrive. Hover any point for the numbers.">Trends</h1>
         </div>
         <div className="row" style={{ gap: 8 }}>
           {hasSD && (
@@ -77,8 +76,8 @@ export function Trends() {
       </div>
 
       {f ? (
-        <div className="mw-tiles tr-tiles">
-          <div className="mw-tile static">
+        <div className="mw-tiles compact tr-tiles">
+          <div className="mw-tile static" title={`Recent weekly pace, plus the recent trend, adjusted for the time of year. Tested week by week on the last 12 weeks, it was off by about ${r1(f.mae)} tickets a week (${Math.round(f.maePct)}% of a typical week).`}>
             <span className="t">Expected next week</span>
             <span className="n">{Math.round(next?.expected ?? 0)}</span>
             <span className="d">Likely {Math.round(next?.low ?? 0)}–{Math.round(next?.high ?? 0)} new tickets</span>
@@ -139,7 +138,9 @@ export function Trends() {
         </ChartCard>
       </div>
 
-      <div className="viz-grid">
+      {(riseCat.length + riseDept.length > 0 || docs.length > 0) && (
+        <div className="viz-grid">
+          {riseCat.length + riseDept.length > 0 && (
         <section className="panel viz-card" aria-labelledby="rise-h">
           <div className="viz-head"><div className="grow"><h2 id="rise-h">Arriving faster than usual</h2><div className="small muted">Last 4 weeks against the usual 4-week pace (previous 6 months). Worth a look for a root cause.</div></div></div>
           <div className="viz-body">
@@ -158,6 +159,8 @@ export function Trends() {
             ) : <div className="small muted">Nothing unusual: no category or department is arriving much faster than normal.</div>}
           </div>
         </section>
+          )}
+          {docs.length > 0 && (
         <section className="panel viz-card" aria-labelledby="doc-h">
           <div className="viz-head"><div className="grow"><h2 id="doc-h">Worth documenting</h2><div className="small muted">Solved 3 or more times in the last 30 days, and its system has no runbook link yet. Writing it down once saves the next person the hunt (it counts as documentation time).</div></div></div>
           <div className="viz-body">
@@ -175,19 +178,9 @@ export function Trends() {
             ) : <div className="small muted">Nothing repeating without a runbook. Nice.</div>}
           </div>
         </section>
-        <section className="panel viz-card" aria-labelledby="how-h">
-          <div className="viz-head"><div className="grow"><h2 id="how-h">How the forecast works</h2></div></div>
-          <div className="viz-body small fc-how">
-            {f ? (
-              <>
-                <p>It starts from the <strong>recent weekly pace</strong> (weighted toward the last few weeks), adds the <strong>recent trend</strong> (damped, so one busy month doesn’t run away), and adjusts for the <strong>time of year</strong>{f.seasonal ? `, learned from ${Math.round(f.historyWeeks / 52 * 10) / 10} years of tickets` : ' once there’s more than a year and a half of history'}.</p>
-                <p><strong>How accurate it has been:</strong> tested week by week on the last 12 weeks, it was off by about <strong>{r1(f.mae)} tickets a week</strong> ({Math.round(f.maePct)}% of a typical week){Math.abs(f.vsNaivePct) >= 3 ? `, ${f.vsNaivePct > 0 ? `${Math.round(f.vsNaivePct)}% better` : `${Math.round(-f.vsNaivePct)}% worse`} than simply repeating the last 4 weeks’ average` : ', about the same as simply repeating the last 4 weeks’ average'}. Use it for planning (support cover, time off), not as a promise.</p>
-                <p className="muted">Trend: {f.trendPerWeek >= 0.05 ? `about +${r1(f.trendPerWeek)} tickets a week each week` : f.trendPerWeek <= -0.05 ? `about ${r1(f.trendPerWeek)} tickets a week each week` : 'flat'}. Holidays and one-off incidents (an outage, a big rollout) can push a week outside the shaded range.</p>
-              </>
-            ) : <p>A forecast appears once there are 12 weeks of tickets.</p>}
-          </div>
-        </section>
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

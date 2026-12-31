@@ -7,7 +7,8 @@ import { useUi, rankEvents } from '../components/actions';
 import { useNav } from '../nav';
 import { DuplicateNote, OutageBanner, SeenBefore } from '../components/Assist';
 import { FocusChip } from '../components/Wellbeing';
-import { GradeForm, draftFrom, effectiveGrade, type Draft } from '../components/GradeForm';
+import { GradeForm, effectiveGrade, seededDraft, type Draft } from '../components/GradeForm';
+import { suggestedRows, useGradeMany } from './BulkGrade';
 import { SdStatusDialog, useProjectHandoff, useSd, useSdAssign, wrikeHome } from '../components/ServiceDesk';
 import { IntakeSourceSwitch, INTAKE_SOURCE_LABEL, intakeSourceMatch, readIntakeSource, type IntakeSource } from '../components/IntakeSource';
 import { Avatar, BucketDot, Icon, PriorityChip, SourceBadge, openLink, toast } from '../components/ui';
@@ -86,10 +87,19 @@ export function Triage() {
   const [listBucket, setListBucket] = useState<Bucket>('Support');
   const [listCol, setListCol] = useState<'To Do' | 'Ready'>('To Do');
   const sel = selId ? state.items.get(selId) : undefined;
-  const draft = sel ? drafts[sel.id] ?? draftFrom(sel) : undefined;
+  // The same suggested grade and owner Grade in bulk shows, so a ticket can be sent as it arrives.
+  const suggested = useMemo(() => new Map(suggestedRows(state).map((r) => [r.item.id, r.s])), [state]);
+  const selSug = sel ? suggested.get(sel.id) : undefined;
+  const draft = sel ? drafts[sel.id] ?? seededDraft(sel, selSug) : undefined;
+  const untouched = !!sel && !!selSug && !drafts[sel.id];
   const setDraft = (d: Draft) => sel && setDrafts((x) => ({ ...x, [sel.id]: d }));
   const canAct = grader && !readOnly;
   const selRef = useRef<HTMLLIElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const spacerRef = useRef<HTMLLIElement>(null);
+  const mounted = useRef(false);
+  const gradeMany = useGradeMany();
+  const [busy, setBusy] = useState(false);
   const sdAssign = useSdAssign();
   const handoff = useProjectHandoff();
   const sd = useSd();
@@ -102,14 +112,27 @@ export function Triage() {
   useEffect(() => {
     if (draft?.bucket) setListBucket(draft.bucket);
   }, [draft?.bucket]);
+  // Bring the selected ticket to the top of the queue list when the selection changes. Not on arrival: the page opens at the top.
   useEffect(() => {
-    selRef.current?.scrollIntoView({ block: 'nearest' });
+    if (!mounted.current) { mounted.current = true; return; }
+    const li = selRef.current;
+    const ul = listRef.current;
+    if (!li || !ul) return;
+    if (getComputedStyle(ul).overflowY === 'visible') return li.scrollIntoView({ block: 'nearest' }); // narrow screens: the page scrolls
+    // Room below the last tickets, so any of them can sit at the top of the list with its whole card showing.
+    const spacer = spacerRef.current;
+    if (spacer) {
+      spacer.style.height = '0px';
+      const need = li.offsetTop - 8 + ul.clientHeight - ul.scrollHeight;
+      if (need > 0) spacer.style.height = `${need}px`;
+    }
+    ul.scrollTop = li.offsetTop - 8;
   }, [selId]);
 
   const list = rankedList(state, listBucket, listCol);
   const score = draft ? computeScore(draft.impact, draft.urgency, draft.effort) : undefined;
   const pri: Priority | undefined = draft ? (draft.priorityTouched ? draft.priority : suggestPriority(score) ?? draft.priority) : undefined;
-  const sugOwner = draft ? suggestOwner(state, draft.system, sel?.id, { priority: pri, effort: draft.effort, bucket: draft.bucket })?.username : undefined;
+  const sugOwner = draft ? suggestOwner(state, draft.system, sel?.id, { priority: pri, effort: draft.effort, bucket: draft.bucket })?.username ?? selSug?.owner : undefined;
   const grade = draft ? effectiveGrade(draft, sugOwner) : undefined;
   const insertAt = grade && grade.bucket === listBucket && listCol === 'To Do' ? suggestedRankIndex(list, grade.priority, score) : undefined;
 
@@ -133,6 +156,22 @@ export function Triage() {
       else if (sdr !== 'skipped') toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}, but Service Desk didn’t take the assignment: ${sdr}${tail}`);
       else toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}.${tail}`);
     }
+  };
+  // Everything waiting (as filtered), graded and assigned as suggested in one go. A ticket changed here keeps the change.
+  const waiting = queue.filter((i) => suggested.has(i.id));
+  const gradeAll = async () => {
+    if (!canAct || !waiting.length || busy) return;
+    const rows = waiting.map((item) => {
+      const s = suggested.get(item.id)!;
+      const d = drafts[item.id];
+      return { item, grade: (d && effectiveGrade(d, s.owner)) || s };
+    });
+    const toSd = rows.filter((r) => r.grade.owner && r.item.source === 'SD' && !r.item.ownerFromSource).length;
+    const n = rows.length;
+    if (!window.confirm(`Grade ${n === 1 ? 'this ticket' : `all ${n} waiting tickets`} into To Do with the suggested grade and owner?${toSd && sd.ready ? ` ${toSd} will get that owner as technician in Service Desk too.` : ''}`)) return;
+    setBusy(true);
+    if (await gradeMany(rows)) setDrafts({});
+    setBusy(false);
   };
   const reply = async () => {
     if (!sel) return;
@@ -197,14 +236,11 @@ export function Triage() {
   };
 
   return (
-    <div className="page">
+    <div className="page intake-page">
       {sel?.source === 'SD' && <SdStatusDialog item={sel} open={closing} onClose={() => setClosing(false)} initial="Closed" title={`Close #${sel.source_id} in Service Desk`} />}
       <div className="page-head">
-        <div>
-          <h1>Triage and rank</h1>
-          <div className="sub">Grade intake, then force-rank To Do. No ties.</div>
-        </div>
-        {queue.length > 3 && <button className="btn primary" onClick={() => go('bulkgrade')}><Icon name="check" size={16} /> Grade in bulk ({queue.length})</button>}
+        <h1 title="Grade what came in, then drag To Do into rank order. No ties.">Intake</h1>
+        {queue.length > 3 && <button className="btn" onClick={() => go('bulkgrade')} title="Check and change every suggestion in one table first">Grade in bulk ({queue.length})</button>}
         <div className="topbar-actions small muted" aria-label="Keyboard shortcuts">
           <span><span className="kbd">J</span>/<span className="kbd">K</span> move</span>
           <span><span className="kbd">1</span>–<span className="kbd">4</span> priority</span>
@@ -214,16 +250,20 @@ export function Triage() {
       </div>
       {!canAct && <div className="banner info">{readOnly ? 'Read-only view.' : 'Grading and ranking happen in standup on Nick’s screen. You can review the queue here.'}</div>}
       <OutageBanner />
-      <CapacityStrip />
 
       <div className="triage">
         <section className="panel" aria-labelledby="q-h">
-          <div className="panel-head">
-            <h2 id="q-h" className="grow">Intake queue</h2>
-            <span className="chip src">{queue.length} waiting</span>
+          <div className="panel-head q-head">
+            <h2 id="q-h" className="sr-only">Intake queue</h2>
+            <IntakeSourceSwitch value={srcFilter} onChange={setSrcFilter} count={srcCount} />
+            <span className="grow" />
+            {canAct && waiting.length > 1 && (
+              <button className="btn primary" data-testid="grade-all" disabled={busy} onClick={() => void gradeAll()} title="Grades and assigns every waiting ticket as suggested. You confirm first.">
+                <Icon name="check" size={16} /> {busy ? 'Grading…' : `Grade all ${waiting.length} as suggested`}
+              </button>
+            )}
           </div>
-          <IntakeSourceSwitch value={srcFilter} onChange={setSrcFilter} count={srcCount} />
-          <ul className="queue" role="listbox" aria-label="Intake items" aria-activedescendant={selId ? `q-${selId}` : undefined}>
+          <ul ref={listRef} className="queue" role="listbox" aria-label="Intake items" aria-activedescendant={selId ? `q-${selId}` : undefined}>
             {queue.length === 0 && <li className="muted" style={{ padding: 24, textAlign: 'center' }}>{allQueue.length ? `Nothing from ${INTAKE_SOURCE_LABEL[srcFilter]} waiting. ${allQueue.length} in the other.` : 'Intake is empty. Nice.'}</li>}
             {queue.map((it) => {
               const isSel = it.id === selId;
@@ -255,29 +295,46 @@ export function Triage() {
                       </div>
                       <DuplicateNote item={it} />
                       <SeenBefore item={it} compact />
-                      {it.description && <p className="small" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{it.description}</p>}
-                      <GradeForm item={it} draft={draft} onChange={setDraft} disabled={!canAct} />
-                      <div className="row wrap">
-                        <button className="btn primary" onClick={send} disabled={!canAct || !grade}>
-                          Send to To Do{grade ? ` · #${(grade.bucket === listBucket ? insertAt ?? list.length : suggestedRankIndex(rankedList(state, grade.bucket), grade.priority, score)) + 1} in ${BUCKET_LABEL[grade.bucket]}` : ''}
-                        </button>
-                        {it.source_url && (
-                          <a className="btn" href={it.source_url} target="_blank" rel="noreferrer">
-                            Open in {it.source === 'SD' ? 'Service Desk' : it.source} <Icon name="link" size={16} />
-                          </a>
-                        )}
-                        <button className="btn" onClick={reply} disabled={readOnly}>Reply to requester</button>
-                        <button className="btn danger" onClick={close} disabled={!canAct}>{it.source === 'SD' ? 'Close in Service Desk' : 'Close'}</button>
-                        {pri && <span className="small muted">Will be {pri}</span>}
-                      </div>
+                      {it.description && <p className="small q-desc" title={it.description}>{it.description}</p>}
+                      <GradeForm
+                        item={it}
+                        draft={draft}
+                        onChange={setDraft}
+                        disabled={!canAct}
+                        compact
+                        fallbackOwner={selSug?.owner}
+                        note={untouched ? <span className="small muted grade-sug" title={`Suggested from: ${selSug?.why.join(' · ') || 'no strong signals, so defaults'}. Change anything before you send.`}>Suggested</span> : undefined}
+                        action={
+                          <div className="q-send">
+                            <button className="btn primary" onClick={send} disabled={!canAct || !grade}>
+                              Send to To Do{grade ? ` · #${(grade.bucket === listBucket ? insertAt ?? list.length : suggestedRankIndex(rankedList(state, grade.bucket), grade.priority, score)) + 1} in ${BUCKET_LABEL[grade.bucket]}` : ''}
+                            </button>
+                            <details className="q-more">
+                              <summary className="btn" aria-label="More actions" title="More actions"><Icon name="more" size={16} /></summary>
+                              <div className="menu">
+                                {it.source_url && (
+                                  <a className="btn ghost" href={it.source_url} target="_blank" rel="noreferrer">
+                                    Open in {it.source === 'SD' ? 'Service Desk' : it.source} <Icon name="link" size={16} />
+                                  </a>
+                                )}
+                                <button onClick={reply} disabled={readOnly}>Reply to requester</button>
+                                <button className="danger-text" onClick={close} disabled={!canAct}>{it.source === 'SD' ? 'Close in Service Desk' : 'Close'}</button>
+                              </div>
+                            </details>
+                          </div>
+                        }
+                      />
                     </div>
                   )}
                 </li>
               );
             })}
+            <li ref={spacerRef} className="q-spacer" role="presentation" aria-hidden />
           </ul>
         </section>
 
+        <div className="stack triage-side">
+        <CapacityStrip />
         <section className="panel" aria-labelledby="r-h">
           <div className="panel-head">
             <h2 id="r-h" className="grow">Ranked</h2>
@@ -311,6 +368,7 @@ export function Triage() {
             </SortableContext>
           </DndContext>
         </section>
+        </div>
       </div>
     </div>
   );

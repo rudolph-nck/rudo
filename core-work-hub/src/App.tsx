@@ -83,7 +83,8 @@ const getCollapsed = () => {
     const v = localStorage.getItem('cwh.navCollapsed');
     if (v !== null) return v === '1';
   } catch { /* ignore */ }
-  return window.innerWidth < 1200;
+  // Laptops (1280 and 1366 wide) start with the slim menu: the work needs the 180px more than the labels do.
+  return window.innerWidth < 1400;
 };
 
 function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onToggle: () => void; sectionId?: string }) {
@@ -322,6 +323,7 @@ function TopBar({ sectionId }: { sectionId?: string }) {
       ) : (
         <div className="topbar-title">{view === 'notifications' ? 'Notifications' : view === 'training' ? 'Help and training' : section?.label}</div>
       )}
+      <SubTabs sectionId={sectionId} />
       <div className="topbar-right">
         {asOf && (
           <span className={`chip data-asof ${staleHours > 3 ? 'warn' : 'src'}`} title={`Service Desk and Wrike data as of ${asOf.toLocaleString()}${staleHours > 3 ? '. Over 3 hours old: check the sync PC.' : ''}`}>
@@ -329,9 +331,10 @@ function TopBar({ sectionId }: { sectionId?: string }) {
           </span>
         )}
         <OutagePill />
-        <span className="small muted sync-text" aria-live="polite">{error ? <span className="danger-text">Sync problem</span> : syncing ? 'Syncing…' : ago !== undefined ? `Synced ${ago < 5 ? 'now' : ago + 's ago'}` : ''}</span>
+        {/* Quiet when healthy: the text shows only while syncing, on a problem, or when the last sync is getting old. */}
+        <span className="small muted sync-text" aria-live="polite">{error ? <span className="danger-text">Sync problem</span> : syncing ? 'Syncing…' : ago !== undefined && ago > 90 ? `Synced ${Math.round(ago / 60)} min ago` : ''}</span>
         <button className="btn icon ghost" onClick={() => showPalette()} aria-label="Search (Ctrl+K)" title="Search pages and tickets (Ctrl+K)"><Icon name="search" size={18} /></button>
-        <button className="btn icon ghost" onClick={() => void refresh()} aria-label="Refresh now" title="Refresh now"><Icon name="refresh" size={18} /></button>
+        <button className="btn icon ghost" onClick={() => void refresh()} aria-label="Refresh now" title={`Refresh now${ago !== undefined ? ` (synced ${ago < 60 ? 'just now' : Math.round(ago / 60) + ' min ago'})` : ''}`}><Icon name="refresh" size={18} /></button>
         <button className={`btn icon ghost bell ${view === 'notifications' ? 'on' : ''}`} onClick={() => go('notifications')} aria-label={`Notifications${notices.length ? `, ${notices.length}` : ''}`} title="Notifications">
           <Icon name="bell" size={20} />
           {notices.length > 0 && <span className={`count ${escalated ? 'alert' : ''}`} aria-hidden="true">{notices.length > 9 ? '9+' : notices.length}</span>}
@@ -444,7 +447,6 @@ function Shell() {
           <ErrorBoundary fallback={<nav className="sidebar" aria-label="Menu"><a className="btn" href="#/overview" style={{ margin: 12 }}>Overview</a></nav>}><Sidebar collapsed={collapsed} onToggle={toggle} sectionId={sectionId} /></ErrorBoundary>
           <main className="main" tabIndex={-1} style={{ outline: 'none' }}>
             <ErrorBoundary fallback={null}><TopBar sectionId={sectionId} /></ErrorBoundary>
-            <ErrorBoundary fallback={null}><SubTabs sectionId={sectionId} /></ErrorBoundary>
             {error && <div className="banner error row wrap" role="alert" style={{ margin: '16px 28px 0', gap: 12 }}><span className="grow">{error}</span><RestartButton store={store} /></div>}
             {allowed && <ErrorBoundary key={route.view}>
               {route.view === 'board' && <Board />}

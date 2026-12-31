@@ -17,6 +17,15 @@ function isDecision(a: AuditEntry) {
   return a.event.type === 'item.move' && (!!d.reason || !!d.override);
 }
 
+const PAGE = 50;
+/** "Today 7:53 PM" or "Dec 30 7:53 PM" (with the year only when it isn't this one); the full stamp goes in the tooltip. */
+function shortStamp(ts: string, now = new Date()) {
+  const d = new Date(ts);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return `Today ${time}`;
+  return `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })} ${time}`;
+}
+
 export function Audit() {
   const { state, problems } = useHub();
   const { openItem } = useUi();
@@ -25,7 +34,7 @@ export function Audit() {
   const [q, setQ] = useState('');
   const [onlyRejected, setOnlyRejected] = useState(false);
   const [decisions, setDecisions] = useState(false);
-  const [limit, setLimit] = useState(200);
+  const [limit, setLimit] = useState(PAGE);
   const rows = useMemo(() => {
     const ql = q.trim().toLowerCase();
     return [...state.audit]
@@ -54,9 +63,8 @@ export function Audit() {
   return (
     <div className="page">
       <div className="page-head">
-        <div>
-          <h1>Audit log</h1>
-          <div className="sub">Every change: who, what, when, before and after. Read straight from the append-only change files.</div>
+        <div className="grow">
+          <h1 title="Every change: who, what, when, before and after. Read straight from the append-only change files.">Audit log</h1>
         </div>
         <div className="topbar-actions">
           <button className="btn" onClick={exportCsv}><Icon name="download" /> Export CSV</button>
@@ -88,7 +96,7 @@ export function Audit() {
         </section>
       )}
       <div className="filters">
-        <select aria-label="Filter by person" value={who} onChange={(e) => setWho(e.target.value)}>
+        <select aria-label="Filter by person" value={who} onChange={(e) => { setWho(e.target.value); setLimit(PAGE); }}>
           <option value="">Everyone</option>
           {cfg.people.map((p) => <option key={p.username} value={p.username}>{p.name}</option>)}
         </select>
@@ -98,16 +106,16 @@ export function Audit() {
         <span className="muted small">{rows.length} changes</span>
       </div>
       <section className="panel table-wrap">
-        <table className="table">
+        <table className="table au-table">
           <thead><tr><th>When</th><th>Who</th><th>Item</th><th>Change</th></tr></thead>
           <tbody>
             {rows.slice(0, limit).map((a) => {
               const it = 'item' in a.event && a.event.item ? state.items.get(a.event.item) : undefined;
               return (
                 <tr key={a.event.id + a.file}>
-                  <td style={{ whiteSpace: 'nowrap' }}>{new Date(a.event.ts).toLocaleString()}</td>
+                  <td style={{ whiteSpace: 'nowrap' }} title={new Date(a.event.ts).toLocaleString()}>{shortStamp(a.event.ts)}</td>
                   <td><div className="row"><Avatar user={a.file} config={cfg} />{name(a.file)}</div></td>
-                  <td style={{ maxWidth: 280 }}>{it ? <button className="btn ghost sm" style={{ whiteSpace: 'normal', textAlign: 'left', padding: '0 4px' }} onClick={() => openItem(it.id)}>{it.title}</button> : <span className="muted">—</span>}</td>
+                  <td className="au-item">{it ? <button className="linkish" title={it.title} onClick={() => openItem(it.id)}>{it.title}</button> : <span className="muted">—</span>}</td>
                   <td>
                     {describeEvent(a.event, cfg)}
                     {a.rejected && <span className="chip bad" style={{ marginLeft: 6 }}>Ignored: {a.rejected}</span>}
@@ -117,7 +125,13 @@ export function Audit() {
             })}
           </tbody>
         </table>
-        {rows.length > limit && <div style={{ padding: 12, textAlign: 'center' }}><button className="btn" onClick={() => setLimit((l) => l + 300)}>Show more</button></div>}
+        {rows.length > limit && (
+          <div className="pg-more">
+            <span className="small muted">Showing {limit} of {rows.length}</span>
+            <button className="btn sm" onClick={() => setLimit((l) => l + PAGE * 2)}>Show more</button>
+            <button className="btn sm ghost" onClick={() => setLimit(rows.length)}>Show all</button>
+          </div>
+        )}
       </section>
     </div>
   );
@@ -145,8 +159,7 @@ function TrailCheck({ name }: { name: (u?: string) => string }) {
   return (
     <section className="panel" aria-labelledby="trail" data-testid="trail-check">
       <div className="panel-head">
-        <h2 id="trail">Audit trail check</h2>
-        <span className="small muted">The helper stamps each change with its own clock and links it to the one before. This checks nothing was edited, removed or slipped in.</span>
+        <h2 id="trail" className="grow" title="The helper stamps each change with its own clock and links it to the one before. This checks nothing was edited, removed or slipped in.">Audit trail check</h2>
         <button className="btn sm" onClick={run} disabled={busy}>{busy ? 'Checking…' : r ? 'Check again' : 'Check the audit trail'}</button>
       </div>
       {err && <div className="banner error">Couldn't read the change files: {err}</div>}

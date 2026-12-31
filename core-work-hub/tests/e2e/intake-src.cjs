@@ -30,6 +30,7 @@ const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (
   check((await n.locator('.bulk-table tbody tr').count()) === 1, 'Grade in bulk has the same switch');
 
   await n.goto(file + '?demo&as=nick#/overview');
+  await n.locator('[data-testid="ov-also"] > summary').click();
   const o = n.getByTestId('outside-wrike');
   await o.waitFor();
   check(/2 items in your Wrike folder belong to people outside the team \(Riley Outside 2\)/.test(await o.locator('summary').innerText()), 'Overview counts outsider-only Wrike work');

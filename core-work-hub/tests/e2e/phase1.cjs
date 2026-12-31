@@ -23,7 +23,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(!/Leaderboard|Closed tickets by person/.test(await p.locator('main').innerText()), 'no leaderboard on the Overview');
   check(await p.locator('details.ov-more').evaluate((d) => !d.open), 'charts are folded away by default');
   await p.goto(file + '?demo&as=nick#/standup'); await p.waitForSelector('h1');
-  check((await p.locator('[data-testid="promises"]').count()) === 1, 'Stand-up shows the same promise strip');
+  check((await p.locator('[data-testid="promises"]').count()) === 0, 'the promise strip lives on the Overview only (not repeated on Stand-up)');
 
   const w = await b.newPage({ viewport: { width: 1280, height: 900 } });
   w.on('pageerror', (e) => errs.push(e.message));
@@ -36,7 +36,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await acts.locator('button.menu-btn').click();
   const items = await w.locator('.menu.floating [role=menuitem]').allInnerTexts();
   check(items.some((t) => /Log update/.test(t) || /Mark done/.test(t)), 'the … menu holds the other actions');
-  check(items.some((t) => /^(Ready|Doing|Waiting|On Hold|Done)/.test(t.trim())), 'and still has Move to');
+  check(items.length <= 8 && !items.some((t) => /^(Intake|Ready to pick up|Doing|Waiting|On Hold|Done)$/.test(t.trim())), `and doesn’t list every move a second time (${items.length} items)`);
   await w.keyboard.press('Escape');
   check(!/day \d+ of \d+/i.test(await w.locator('main').innerText()), 'no "day 22 of 3" wording');
   const parked = await w.locator('[data-testid="waiting-on"] .mw-row').count();

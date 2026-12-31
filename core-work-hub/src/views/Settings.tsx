@@ -1,5 +1,6 @@
 import { newTicketUnder, SdConnectDialog, teamGroup, techIdFor, useSd } from '../components/ServiceDesk';
-import { useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useNav } from '../nav';
 import { useHub } from '../store/hub';
 import { canEditSettings } from '../sections';
 import { Avatar, download, Icon, ListInput, toast } from '../components/ui';
@@ -84,8 +85,7 @@ function DataImport() {
   const snap = state.snapshot;
   const manager = role === 'manager' && !readOnly;
   return (
-    <section className="panel" aria-labelledby="data-h">
-      <div className="panel-head"><h2 id="data-h" className="grow">Ticket data</h2></div>
+    <Fold k="data" id="data-h" title="Ticket data">
       <div className="modal-body">
         <dl className="kv">
           <dt>Folder</dt><dd>{store.label}</dd>
@@ -215,7 +215,7 @@ function DataImport() {
           </div>
         )}
       </div>
-    </section>
+    </Fold>
   );
 }
 
@@ -279,8 +279,7 @@ function WipSettings() {
   const cfg = state.config;
   const edit = useCanEditSettings();
   return (
-    <section className="panel" aria-labelledby="wip-h">
-      <div className="panel-head"><h2 id="wip-h" className="grow">WIP limits</h2><span className="small muted">Start at 1–2 items in Doing</span></div>
+    <Fold k="wip" id="wip-h" title="WIP limits" hint="Start at 1–2 items in Doing">
       <table className="table">
         <thead><tr><th>Analyst</th><th>Level</th><th>Doing limit</th>{BUCKETS.map((b) => <th key={b}>{BUCKET_LABEL[b]} limit</th>)}</tr></thead>
         <tbody>
@@ -328,7 +327,7 @@ function WipSettings() {
           </tr>
         </tbody>
       </table>
-    </section>
+    </Fold>
   );
 }
 
@@ -339,8 +338,7 @@ function CapacitySettings() {
   const rows: (Level | 'support')[] = ['senior', 'mid', 'junior', 'support'];
   const by = { ...DEFAULT_CAPACITY_BY_LEVEL, ...(cfg.capacityByLevel ?? {}) } as Record<Level | 'support', Record<TimeBucket, number>>;
   return (
-    <section className="panel" aria-labelledby="cap-h">
-      <div className="panel-head"><h2 id="cap-h" className="grow">Weekly time split by level</h2><span className="small muted">Hours per week the Team page measures each person against. Support week applies automatically during someone's shift.</span></div>
+    <Fold k="capacity" id="cap-h" title="Weekly time split by level" tip="Hours per week the Team page measures each person against. Support week applies automatically during someone's shift.">
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>Level</th>{TIME_BUCKETS.map((b) => <th key={b.key}>{b.label}</th>)}<th>Total</th></tr></thead>
@@ -365,7 +363,7 @@ function CapacitySettings() {
           </tbody>
         </table>
       </div>
-    </section>
+    </Fold>
   );
 }
 
@@ -397,8 +395,7 @@ function SystemsSettings() {
   const names = (v?: string | string[]) => ownerList(v).map((u) => findPerson(cfg, u)?.name ?? u).join(' / ') || '—';
   const critClass = (c?: string) => (c === 'Critical' ? 'p1' : c === 'High' ? 'p2' : c === 'Medium' ? 'p3' : 'p4');
   return (
-    <section className="panel" aria-labelledby="sys-h">
-      <div className="panel-head"><h2 id="sys-h" className="grow">Ownership map</h2><span className="small muted">Grading suggests owners from this map, alternating primary and secondary.</span></div>
+    <Fold k="systems" id="sys-h" title="Ownership map" tip="Grading suggests owners from this map, alternating primary and secondary.">
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>System</th><th>SD sub-categories</th><th>Primary</th><th>Secondary</th><th>Third backup</th><th>Criticality</th><th><span className="sr-only">Edit</span></th></tr></thead>
@@ -446,7 +443,7 @@ function SystemsSettings() {
           <button className="btn" style={{ alignSelf: 'flex-end' }} onClick={() => setDraft(null)}>Cancel</button>
         </div>
       )}
-    </section>
+    </Fold>
   );
 }
 
@@ -460,11 +457,7 @@ function PeopleSettings() {
   const { state, store, role, readOnly } = useHub();
   const cfg = state.config;
   return (
-    <section className="panel" aria-labelledby="ppl-h">
-      <div className="panel-head">
-        <h2 id="ppl-h" className="grow">People and roles</h2>
-        <span className="small muted">Edit hub-config.json in the shared folder to change people, usernames or roles.</span>
-      </div>
+    <Fold k="people" id="ppl-h" title="People and roles" tip="Edit hub-config.json in the shared folder to change people, usernames or roles.">
       <table className="table">
         <thead><tr><th>Name</th><th>Windows username</th><th>Change file</th><th>Role</th><th>Service Desk name</th><th title="Used to assign them in Service Desk. Learned by the sync from tickets they already have.">Service Desk ID</th></tr></thead>
         <tbody>
@@ -490,7 +483,7 @@ function PeopleSettings() {
           </button>
         </div>
       )}
-    </section>
+    </Fold>
   );
 }
 
@@ -518,8 +511,7 @@ function PriorityStandardSettings() {
     <input className="input" type="number" min={step} step={step} aria-label={`${p} ${k}`} value={d[p][k]} disabled={!edit} onChange={(e) => setP(p, k, e.target.value)} style={{ width: 70 }} />
   );
   return (
-    <section className="panel" aria-labelledby="ps-h">
-      <div className="panel-head"><h2 id="ps-h" className="grow">Priority standard</h2><span className="small muted">Response, update and resolution targets per priority (business time). Drives Notifications and Stand-up.</span></div>
+    <Fold k="priority" id="ps-h" title="Priority standard" tip="Response, update and resolution targets per priority (business time). Drives Notifications and Stand-up.">
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>Priority</th><th>First response</th><th>Updates every</th><th>Target to resolve</th></tr></thead>
@@ -549,7 +541,7 @@ function PriorityStandardSettings() {
           </div>
         )}
       </div>
-    </section>
+    </Fold>
   );
 }
 
@@ -564,19 +556,13 @@ function RolloutSettings() {
     if (await commit([{ type: 'config.features', data: features }])) toast(`${label}: switched on for everyone.`);
   };
   return (
-    <section className="panel" aria-labelledby="ro-h">
-      <div className="panel-head">
-        <h2 id="ro-h" className="grow">Rollout: what's switched on</h2>
-        <span className="small muted">{current ? `Now: ${current.label}` : 'Custom mix'}</span>
-      </div>
+    <Fold k="rollout" id="ro-h" title="Rollout: what's switched on" hint={current ? `Now: ${current.label}` : 'Custom mix'} tip="Turn the hub on in stages so the team learns one thing at a time. Anything switched off disappears from everyone's screens; nothing is lost and it comes back when you switch it on.">
       <div style={{ padding: 16 }} className="stack">
-        <p className="small muted" style={{ margin: 0 }}>Turn the hub on in stages so the team learns one thing at a time. Anything switched off disappears from everyone's screens; nothing is lost and it comes back when you switch it on.</p>
         <div className="ro-phases">
           {PHASES.map((p) => (
-            <button key={p.id} className={`ro-phase ${current?.id === p.id ? 'on' : ''}`} aria-pressed={current?.id === p.id} disabled={!edit} onClick={() => void apply(p.on, p.label)}>
+            <button key={p.id} className={`ro-phase ${current?.id === p.id ? 'on' : ''}`} aria-pressed={current?.id === p.id} disabled={!edit} onClick={() => void apply(p.on, p.label)} title={`${p.when}. Switches on: ${FEATURES.filter((f) => p.on.includes(f.key)).map((f) => f.label).join(', ') || 'Tickets, My work, Board'}`}>
               <strong>{p.label}</strong>
               <span className="small muted">{p.when}</span>
-              <span className="small">{FEATURES.filter((f) => p.on.includes(f.key)).map((f) => f.label).join(', ') || 'Tickets, My work, Board'}</span>
             </button>
           ))}
         </div>
@@ -590,7 +576,7 @@ function RolloutSettings() {
         </div>
         <p className="small muted" style={{ margin: 0 }}>Always on: tickets, the dispatcher, My work, the Board, Intake and Team.</p>
       </div>
-    </section>
+    </Fold>
   );
 }
 
@@ -627,8 +613,7 @@ function SprintSettings() {
     if (await commit([{ type: 'config.sprints', data: { names, ...(yearly ? { yearly: true } : {}) } }])) { setPaste(''); toast(`${usable.length} sprint name${usable.length === 1 ? '' : 's'} saved${yearly ? '; numbering by year, like Wrike' : ''}.`); }
   };
   return (
-    <section className="panel" aria-labelledby="spr-h" data-testid="sprint-settings">
-      <div className="panel-head"><h2 id="spr-h" className="grow">Sprints</h2><span className="small muted">One sprint per on-call shift. Names come from a theme list until you rename them.</span></div>
+    <Fold k="sprints" id="spr-h" title="Sprints" testid="sprint-settings" tip="One sprint per on-call shift. Names come from a theme list until you rename them.">
       <div className="row" style={{ gap: 8, marginBottom: 8 }}>
         <button className="btn sm" onClick={() => setFrom(from - 12)}>← Earlier</button>
         <button className="btn sm" onClick={() => setFrom(cur - 3)}>Now</button>
@@ -698,31 +683,72 @@ function SprintSettings() {
           </div>
         </>
       )}
-    </section>
+    </Fold>
+  );
+}
+
+const OPEN_KEY = 'cwh.settings.open';
+const SECTION_KEYS = ['rollout', 'feedback', 'teams', 'data', 'priority', 'wip', 'capacity', 'systems', 'sprints', 'people', 'about'];
+// A link can name a section by its key or by its heading id (#/settings/ps-h), and that section opens.
+const SECTION_OF_ID: Record<string, string> = { 'ro-h': 'rollout', 'fb-h': 'feedback', 'tm-h': 'teams', 'data-h': 'data', 'ps-h': 'priority', 'wip-h': 'wip', 'cap-h': 'capacity', 'sys-h': 'systems', 'spr-h': 'sprints', 'ppl-h': 'people', 'about-build': 'about' };
+const readOpen = (): string[] => {
+  try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) || 'null'); if (Array.isArray(v)) return v.filter((k) => SECTION_KEYS.includes(k)); } catch { /* first visit */ }
+  return ['rollout'];
+};
+const FoldCtx = createContext<{ open: string[]; set: (k: string, on: boolean) => void }>({ open: SECTION_KEYS, set: () => {} });
+
+/** One settings section: a heading you click to open. Closed sections aren't rendered, so the page stays short. */
+function Fold({ k, id, title, hint, tip, testid, ext, children }: { k: string; id: string; title: string; hint?: ReactNode; tip?: string; testid?: string; ext?: boolean; children: ReactNode }) {
+  const { open, set } = useContext(FoldCtx);
+  const isOpen = open.includes(k);
+  return (
+    <details className={`panel set-fold${ext ? ' ext' : ''}`} data-sec={k} data-testid={testid} open={isOpen} onToggle={(e) => { if (e.currentTarget.open !== isOpen) set(k, e.currentTarget.open); }}>
+      <summary className="panel-head" title={tip}>
+        <h2 id={id} className="grow">{title}</h2>
+        {hint && <span className="small muted">{hint}</span>}
+      </summary>
+      {isOpen && children}
+    </details>
   );
 }
 
 export function Settings() {
   const canEdit = useCanEditSettings();
+  const { state, role, store } = useHub();
+  const newFeedback = (state.feedback ?? []).filter((f) => !f.resolved).length;
+  const { param } = useNav();
+  const target = param ? SECTION_OF_ID[param] ?? (SECTION_KEYS.includes(param) ? param : undefined) : undefined;
+  const [open, setOpen] = useState<string[]>(() => { const o = readOpen(); return target && !o.includes(target) ? [...o, target] : o; });
+  const save = (next: string[]) => { setOpen(next); try { localStorage.setItem(OPEN_KEY, JSON.stringify(next)); } catch { /* this visit only */ } };
+  const set = (k: string, on: boolean) => save(on ? [...open.filter((x) => x !== k), k] : open.filter((x) => x !== k));
+  useEffect(() => {
+    if (!target) return;
+    setOpen((o) => (o.includes(target) ? o : [...o, target]));
+    requestAnimationFrame(() => document.querySelector(`details.set-fold[data-sec="${target}"]`)?.scrollIntoView({ block: 'start' }));
+  }, [target]);
+  const allOpen = open.length === SECTION_KEYS.length;
   return (
-    <div className="page">
+    <div className="page set-page">
       <div className="page-head">
-        <div>
-          <h1>Settings</h1>
-          <div className="sub">{canEdit ? 'Changes here are logged in the audit trail like any other change.' : 'Only Nick can change settings.'}</div>
+        <div className="grow">
+          <h1 title={canEdit ? 'Changes here are logged in the audit trail like any other change.' : 'Only Nick can change settings.'}>Settings</h1>
         </div>
+        {!canEdit && <span className="small muted">Only Nick can change settings.</span>}
+        <button className="btn sm" onClick={() => save(allOpen ? [] : SECTION_KEYS)}>{allOpen ? 'Close all' : 'Open all'}</button>
       </div>
-      <RolloutSettings />
-      <FeedbackInbox />
-      <TeamsSettings />
-      <DataImport />
-      <PriorityStandardSettings />
-      <WipSettings />
-      <CapacitySettings />
-      <SystemsSettings />
-      <SprintSettings />
-      <PeopleSettings />
-      <AboutBuild />
+      <FoldCtx.Provider value={{ open, set }}>
+        <RolloutSettings />
+        {(role === 'manager' || role === 'viewer') && <Fold k="feedback" id="set-fb" title="Team feedback" hint={newFeedback > 0 ? `${newFeedback} new` : undefined} ext><FeedbackInbox /></Fold>}
+        {role === 'manager' && store.kind === 'launcher' && <Fold k="teams" id="set-tm" title="Teams channel posts" ext><TeamsSettings /></Fold>}
+        <DataImport />
+        <PriorityStandardSettings />
+        <WipSettings />
+        <CapacitySettings />
+        <SystemsSettings />
+        <SprintSettings />
+        <PeopleSettings />
+        <AboutBuild />
+      </FoldCtx.Provider>
     </div>
   );
 }
@@ -731,8 +757,7 @@ export function Settings() {
 function AboutBuild() {
   const b = typeof __BUILD__ === 'undefined' ? null : __BUILD__;
   return (
-    <section className="panel" aria-labelledby="about-build" data-testid="build-info">
-      <div className="panel-head"><h2 id="about-build">About this version</h2></div>
+    <Fold k="about" id="about-build" title="About this version" testid="build-info">
       {b ? (
         <p className="small">
           Build <strong className="mono">{b.id}</strong> · version {b.version} · built {new Date(b.built).toLocaleString()}.{' '}
@@ -741,6 +766,6 @@ function AboutBuild() {
       ) : (
         <p className="small muted">Development build.</p>
       )}
-    </section>
+    </Fold>
   );
 }

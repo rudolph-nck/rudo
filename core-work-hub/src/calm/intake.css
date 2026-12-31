@@ -1,0 +1,70 @@
+/* Calm pass: intake. Loaded after styles.css, so rules here win at equal specificity. */
+
+/* ---- Intake (Triage): the queue scrolls inside its panel, so the title, the queue header and the selected
+   ticket's grade card (with Send) stay in view on a 640px-high screen. */
+.intake-page { padding-top: 16px; gap: 12px; }
+.triage .q-head { padding: 8px 12px; flex-wrap: nowrap; }
+.triage .q-head .btn { flex: none; }
+.triage .q-head .intake-src { margin: 0; flex-wrap: nowrap; }
+.triage .queue { position: relative; max-height: max(445px, calc(100vh - 190px)); overflow-y: auto; scroll-behavior: smooth; }
+.triage .q-spacer { flex: none; height: 0; margin-top: -6px; }
+.triage-side { min-width: 0; }
+.q-item .q-body { padding: 0 12px 10px; gap: 8px; }
+.q-item > .q-btn { min-height: 48px; padding: 6px 12px; }
+.q-facts { padding: 4px 10px; }
+.q-facts .btn { min-height: 28px; }
+.q-desc { margin: 0; white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* Grade form: never show the "pick a value" helper; the meaning of each number is on hover. */
+.grade .scale-meaning.muted { display: none; }
+.grade.compact { gap: 6px; }
+.grade.compact .scale-meaning { display: none; }
+.grade.compact .grade-row { gap: 10px; flex-wrap: nowrap; align-items: center; }
+.grade.compact .grade-row:has(.scale) { align-items: center; }
+.grade.compact .grade-row > .label, .grade.compact .grade-row:has(.scale) > .label { width: 58px; padding-top: 0; }
+.grade.compact .pick { flex-wrap: nowrap; gap: 4px; }
+.grade.compact .pick button { min-width: 38px; min-height: 32px; padding: 0 10px; border-radius: 8px; }
+.grade.compact .pick button:has(.lvl) { min-width: 58px; padding: 1px 6px; }
+.grade-sug { font-weight: 600; white-space: nowrap; }
+.grade.compact .grade-row > .grade-sug, .grade.compact .grade-score { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.grade-last { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.grade-last .field { gap: 2px; min-width: 0; }
+.grade-last .input { min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+.grade.compact .suggest { padding: 4px 10px; border-radius: 8px; }
+.q-send { display: flex; gap: 6px; align-items: center; }
+.q-more { position: relative; }
+.q-more > summary { list-style: none; padding: 0 10px; }
+.q-more > summary::-webkit-details-marker { display: none; }
+.q-more .menu { top: auto; bottom: calc(100% + 6px); right: 0; }
+.q-more .menu > a, .q-more .menu > button { min-height: 36px; justify-content: flex-start; text-align: left; border: 0; background: transparent; padding: 0 10px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+.q-more .menu > a:hover, .q-more .menu > a:focus-visible { background: var(--surface-2); }
+@media (max-width: 1100px) {
+  .triage .queue { max-height: none; overflow: visible; }
+  .grade-last { grid-template-columns: 1fr 1fr; }
+  .grade-last .q-send { grid-column: 1 / -1; }
+  .grade.compact .grade-row, .grade.compact .pick { flex-wrap: wrap; }
+}
+
+/* ---- Grade in bulk: one-row filter bar, bigger tick boxes with the whole first cell clickable. */
+.bulk-head { align-items: center; gap: 10px; }
+.bulk-bar.bulk-bar-1 { flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 8px; padding: 8px 12px; }
+.bulk-bar-1 .intake-src { margin: 0; flex: none; flex-wrap: nowrap; }
+.bulk-bar-1 .bulk-count { white-space: nowrap; }
+.bulk-bar-1 .bulk-filter { width: 130px; min-height: 36px; flex: 0 1 130px; min-width: 90px; }
+.bulk-bar-1 .btn { flex: none; }
+@media (max-width: 1100px) { .bulk-bar.bulk-bar-1 { flex-wrap: wrap; } }
+.bulk-table .bulk-inc { padding: 0; width: 44px; }
+.bulk-table .bulk-inc label { display: flex; align-items: flex-start; justify-content: center; padding: 12px; cursor: pointer; min-height: 100%; }
+.bulk-table th.bulk-inc label { padding: 8px 12px; }
+.bulk-table .bulk-inc input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.bulk-table td.bulk-inc { height: 1px; }
+.bulk-table td.bulk-inc label { height: 100%; box-sizing: border-box; }
+
+/* ---- Assign: one short row per ticket; the reasoning sits beside the owner on one line each (full text on hover). */
+.assign-load { padding: 8px; margin-bottom: 0; }
+.assign-table td { vertical-align: middle; padding-top: 6px; padding-bottom: 6px; }
+.assign-rec { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.assign-rec .input { width: 210px; flex: none; min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+.assign-notes { min-width: 0; flex: 1 1 0; max-width: 420px; line-height: 1.35; }
+.assign-notes .assign-why, .assign-notes .assign-plat { margin: 0; max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.assign-table .linkish.strong { margin-top: 0; }

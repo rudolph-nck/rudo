@@ -1,6 +1,6 @@
 // Leadership: one page for the manager to steer the team and share upward. What changed, the headline numbers,
 // the things to act on, then the evidence. Copy a plain-text summary for email/Teams, or print to PDF.
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useHub } from '../store/hub';
 import { useNav, type View } from '../nav';
 import { Icon, toast } from '../components/ui';
@@ -41,6 +41,15 @@ export function Leadership() {
     catch { toast('Could not copy here. Use Print instead.'); }
   };
   const act = (i: Insight) => i.go && go(i.go as View);
+  // Panels with nothing in them aren't drawn at all.
+  const changed = L.movers.filter((m) => m.tone !== 'neutral');
+  const promised = L.promise.filter((p) => p.of > 0);
+  const noItem = L.time.byPriority.find((b) => b.key === 'No item')?.hours ?? 0;
+  const priorityHours = L.time.byPriority.reduce((t, b) => t + b.hours, 0);
+  const showPriority = priorityHours > 0 && noItem / priorityHours <= 0.8;
+  const sized = L.estimates.some((e) => e.n > 0);
+  const more = useRef<HTMLDetailsElement>(null);
+  const print = () => { if (more.current) more.current.open = true; window.setTimeout(() => window.print(), 50); };
 
   return (
     <div className="page lead" data-testid="leadership">
@@ -51,22 +60,24 @@ export function Leadership() {
         </div>
         <div className="row no-print">
           <button className="btn" onClick={copy} data-testid="copy-summary"><Icon name="link" size={16} /> Copy summary</button>
-          <button className="btn primary" onClick={() => window.print()}><Icon name="download" size={16} /> Print / PDF</button>
+          <button className="btn primary" onClick={print}><Icon name="download" size={16} /> Print / PDF</button>
         </div>
       </div>
 
-      <section className="panel lead-changed" aria-label="What changed">
-        <h2>What changed</h2>
-        <ul>
-          {L.movers.map((m) => (
-            <li key={m.text} className={`tone-${m.tone}`}><Icon name={TONE_ICON[m.tone]} size={16} /> {m.text}</li>
-          ))}
-        </ul>
-      </section>
+      {changed.length > 0 && (
+        <section className="panel lead-changed" aria-label="What changed">
+          <h2>What changed</h2>
+          <ul>
+            {changed.map((m) => (
+              <li key={m.text} className={`tone-${m.tone}`}><Icon name={TONE_ICON[m.tone]} size={16} /> {m.text}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="lead-kpis" role="list">
         <Kpi n={L.open.total} label="Open work" d={`${L.open.support} support · ${L.open.project} project · ${L.open.backlog} backlog${L.open.ungraded ? ` · ${L.open.ungraded} not graded` : ''}`} onClick={() => go('tickets')} />
-        <Kpi n={L.weeksToClear === null ? '∞' : `${L.weeksToClear}w`} label="Weeks to clear" d={`${L.pace.arrive} in / ${L.pace.close} closed a week`} tone={L.weeksToClear === null || L.weeksToClear > 26 ? 'bad' : 'good'} />
+        <Kpi n={L.weeksToClear === null ? 'Growing' : `${L.weeksToClear}w`} label="Weeks to clear" d={`${L.pace.arrive} in / ${L.pace.close} closed a week`} tone={L.weeksToClear === null || L.weeksToClear > 26 ? 'bad' : 'good'} />
         <Kpi n={sayDo === undefined ? '–' : `${sayDo}%`} label="Say / do" d="Planned hours finished, last 3 sprints" tone={sayDo === undefined ? undefined : sayDo >= 80 ? 'good' : sayDo >= 60 ? 'warn' : 'bad'} onClick={() => go('sprint')} />
         <Kpi n={tax === undefined ? '–' : `${tax}%`} label="Unplanned work" d="Share of sprint hours not in the plan" tone={tax === undefined ? undefined : tax <= 20 ? 'good' : tax <= 35 ? 'warn' : 'bad'} />
         <Kpi n={L.time.total ? `${L.time.projectShare}%` : '–'} label="Project time" d={`Target ${L.time.projectTarget}% · last 4 weeks`} tone={!L.time.total ? undefined : L.time.projectShare + 10 < L.time.projectTarget ? 'warn' : 'good'} onClick={() => go('capacity')} />
@@ -90,6 +101,8 @@ export function Leadership() {
         </ul>
       </section>
 
+      <details className="ov-more lead-more" ref={more} data-testid="lead-charts">
+        <summary><strong>All charts</strong><span className="small muted">Service Desk vs Wrike, flow, age, sprints, hours, people</span></summary>
       <PlatformCompare P={L.platforms} />
 
       <div className="viz-grid">
@@ -108,29 +121,29 @@ export function Leadership() {
           <RankedBars label="Open work by age" rows={L.aging.bands.map((b) => ({ label: b.label, value: b.n }))} />
         </ChartCard>
 
-        <ChartCard wide title="Sprints: planned vs finished" sub="Hours planned at the start of each sprint and how many of those got done. Added mid-sprint work is shown in the table." legend={SPRINT}
+        {finished.length >= 3 && <ChartCard wide title="Sprints: planned vs finished" sub="Hours planned at the start of each sprint and how many of those got done. Added mid-sprint work is shown in the table." legend={SPRINT}
           table={{ head: ['Sprint', 'Planned (h)', 'Finished (h)', 'Say/do', 'Rolled over', 'Added mid-sprint (h)', 'Unplanned', 'Picked up by analysts'], rows: L.sprints.map((s) => [s.label + (s.current ? ' (now)' : ''), s.committedHours, s.committedDone, `${s.sayDo}%`, s.carried, s.addedHours, `${s.unplannedTax}%`, s.picked]) }}>
           <GroupedColumns label="Planned and finished hours per sprint" series={SPRINT} data={L.sprints.map((s) => ({ label: s.label.replace('Sprint ', 'S') + (s.current ? '*' : ''), tip: `${s.label}${s.current ? ' (running)' : ''} · say/do ${s.sayDo}%`, values: { committed: s.committedHours, done: s.committedDone } }))} />
-        </ChartCard>
+        </ChartCard>}
 
-        <ChartCard title="Where the hours went" sub={`${L.time.total}h logged in the last 4 weeks`}
+        {L.time.total > 0 && <ChartCard title="Where the hours went" sub={`${L.time.total}h logged in the last 4 weeks`}
           table={{ head: ['Kind of work', 'Hours'], rows: L.time.byBucket.map((b) => [b.label, b.hours]) }}>
           <RankedBars label="Logged hours by kind of work" unit="h" rows={L.time.byBucket.map((b) => ({ label: b.label, value: b.hours }))} />
-        </ChartCard>
+        </ChartCard>}
 
-        <ChartCard title="Hours by priority" sub="Is the effort going to the most important work?"
+        {showPriority && <ChartCard title="Hours by priority" sub="Is the effort going to the most important work?"
           table={{ head: ['Priority', 'Hours'], rows: L.time.byPriority.map((b) => [b.key, b.hours]) }}>
           <RankedBars label="Logged hours by priority" unit="h" rows={L.time.byPriority.map((b) => ({ label: b.key, value: b.hours }))} />
-        </ChartCard>
+        </ChartCard>}
 
-        <ChartCard title="Closed within target" sub="Share of closes inside the priority's resolve target, by month"
+        {promised.length >= 2 && <ChartCard title="Closed within target" sub="Share of closes inside the priority's resolve target, by month"
           table={{ head: ['Month', 'On time', 'Closes'], rows: L.promise.map((p) => [p.month, `${p.pct}%`, p.of]) }}>
           <LineChart label="On-time closes by month" unit="%" labels={L.promise.map((p) => p.month)} tips={L.promise.map((p) => `${p.month} · ${p.of} closes`)} series={[{ key: 'pct', label: 'On time', color: 'var(--accent)', values: L.promise.map((p) => (p.of ? p.pct : null)) }]} height={200} />
-        </ChartCard>
+        </ChartCard>}
       </div>
 
       <div className="grid2">
-        <section className="panel" aria-label="Project time by person">
+        {L.time.total > 0 && <section className="panel" aria-label="Project time by person">
           <h2>Project time by person</h2>
           <div className="small muted">Last 4 weeks: share of each person's logged hours on projects, against their capacity split.</div>
           <table className="table">
@@ -141,36 +154,36 @@ export function Leadership() {
               ))}
             </tbody>
           </table>
-        </section>
+        </section>}
 
-        <section className="panel" aria-label="Single points of failure">
+        {L.concentration.length > 0 && <section className="panel" aria-label="Single points of failure">
           <h2>Single points of failure</h2>
           <div className="small muted">Systems where one person did 70%+ of the closes in 90 days, or no backup is named.</div>
-          {L.concentration.length === 0 ? <p className="muted">None found. Work is spread across people.</p> : (
+          {(
             <table className="table">
               <thead><tr><th>System</th><th>Depends on</th><th className="num">Share</th><th className="num">Closes</th></tr></thead>
               <tbody>{L.concentration.map((c) => <tr key={c.system}><td>{c.system}</td><td>{c.owner}{c.backup ? '' : ' · no backup'}</td><td className="num">{c.share}%</td><td className="num">{c.closes}</td></tr>)}</tbody>
             </table>
           )}
-        </section>
+        </section>}
 
-        <section className="panel" aria-label="Rolling from sprint to sprint">
+        {L.carriedTwice.length > 0 && <section className="panel" aria-label="Rolling from sprint to sprint">
           <h2>Rolling from sprint to sprint</h2>
           <div className="small muted">Open work that has been in 3 or more sprints.</div>
-          {L.carriedTwice.length === 0 ? <p className="muted">Nothing has rolled through 3 sprints.</p> : (
+          {(
             <ul className="lead-list">{L.carriedTwice.map((c) => <li key={c.id}><button className="linkish" onClick={() => openItem(c.id)}>{c.title}</button> <span className="muted small">· {c.sprints} sprints · {name(c.owner)}</span></li>)}</ul>
           )}
-        </section>
+        </section>}
 
-        <section className="panel" aria-label="Waiting longest">
+        {L.waiting.longest.length > 0 && <section className="panel" aria-label="Waiting longest">
           <h2>Waiting longest</h2>
           <div className="small muted">{L.waiting.n} item{L.waiting.n === 1 ? '' : 's'} waiting on someone else ({L.waiting.share}% of active work), typically {L.waiting.medianDays} days.</div>
-          {L.waiting.longest.length === 0 ? <p className="muted">Nothing is waiting.</p> : (
+          {(
             <ul className="lead-list">{L.waiting.longest.map((w) => <li key={w.id}><button className="linkish" onClick={() => openItem(w.id)}>{w.title}</button> <span className="muted small">· {w.days} days</span></li>)}</ul>
           )}
-        </section>
+        </section>}
 
-        <section className="panel" aria-label="How good are the sizes">
+        {sized && <section className="panel" aria-label="How good are the sizes">
           <h2>How good are the sizes</h2>
           <div className="small muted">Finished work: hours logged against what each size plans for.</div>
           <table className="table">
@@ -178,19 +191,20 @@ export function Leadership() {
             <tbody>{L.estimates.map((e) => <tr key={e.effort}><td>{e.effort}</td><td className="num">{e.planned}h</td><td className={`num ${e.n >= 3 && e.median > e.planned * 1.5 ? 'warn-text' : ''}`}>{e.n ? `${e.median}h` : '–'}</td><td className="num">{e.n}</td></tr>)}</tbody>
           </table>
           <div className="small muted">Re-opened: {L.reopen.n} of {L.reopen.of} closed in 90 days ({L.reopen.rate}%).</div>
-        </section>
+        </section>}
 
-        <section className="panel" aria-label="Demand by department">
+        {L.departments.length > 0 && <section className="panel" aria-label="Demand by department">
           <h2>Demand by department</h2>
           <div className="small muted">Who brings the work (last 90 days) and the hours it takes.</div>
-          {L.departments.length === 0 ? <p className="muted">No department data yet (it comes from Service Desk).</p> : (
+          {(
             <table className="table">
               <thead><tr><th>Department</th><th className="num">New (90d)</th><th className="num">Open</th><th className="num">Hours (90d)</th></tr></thead>
               <tbody>{L.departments.map((x) => <tr key={x.name}><td>{x.name}</td><td className="num">{x.arrived90}</td><td className="num">{x.open}</td><td className="num">{x.hours90}</td></tr>)}</tbody>
             </table>
           )}
-        </section>
+        </section>}
       </div>
+      </details>
       <p className="small muted lead-foot">Built from the hub's own records on {new Date(L.now).toLocaleString()}. Each number's definition is in the Admin guide (Leadership page).</p>
     </div>
   );

@@ -14,8 +14,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/0 of 1/.test(await p.locator('.upd-ring').innerText()), 'My work shows "0 of 1 requester updates today"');
   await p.waitForTimeout(600);
   check((await p.locator('.cele').count()) === 0, 'nothing celebrates on page load');
-  await p.locator('.mw-waiting').getByRole('button', { name: 'Log update' }).first().click();
-  await p.getByRole('button', { name: /Updated them another way|I updated the requester/ }).click();
+  await p.locator('.my-work').getByRole('button', { name: /^Log update/ }).first().click();
+  await p.getByRole('button', { name: /Updated them another way|I updated the requester|Already told them/ }).click();
   await p.waitForSelector('.cele-big', { timeout: 3000 }).catch(() => {});
   check(/All caught up on updates/.test(await p.locator('.cele').innerText().catch(() => '')), 'logging the last update owed today: "All caught up on updates!"');
   check((await p.locator('.cele-confetti').count()) === 1, 'with confetti');
@@ -28,7 +28,9 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.getByRole('button', { name: /Everything else you own/ }).click(); 
   const t = p.locator('section[aria-labelledby="mw-all-h"] .mw-title').first();
   await t.click(); await p.waitForSelector('dialog[open]');
-  await p.locator('dialog[open]').getByLabel('Move to').selectOption('Done');
+  // From Doing the footer's "Mark done" is the way; elsewhere "Move to…" has it.
+  const markDone = p.locator('dialog[open]').getByRole('button', { name: 'Mark done' });
+  if (await markDone.count()) await markDone.first().click(); else await p.locator('dialog[open]').getByLabel('Move to').selectOption('Done');
   const confirm = p.locator('dialog[open]').last().getByRole('button', { name: /^(Move to Done|Done|Close it|Mark done|Confirm)/ });
   if (await confirm.count()) await confirm.first().click().catch(() => {});
   await p.waitForSelector('.cele', { timeout: 3000 }).catch(() => {});
@@ -40,18 +42,18 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
 
   // Off means off.
   await p.evaluate(() => localStorage.setItem('cwh.celebrate.trey', 'off'));
-  await p.goto(file + '?demo&as=trey#/mine'); await p.waitForSelector('.mw-waiting');
-  await p.locator('.mw-waiting').getByRole('button', { name: 'Log update' }).first().click();
-  await p.getByRole('button', { name: /Updated them another way|I updated the requester/ }).click(); await p.waitForTimeout(800);
+  await p.goto(file + '?demo&as=trey#/mine'); await p.waitForSelector('.mw-row');
+  await p.locator('.my-work').getByRole('button', { name: /^Log update/ }).first().click();
+  await p.getByRole('button', { name: /Updated them another way|I updated the requester|Already told them/ }).click(); await p.waitForTimeout(800);
   check((await p.locator('.cele').count()) === 0, 'with Celebrations off, nothing pops');
   check(/1 of|3 of|2 of|of \d/.test(await p.locator('.upd-ring').innerText()), 'the ring still counts');
 
   // Reduced motion: message, no confetti.
   const r = await b.newContext({ viewport: { width: 1200, height: 900 }, reducedMotion: 'reduce' });
   const q = await r.newPage(); q.on('pageerror', (e) => errs.push(e.message));
-  await q.goto(file + '?demo&as=noelle#/mine'); await q.waitForSelector('.mw-waiting');
-  await q.locator('.mw-waiting').getByRole('button', { name: 'Log update' }).first().click();
-  await q.getByRole('button', { name: /Updated them another way|I updated the requester/ }).click();
+  await q.goto(file + '?demo&as=noelle#/mine'); await q.waitForSelector('.mw-row');
+  await q.locator('.my-work').getByRole('button', { name: /^Log update/ }).first().click();
+  await q.getByRole('button', { name: /Updated them another way|I updated the requester|Already told them/ }).click();
   await q.waitForSelector('.cele', { timeout: 3000 }).catch(() => {});
   check((await q.locator('.cele').count()) === 1 && (await q.locator('.cele-confetti').count()) === 0, 'reduce motion: the message shows, no confetti');
   check(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));

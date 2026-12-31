@@ -1,7 +1,7 @@
 // Daily stand-up: one agenda of what must be discussed today, run by Nick and whoever is on support.
 // Each row gets a quick check-in (On track / At risk / Blocked, with an optional note), a commit date, or a new priority.
 import { PostToTeams } from '../components/TeamsPost';
-import { PromiseStrip } from '../components/Promises';
+import { MenuButton } from './Overview';
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
@@ -13,6 +13,7 @@ import { fmtResolve, fmtTarget, priorityStandardOf, PRIORITIES, PRIORITY_MEANING
 import { STANDUP_LABEL, type HubConfig, type StandupStatus, type WorkItem } from '../model/types';
 
 const STATUSES: StandupStatus[] = ['on-track', 'at-risk', 'blocked'];
+const TIP_KEY = 'cwh.standup.startTip';
 
 /** Today's latest check-in on an item. */
 const todaysCheck = (i: WorkItem) => [...(i.standupLog ?? [])].reverse().find((c) => todayISO(new Date(c.ts)) === todayISO());
@@ -31,7 +32,7 @@ function CheckIn({ item, canAct, onCommit, onRepri }: { item: WorkItem; canAct: 
   if (!canAct) return cur ? <span className={`su-status ${cur.status}`}>{STANDUP_LABEL[cur.status]}</span> : null;
   return (
     <div className="su-check">
-      <div className="row" style={{ gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+      <div className="row" style={{ gap: 6, justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
         <div className="seg su-seg" role="radiogroup" aria-label={`Stand-up check-in for ${item.title}`}>
           {STATUSES.map((st) => (
             <button key={st} role="radio" aria-checked={cur?.status === st} className={st} onClick={() => void record(st)}>
@@ -39,9 +40,15 @@ function CheckIn({ item, canAct, onCommit, onRepri }: { item: WorkItem; canAct: 
             </button>
           ))}
         </div>
-        <button className="btn sm ghost" onClick={() => setNoting((x) => !x)} aria-expanded={noting} title="Add a note with the check-in">Note</button>
-        <button className="btn sm ghost" onClick={onCommit} title="Commit to a date">Date</button>
-        <button className="btn sm ghost" onClick={onRepri} title="Change the priority">Priority</button>
+        <MenuButton
+          label={`More for ${item.title}`}
+          className="btn sm ghost su-more-btn"
+          items={[
+            { label: 'Note', onSelect: () => setNoting(true) },
+            { label: 'Date', onSelect: onCommit },
+            { label: 'Priority', onSelect: onRepri },
+          ]}
+        />
       </div>
       {noting && (
         <div className="row" style={{ gap: 6, marginTop: 6 }}>
@@ -58,6 +65,7 @@ function Rows({ rows, empty, cfg, canAct, onCommit, onRepri, openItem }: { rows:
   if (!rows.length) return <p className="muted small" style={{ margin: '4px 16px 14px' }}>{empty}</p>;
   const name = (u?: string) => (u ? findPerson(cfg, u)?.name ?? u : '');
   const sysName = (id?: string) => cfg.systems.find((x) => x.id === id)?.name;
+  const bumpFlag = priorityStandardOf(cfg).bumpFlag;
   return (
     <ul className="su-list">
       {rows.map((r) => {
@@ -69,12 +77,13 @@ function Rows({ rows, empty, cfg, canAct, onCommit, onRepri, openItem }: { rows:
               {r.age.raised > 0 && <span className="small muted" title={`Raised by aging from ${r.age.priority}`}>↑{r.age.priority}</span>}
             </div>
             <div className="su-main">
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <div className="row su-line">
                 <SourceBadge item={r.item} />
-                <button className="linkish su-title" onClick={() => openItem(r.item.id)}>{r.item.title}</button>
+                <button className="linkish su-title" onClick={() => openItem(r.item.id)} title={r.item.title}>{r.item.title}</button>
+                {(r.item.bumps ?? 0) >= bumpFlag && <span className="chip warn" title={`Passed over ${r.item.bumps} times. Give it a slot or re-prioritize it honestly.`}>bumped {r.item.bumps}×</span>}
               </div>
               <div className="small muted">
-                {[r.item.owner ? name(r.item.owner) : r.item.source_owner ? `${r.item.source_owner} (SD)` : 'No owner', sysName(r.item.system), r.item.department, r.item.bumps ? `bumped ${r.item.bumps}×` : '', r.item.commitment ? `committed ${r.item.commitment.date}` : ''].filter(Boolean).join(' · ')}
+                {[r.item.owner ? name(r.item.owner) : r.item.source_owner ? `${r.item.source_owner} (SD)` : 'No owner', sysName(r.item.system), r.item.department, r.item.bumps && r.item.bumps < bumpFlag ? `bumped ${r.item.bumps}×` : '', r.item.commitment ? `committed ${r.item.commitment.date}` : ''].filter(Boolean).join(' · ')}
               </div>
               {c && (
                 <div className="small su-note">
@@ -95,7 +104,7 @@ function Rows({ rows, empty, cfg, canAct, onCommit, onRepri, openItem }: { rows:
 }
 
 export function Standup() {
-  const { state, grader, readOnly } = useHub();
+  const { state, grader, readOnly, role } = useHub();
   const { openItem } = useUi();
   const { go } = useNav();
   const cfg = state.config;
@@ -108,8 +117,14 @@ export function Standup() {
   const support = currentDispatch(cfg)?.analyst;
   const sysName = (id?: string) => cfg.systems.find((x) => x.id === id)?.name;
   const rowProps = { cfg, canAct, onCommit: setCommitting, onRepri: setRepri, openItem };
+  const [tipGone, setTipGone] = useState(() => { try { return localStorage.getItem(TIP_KEY) === '1'; } catch { return false; } });
+  const hideTip = () => { setTipGone(true); try { localStorage.setItem(TIP_KEY, '1'); } catch { /* private mode */ } };
+  // A bumped item is flagged on the row where it already appears; only ones that appear nowhere else get listed.
+  const shownAbove = new Set([...s.p1, ...s.dueToday, ...s.past, ...s.missedCommitments, ...s.comingUp].map((r) => r.item.id));
+  const bumpedOnly = s.bumped.filter((r) => !shownAbove.has(r.item.id));
 
-  const section = ({ id, title, hint, rows, empty, tone }: { id: string; title: string; hint: string; rows: StandupRow[]; empty: string; tone?: 'bad' | 'warn' }) => (
+  // Empty groups are left out: the progress line above already says "0 due today".
+  const section = ({ id, title, hint, rows, empty, tone }: { id: string; title: string; hint: string; rows: StandupRow[]; empty: string; tone?: 'bad' | 'warn' }) => !rows.length ? null : (
     <section key={id} className="panel" aria-labelledby={id}>
       <div className="panel-head">
         <h2 id={id} className="grow">{title} <span className={`chip ${rows.length ? tone ?? 'src' : 'src'}`}>{rows.length}</span></h2>
@@ -130,7 +145,7 @@ export function Standup() {
       <div className="page-head">
         <div className="grow">
           <h1>Stand-up</h1>
-          <div className="sub">Today's agenda: what must be addressed so nothing big or small slips.{support ? ` On support: ${name(support)}.` : ''}</div>
+          {support && <div className="sub">On support: {name(support)}.</div>}
         </div>
         <div className="row" style={{ gap: 8 }}>
           <PostToTeams text={() => standupText(state, s)} />
@@ -138,16 +153,15 @@ export function Standup() {
         </div>
       </div>
 
-      {!ps.startFrom && (
-        <div className="banner info">
-          <span>
-            Targets count from each ticket's open date. To start the standard on a set day (so the old backlog isn't all overdue at once), set the start date in{' '}
-            <button className="linkish" style={{ fontWeight: 700 }} onClick={() => go('settings')}>Settings → Priority standard</button>.
+      {role === 'manager' && !ps.startFrom && !tipGone && (
+        <div className="banner info su-tip">
+          <span className="grow">
+            Targets count from each ticket's open date. To start the standard on a set day, set the start date in{' '}
+            <button className="linkish" style={{ fontWeight: 700 }} onClick={() => go('settings', 'ps-h')}>Settings → Priority standard</button>.
           </span>
+          <button className="btn sm ghost" onClick={hideTip} aria-label="Dismiss this tip"><Icon name="x" size={14} /></button>
         </div>
       )}
-
-      <PromiseStrip compact />
 
       <section className="panel su-progress" aria-label="Today's progress">
         <div className="row wrap" style={{ gap: 18, alignItems: 'center' }}>
@@ -156,7 +170,6 @@ export function Standup() {
           <span className="small"><strong>{s.p1.length}</strong> P1 · <strong>{s.dueToday.length}</strong> due today · <strong>{s.past.length}</strong> past target · <strong>{s.comingUp.length}</strong> coming up</span>
           <button className="btn sm ghost" onClick={() => go('notifications')}><Icon name="bell" size={14} /> {s.comm.late} update{s.comm.late === 1 ? '' : 's'} late ({s.comm.escalated} escalated)</button>
         </div>
-        {canAct && <p className="small muted" style={{ margin: '8px 0 0' }}>Go down the list: mark each item On track, At risk or Blocked (add a note if useful), commit a date, or change its priority. Everything is logged.</p>}
       </section>
 
       {section({ id: "su-p1", title: "Open P1s", hint: `Update every ${fmtTarget(ps.P1.update, ps.P1.updateUnit).replace(/^1 /, '')}; on-call covers after hours.`, rows: s.p1, empty: "No open P1s.", tone: "bad" })}
@@ -164,7 +177,7 @@ export function Standup() {
       {section({ id: "su-past", title: "Past target", hint: "Re-commit to a date, assign it, or re-prioritize. Aging raises P3/P4 (never to P1).", rows: s.past, empty: "Nothing is past its target.", tone: "bad" })}
       {s.missedCommitments.length > 0 && section({ id: 'su-missed', title: 'Missed commitments', hint: 'A date agreed at stand-up has passed.', rows: s.missedCommitments, empty: '', tone: 'bad' })}
       {section({ id: "su-soon", title: "Coming up", hint: "Reaches its target in the next two business days: a quick touch base.", rows: s.comingUp, empty: "Nothing due in the next two business days.", tone: "warn" })}
-      {s.bumped.length > 0 && section({ id: 'su-bumped', title: 'Repeatedly bumped', hint: `Passed over ${ps.bumpFlag}+ times. Give it a slot or re-prioritize it honestly.`, rows: s.bumped, empty: '', tone: 'warn' })}
+      {bumpedOnly.length > 0 && section({ id: 'su-bumped', title: 'Repeatedly bumped', hint: `Passed over ${ps.bumpFlag}+ times. Give it a slot or re-prioritize it honestly.`, rows: bumpedOnly, empty: '', tone: 'warn' })}
       {s.departments.length > 0 &&
         section({ id: 'su-dept', title: 'Departments waiting', hint: `Nothing of theirs worked in ${ps.deptIdleDays}+ business days; their oldest item is shown.`, rows: s.departments.map((d) => ({ ...d.oldest, why: `${d.department}: ${d.open} open, ${d.idleDays}+ days untouched` })), empty: '', tone: 'warn' })}
 

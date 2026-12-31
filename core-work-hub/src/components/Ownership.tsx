@@ -1,6 +1,7 @@
 // "Who owns this?" at the top of a ticket: the owner (and whether they've acknowledged it), the Service Desk
 // technician and whether it matches, who knows the system, and who's helping. The owner actions live here too.
 import { useSdAssign, useSdPickup } from './ServiceDesk';
+import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from './actions';
 import { Avatar, Icon, srcName, toast } from './ui';
@@ -11,7 +12,7 @@ import { ASK_LABEL, type WorkItem } from '../model/types';
 
 const list = (v?: string | string[]) => (Array.isArray(v) ? v : (v ?? '').split('/')).map((x) => x.trim()).filter(Boolean);
 
-export function OwnershipCard({ item, onClose }: { item: WorkItem; onClose: () => void }) {
+export function OwnershipCard({ item, onClose, onHandoff }: { item: WorkItem; onClose: () => void; /** Opens the hand-off dialog (owner or grader, work not done). */ onHandoff?: () => void }) {
   const { state, me, grader, readOnly, commit } = useHub();
   const { pickUp } = useUi();
   const sdPickup = useSdPickup();
@@ -33,12 +34,20 @@ export function OwnershipCard({ item, onClose }: { item: WorkItem; onClose: () =
     ? tech && !techPerson ? `${tech} has it in ${srcName(item)} (not on the hub)` : 'Nobody owns this yet'
     : mine ? 'You own this' : `${name(item.owner)} owns this`;
 
+  // The row shows who has it and the one thing to do about that (acknowledge, pick up, take). Changing the owner,
+  // messaging them and handing off sit behind "Change"; it starts open when a grader still has to pick an owner (in Intake the grade form does that).
+  const canPick = grader && !readOnly && !item.ownerFromSource;
+  const canReassignThere = !!item.ownerFromSource && !!item.source_url && !readOnly;
+  const canMessage = !!item.owner && !mine;
+  const techOff = sd && !done && (tech ? !!item.owner && !techMatches : true);
+  const hasMore = canPick || canReassignThere || canMessage || !!onHandoff || sd || !!sys || helping.length > 0;
+  const [more, setMore] = useState(canPick && !item.owner && !done && item.column !== 'Intake');
+
   return (
     <section className={`own-card own-${tone}`} aria-label="Ownership">
       <div className="own-main">
-        <Avatar user={item.owner} config={cfg} size="lg" external={item.owner ? undefined : tech} />
+        <Avatar user={item.owner} config={cfg} external={item.owner ? undefined : tech} />
         <div className="grow" style={{ minWidth: 0 }}>
-          <div className="own-label">Owner</div>
           <div className="own-head">
             {headline}
             {item.owner && !done && (item.acked ? <span className="chip ok">Acknowledged</span> : <span className="chip warn">Not acknowledged yet</span>)}
@@ -56,30 +65,45 @@ export function OwnershipCard({ item, onClose }: { item: WorkItem; onClose: () =
           {!item.owner && !item.ownerFromSource && !readOnly && item.column !== 'Ready' && !done && (
             <button className="btn sm" onClick={async () => { if (await commit([{ type: 'item.update', item: item.id, data: { owner: me } }]) && item.source === 'SD') await sdPickup(item); }}>Take it</button>
           )}
-          {grader && !readOnly && !item.ownerFromSource && (
-            <select className="input own-select" aria-label="Owner" value={item.owner ?? ''} onChange={async (e) => {
-              const owner = e.target.value || null;
-              // Choosing someone on an unassigned Service Desk ticket also sets them as technician there.
-              if (await commit([{ type: 'item.update', item: item.id, data: { owner } }]) && owner && sd && !tech) {
-                const r = await sdAssign(item, owner);
-                if (r === 'done') toast(`Assigned in Service Desk too (#${item.source_id}).`);
-                else if (r !== 'skipped') toast(`Assigned in the hub, but Service Desk said: ${r}`);
-              }
-            }}>
-              <option value="">No owner</option>
-              {assignable(cfg).map((p) => <option key={p.username} value={p.username}>{p.name}</option>)}
-            </select>
-          )}
-          {item.ownerFromSource && item.source_url && !readOnly && (
-            <a className="btn sm" href={item.source_url} target="_blank" rel="noreferrer">Reassign in {srcName(item)} <Icon name="link" size={14} /></a>
-          )}
-          {item.owner && !mine && (
-            <TeamsButton config={cfg} to={[item.owner]} label={`Message ${name(item.owner)}`} message={`About ${sd ? `ticket #${item.source_id}` : 'work item'} "${item.title}": `} />
+          {hasMore && (
+            <button className="btn sm ghost own-more" aria-expanded={more} title="Change the owner, message them or hand it off" onClick={() => setMore((v) => !v)}>
+              {canPick || canReassignThere || onHandoff ? 'Change' : 'More'}
+            </button>
           )}
         </div>
       </div>
+      {techOff && !more && (
+        <div className="small own-warn" data-testid="own-tech-warn">
+          {tech ? `Service Desk technician is ${techPerson?.name ?? tech}, not the hub owner.` : `No technician in Service Desk${item.owner ? '' : ' (counts as unassigned)'}.`}
+        </div>
+      )}
 
-      <dl className="own-facts">
+      {more && (
+        <div className="own-more-body">
+          <div className="own-actions">
+            {canPick && (
+              <select className="input own-select" aria-label="Owner" value={item.owner ?? ''} onChange={async (e) => {
+                const owner = e.target.value || null;
+                // Choosing someone on an unassigned Service Desk ticket also sets them as technician there.
+                if (await commit([{ type: 'item.update', item: item.id, data: { owner } }]) && owner && sd && !tech) {
+                  const r = await sdAssign(item, owner);
+                  if (r === 'done') toast(`Assigned in Service Desk too (#${item.source_id}).`);
+                  else if (r !== 'skipped') toast(`Assigned in the hub, but Service Desk said: ${r}`);
+                }
+              }}>
+                <option value="">No owner</option>
+                {assignable(cfg).map((p) => <option key={p.username} value={p.username}>{p.name}</option>)}
+              </select>
+            )}
+            {canReassignThere && (
+              <a className="btn sm" href={item.source_url} target="_blank" rel="noreferrer">Reassign in {srcName(item)} <Icon name="link" size={14} /></a>
+            )}
+            {canMessage && (
+              <TeamsButton config={cfg} to={[item.owner!]} label={`Message ${name(item.owner)}`} message={`About ${sd ? `ticket #${item.source_id}` : 'work item'} "${item.title}": `} />
+            )}
+            {onHandoff && <button className="btn sm" onClick={onHandoff}>Hand off…</button>}
+          </div>
+          <dl className="own-facts">
         {sd && (
           <>
             <dt>Service Desk technician</dt>
@@ -111,7 +135,9 @@ export function OwnershipCard({ item, onClose }: { item: WorkItem; onClose: () =
             <dd>{helping.map((a) => `${name(a.to)} (${ASK_LABEL[a.kind].toLowerCase()}${a.status === 'on-it' ? ', on it' : ', asked'})`).join(' · ')}</dd>
           </>
         )}
-      </dl>
+          </dl>
+        </div>
+      )}
     </section>
   );
 }

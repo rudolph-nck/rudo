@@ -1,5 +1,5 @@
-// Monthly report: one printable page for leadership. Volume, timeliness, backlog, where work comes from, who did it,
-// what was decided, and what next month probably brings.
+// Monthly report: one printable page for leadership. Volume, timeliness, backlog, where work comes from, what was
+// decided, and what next month probably brings. No per-person counts: in a hand-out they read as a ranking.
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { Icon } from '../components/ui';
@@ -39,7 +39,6 @@ export function Report() {
     const count = (xs: string[]) => [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]).slice(0, 5);
     const depts = count(opened.map((i) => i.department || 'No department'));
     const systems = count(opened.map((i) => cfg.systems.find((s) => s.id === i.system)?.name ?? 'No system'));
-    const people = [...closed.reduce((m, c) => { if (!c.user) return m; const x = m.get(c.user) ?? { n: 0, on: 0 }; x.n++; if (c.onTime) x.on++; return m.set(c.user, x); }, new Map<string, { n: number; on: number }>())].sort((a, b) => b[1].n - a[1].n);
     const mapped = closed.filter((c) => { const s = cfg.systems.find((x) => x.id === c.item.system); return s && listedOwners(s).length && c.item.owner; });
     const off = mapped.filter((c) => !listedOwners(cfg.systems.find((x) => x.id === c.item.system)!).includes(c.item.owner!));
     const holds = state.audit.filter((a) => !a.rejected && a.event.type === 'item.move' && (a.event.data as { column: string }).column === 'On Hold' && within(new Date(a.event.ts), start, end));
@@ -59,7 +58,7 @@ export function Report() {
       opened: opened.length, prevOpened: prevOpened.length, closed: closed.length, prevClosed: prevClosed.length,
       onTime: pct(closed.filter((c) => c.onTime).length, closed.length), prevOnTime: pct(prevClosed.filter((c) => c.onTime).length, prevClosed.length),
       medianDays: Math.round(median(days) * 10) / 10, p1: closed.filter((c) => c.priority === 'P1').length,
-      openStart: openAt(start), openEnd: openAt(end < now ? end : now), depts, systems, people,
+      openStart: openAt(start), openEnd: openAt(end < now ? end : now), depts, systems,
       offPct: pct(off.length, mapped.length), backlogCleared: closed.filter((c) => c.backlog).length,
       decisions, feedback: fb.length, feedbackHandled: fb.filter((x) => x.resolved).length,
       next4: f ? Math.round(f.weeks.slice(1, 5).reduce((a, b) => a + b.expected, 0)) : undefined,
@@ -69,6 +68,9 @@ export function Report() {
   const delta = (a: number, b: number, unit = '', upIsGood = true) => (b ? <span className={`rp-delta ${upIsGood && a >= b ? 'up' : 'down'}`}>{a >= b ? '▲' : '▼'} {Math.abs(a - b)}{unit} vs last month</span> : null);
   const name = (u: string) => findPerson(cfg, u)?.name ?? u;
   const partial = end > now;
+  // A list whose only row is "No department" / "No system" says nothing: leave it out.
+  const showDepts = r.depts.some(([k]) => k !== 'No department');
+  const showSystems = r.systems.some(([k]) => k !== 'No system');
   return (
     <div className="page report">
       <div className="page-head no-print">
@@ -117,18 +119,21 @@ export function Report() {
           </table>
           <p className="small muted">Service Desk tickets that became Wrike projects count as new in Service Desk only.</p>
         </section>
-        <div className="rp-grid">
-          <section><h3>Where tickets came from</h3><ol className="rp-list">{r.depts.map(([k, v]) => <li key={k}><span>{k}</span><strong>{v}</strong></li>)}</ol></section>
-          <section><h3>Busiest systems</h3><ol className="rp-list">{r.systems.map(([k, v]) => <li key={k}><span>{k}</span><strong>{v}</strong></li>)}</ol></section>
-          <section><h3>Who closed them</h3><ol className="rp-list">{r.people.map(([u, x]) => <li key={u}><span>{name(u)}</span><strong>{x.n}</strong><span className="muted small">{pct(x.on, x.n)}% on time</span></li>)}</ol></section>
-          <section>
-            <h3>Health</h3>
-            <ul className="rp-list plain">
-              <li><span>Work handled by a listed system owner</span><strong>{100 - r.offPct}%</strong></li>
-              <li><span>Team feedback received / handled</span><strong>{r.feedback} / {r.feedbackHandled}</strong></li>
-            </ul>
-          </section>
-        </div>
+        {(showDepts || showSystems || r.feedback > 0) && (
+          <div className="rp-grid">
+            {showDepts && <section><h3>Where tickets came from</h3><ol className="rp-list">{r.depts.map(([k, v]) => <li key={k}><span>{k}</span><strong>{v}</strong></li>)}</ol></section>}
+            {showSystems && <section><h3>Busiest systems</h3><ol className="rp-list">{r.systems.map(([k, v]) => <li key={k}><span>{k}</span><strong>{v}</strong></li>)}</ol></section>}
+            {r.feedback > 0 && (
+              <section>
+                <h3>Health</h3>
+                <ul className="rp-list plain">
+                  <li><span>Work handled by a listed system owner</span><strong>{100 - r.offPct}%</strong></li>
+                  <li><span>Team feedback received / handled</span><strong>{r.feedback} / {r.feedbackHandled}</strong></li>
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
         {r.decisions.length > 0 && (
           <section className="rp-decisions">
             <h3>Decisions and changes</h3>

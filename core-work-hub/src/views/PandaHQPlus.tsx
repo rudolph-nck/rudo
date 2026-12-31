@@ -139,11 +139,10 @@ export function PandaHQPlus() {
   const maxPts = Math.max(1, ...board.map((b) => b.points));
 
   return (
-    <div className="page">
+    <div className="page panda-page">
       <div className="page-head">
         <div className="grow">
-          <h1>Panda HQ</h1>
-          <div className="sub">Every ticket Core closes goes in the dumpster. Fill it to the goal and it goes up in flames.</div>
+          <h1 title="Every ticket Core closes goes in the dumpster. Fill it to the goal and it goes up in flames.">Panda HQ</h1>
         </div>
         {role === 'manager' && !readOnly && <button className="btn" onClick={() => setEditing(true)}><Icon name="gear" size={16} /> Goals and prizes</button>}
       </div>
@@ -160,7 +159,6 @@ export function PandaHQPlus() {
             {cur.reached && <span className="chip bad" style={{ marginLeft: 8 }}>🔥 On fire</span>}
             {dropEvent.count > 0 && <span className="chip ok" style={{ marginLeft: 8 }}>+{dropEvent.count} new closes</span>}
           </div>
-          <LootGuide />
         </div>
         <div className="panda-goals">
           {g.map((x) => (
@@ -211,14 +209,6 @@ export function PandaHQPlus() {
 
       <KudosCard compact />
 
-      <section className="panel" aria-labelledby="pts-h">
-        <div className="panel-head">
-          <h2 id="pts-h" className="grow">How points work</h2>
-          <span className="small muted">Hover the points on any item in My work to see its own breakdown</span>
-        </div>
-        <div style={{ padding: 16 }}><PointsGuide /></div>
-      </section>
-
       <div className="viz-grid">
         <section className="panel" aria-labelledby="aw-h">
           <div className="panel-head">
@@ -256,6 +246,14 @@ export function PandaHQPlus() {
           </ul>
         </section>
       </div>
+
+      <details className="pg-fold">
+        <summary title="Hover the points on any item in My work to see its own breakdown"><h2 id="pts-h">How points work</h2><span className="small muted">and what the loot means</span></summary>
+        <div className="pg-fold-body stack">
+          <PointsGuide />
+          <LootGuide />
+        </div>
+      </details>
 
       {show && <FireShow goal={show} onClose={() => setShow(null)} />}
       {editing && <GoalsEditor fun={fun} onClose={() => setEditing(false)} />}

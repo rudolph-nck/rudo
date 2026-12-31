@@ -125,6 +125,8 @@ export function GettingStarted() {
   const { go } = useNav();
   const key = 'cwh.started.' + me;
   const [hidden, setHidden] = useState(() => flag(key));
+  // Once the person is under way (3 steps done) it folds to its one-line header; click to see the rest.
+  const [open, setOpen] = useState<boolean>();
   if (hidden || viewAs) return null;
   const mine = state.audit.filter((a) => a.file === me && !a.rejected).map((a) => a.event);
   const did = (t: string, f: (d: Record<string, unknown>) => boolean = () => true) => mine.some((e) => e.type === t && f(('data' in e ? e.data : {}) as Record<string, unknown>));
@@ -148,14 +150,15 @@ export function GettingStarted() {
       ];
   const done = steps.filter((s) => s[1]).length;
   if (done === steps.length) return null;
+  const shown = open ?? done < 3;
   return (
-    <section className="panel mw-card gs-card" aria-labelledby="gs-h">
-      <div className="td-head">
+    <section className={`panel mw-card gs-card ${shown ? '' : 'gs-folded'}`} aria-labelledby="gs-h">
+      <button type="button" className="td-head gs-toggle" aria-expanded={shown} aria-controls="gs-list" onClick={() => setOpen(!shown)}>
         <h2 id="gs-h">Getting started</h2>
-        <span className="small muted">{done} of {steps.length}</span>
-      </div>
+        <span className="small muted">{done} of {steps.length} <span className="gs-chev" aria-hidden><Icon name="chevron" size={14} /></span></span>
+      </button>
       <div className="gs-bar" aria-hidden><span style={{ width: `${(done / steps.length) * 100}%` }} /></div>
-      <ul className="gs-list">
+      {shown && <><ul className="gs-list" id="gs-list">
         {steps.map(([label, ok, view]) => (
           <li key={label} className={ok ? 'ok' : ''}>
             <span className="gs-dot" aria-hidden>{ok && <Icon name="check" size={12} />}</span>
@@ -164,7 +167,7 @@ export function GettingStarted() {
           </li>
         ))}
       </ul>
-      <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => { setFlag(key); setHidden(true); }}>Hide this</button>
+      <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => { setFlag(key); setHidden(true); }}>Hide this</button></>}
     </section>
   );
 }

@@ -16,7 +16,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(await p.locator('.viz-card svg').count() >= 1, 'closed-per-week chart renders');
   await p.locator('.viz-card').getByRole('button', { name: 'Table' }).click();
   check(await p.locator('.viz-card table tbody tr').count() === 12, 'table view lists 12 weeks');
-  check(/plate now/.test(text) && /Badges this year/.test(text), 'shows current work and badges');
+  check(!/plate now/.test(text) && /Communication standard/.test(text) && /Badges this year/.test(text), 'shows the communication standard and badges (open work lives on My work)');
   await p.goto(file + '?demo&as=nick#/mystats'); await p.reload(); await p.waitForSelector('[data-testid="mystats"]');
   const sel = p.locator('select[aria-label="Whose stats"]');
   check(await sel.count() === 1, 'managers get a person picker');

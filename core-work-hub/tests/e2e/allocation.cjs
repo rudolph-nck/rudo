@@ -4,6 +4,8 @@
 const { chromium } = require('playwright');
 const file = 'file://' + require('path').resolve(__dirname, '../../dist/index.html');
 const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
+// Sections of the ticket drawer are folded by default: open one before looking inside it.
+const fold = async (pg, id) => { await pg.waitForSelector(`dialog[open] details[data-fold="${id}"]`, { state: 'attached' }); const s = pg.locator(`dialog[open] details[data-fold="${id}"]:not([open]) > summary`); if (await s.count()) await s.first().click(); };
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1400, height: 1000 } });
@@ -19,18 +21,22 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/Sprint over capacity/.test(await p.locator('[data-testid="allocation"]').innerText()), 'an over-full sprint is flagged');
   let wrikeRow = null;
   for (let k = 0; k < await rows.count(); k++) {
-    const t = (await rows.nth(k).locator('td').nth(3).innerText()).trim();
+    const t = (await rows.nth(k).locator('td').nth(2).innerText()).trim(); // Person, Service Desk, Wrike
     if (t !== '–' && /\d/.test(t)) { wrikeRow = rows.nth(k); break; }
   }
   check(!!wrikeRow, 'someone carries Wrike work');
   await wrikeRow.locator('.alloc-person').click();
   const detail = p.locator('[data-testid="alloc-detail"]');
   check(await detail.isVisible(), 'opening a person shows their work');
+  await p.waitForTimeout(500);
+  check(await detail.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 40; }), 'and it is on screen, right under their row');
+  check(await p.locator('section[aria-label="No owner"]').count() === 0, 'no “No owner yet” block: the No owner tile links to Assign');
   check(/Wrike · \d+/.test(await detail.innerText()), 'their work is grouped by platform');
 
   // Split a Wrike item from its drawer
   const wrikeBlock = detail.locator('div', { has: p.locator('h3', { hasText: /^Wrike/ }) }).last();
   await wrikeBlock.locator('.alloc-list li .linkish').first().click();
+  await fold(p, 'tasks');
   await p.waitForSelector('[data-testid="split-open"]');
   await p.locator('[data-testid="split-open"]').click();
   await p.getByLabel('Task 1 name').fill('Get the vendor quote');
@@ -43,15 +49,16 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
 
   // A Service Desk ticket can't be split
   await p.goto(file + '?demo&as=nick#/alloc'); await p.reload(); await p.waitForSelector('[data-testid="allocation"]');
-  await p.locator('tr.alloc-row').filter({ has: p.locator('td:nth-child(3) b') }).first().locator('.alloc-person').click();
+  await p.locator('tr.alloc-row').filter({ has: p.locator('td:nth-child(2) b') }).first().locator('.alloc-person').click();
   const sdBlock = p.locator('[data-testid="alloc-detail"] div', { has: p.locator('h3', { hasText: /^Service Desk/ }) }).last();
   await sdBlock.locator('.alloc-list li .linkish').first().click();
-  await p.waitForSelector('[data-testid="split-open"]');
-  await p.locator('[data-testid="split-open"]').click();
-  check(await p.locator('[data-testid="split-sd"]').isVisible(), 'a Service Desk ticket explains it must become a Wrike project first');
+  await fold(p, 'tasks');
+  check((await p.locator('dialog[open] [data-testid="split-open"]').count()) === 0 && await p.locator('[data-testid="split-sd"]').isVisible(), 'a Service Desk ticket has no Split button: it says to open it as a Wrike project first');
 
   // Leadership and Monthly report
-  await p.goto(file + '?demo&as=nick#/leader'); await p.waitForSelector('[data-testid="platform-compare"]');
+  await p.goto(file + '?demo&as=nick#/leader'); await p.reload(); await p.waitForSelector('[data-testid="lead-charts"]');
+  check(!(await p.locator('[data-testid="platform-compare"]').isVisible()), 'Leadership keeps its charts closed until asked');
+  await p.locator('[data-testid="lead-charts"] > summary').click(); await p.waitForSelector('[data-testid="platform-compare"]');
   const cmp = await p.locator('[data-testid="platform-compare"]').innerText();
   check(/Coming in: Service Desk vs Wrike/.test(cmp) && /New a week/.test(cmp) && /Open now/.test(cmp), 'Leadership shows Service Desk and Wrike side by side');
   await p.goto(file + '?demo&as=nick#/report'); await p.waitForSelector('[data-testid="report-platforms"]');

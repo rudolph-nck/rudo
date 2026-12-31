@@ -40,11 +40,10 @@ export function TimeOff() {
   const shifts = schedule(cfg, 4);
 
   return (
-    <div className="page">
+    <div className="page off-page">
       <div className="page-head">
-        <div>
-          <h1>Time off</h1>
-          <div className="sub">Who’s out, who’s covering, and what happens to their work. Everyone can see this page{edit ? '' : '; Nick keeps it up to date'}.</div>
+        <div className="grow">
+          <h1 title={`Who’s out, who’s covering, and what happens to their work. Everyone can see this page${edit ? '' : '; Nick keeps it up to date'}.`}>Time off</h1>
         </div>
         {edit && (
           <div className="topbar-actions">
@@ -56,38 +55,36 @@ export function TimeOff() {
       </div>
 
       <div className="off-today">
-        <section className="panel" aria-labelledby="out-h" style={{ padding: '16px 18px' }}>
-          <h2 id="out-h" style={{ marginBottom: 10 }}>Out today</h2>
-          {outToday.length === 0 && <p className="muted" style={{ margin: 0 }}>Everyone’s in.</p>}
+        <section className="panel off-strip" aria-labelledby="out-h">
+          <h2 id="out-h">Out today</h2>
+          {outToday.length === 0 && <span className="muted">Everyone’s in.</span>}
           <ul className="out-list">
             {outToday.map((t) => (
               <li key={t.id}>
-                <Avatar user={t.username} config={cfg} size="lg" />
-                <div className="grow">
-                  <strong>{name(t.username)}</strong>
-                  <div className="small muted">{kindLabel(t.kind)} · back {fmtShortDate(addDays(t.to, 1))}{t.cover ? ` · ${name(t.cover)} covering` : ''}</div>
-                </div>
-                <button className="btn sm" onClick={() => setHandoff(t)}>Their work</button>
+                <Avatar user={t.username} config={cfg} />
+                <span><strong>{name(t.username)}</strong> <span className="small muted" title={kindLabel(t.kind)}>back {fmtShortDate(addDays(t.to, 1))}{t.cover ? ` · ${name(t.cover)} covering` : ''}</span></span>
+                <button className="btn sm" onClick={() => setHandoff(t)} aria-label={`Their work: ${name(t.username)}`}>Their work</button>
               </li>
             ))}
           </ul>
         </section>
-        <section className="panel" aria-labelledby="sup-h" style={{ padding: '16px 18px' }}>
-          <h2 id="sup-h" style={{ marginBottom: 10 }}>Support coverage</h2>
+        <section className="panel off-strip" aria-labelledby="sup-h">
+          <h2 id="sup-h" title={currentDispatch(cfg) ? `On support now: ${name(currentDispatch(cfg)!.analyst)}` : undefined}>Support coverage</h2>
           {gaps.length === 0 ? (
-            <p className="muted" style={{ margin: 0 }}><Icon name="check" size={14} /> No support shifts clash with time off.</p>
+            <span className="muted"><Icon name="check" size={14} /> No clashes with time off.</span>
           ) : (
-            <ul className="out-list">
-              {gaps.map((g) => (
-                <li key={g.off.id + g.shift.from}>
-                  <span className="chip bad">No cover</span>
-                  <span className="grow small">{name(g.shift.analyst)} is on support but off {range(g)}.</span>
-                  <button className="btn sm" onClick={() => go('rotation')}>Set cover</button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="out-list">
+                {gaps.map((g) => (
+                  <li key={g.off.id + g.shift.from} title={`${name(g.shift.analyst)} is on support but off ${range(g)}.`}>
+                    <span className="chip bad">No cover</span>
+                    <span className="small">{name(g.shift.analyst)}, {range(g)}</span>
+                  </li>
+                ))}
+              </ul>
+              <button className="btn sm" onClick={() => go('rotation')}>Set cover</button>
+            </>
           )}
-          {currentDispatch(cfg) && <p className="small muted" style={{ marginBottom: 0 }}>On support now: {name(currentDispatch(cfg)!.analyst)}.</p>}
         </section>
       </div>
 
@@ -152,12 +149,12 @@ export function TimeOff() {
         <div className="viz-head"><h2 id="up-h" className="grow">Upcoming</h2></div>
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Person</th><th>When</th><th className="num">Work days</th><th>Type</th><th>Covering</th><th>Note</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Person</th><th>When</th><th>Type</th><th>Covering</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {upcoming.map((t) => (
                 <TimeOffRow key={t.id} t={t} edit={edit} onEdit={() => setEditing(t)} onHandoff={() => setHandoff(t)} />
               ))}
-              {upcoming.length === 0 && <tr><td colSpan={7} className="muted">Nothing booked.</td></tr>}
+              {upcoming.length === 0 && <tr><td colSpan={5} className="muted">Nothing booked.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -183,11 +180,9 @@ function TimeOffRow({ t, edit, onEdit, onHandoff }: { t: TO; edit: boolean; onEd
   return (
     <tr>
       <td><div className="row"><Avatar user={t.username} config={cfg} />{name(t.username)}</div></td>
-      <td>{range(t)}</td>
-      <td className="num">{workdays(t.from, t.to)}</td>
+      <td title={`${workdays(t.from, t.to)} work day${workdays(t.from, t.to) === 1 ? '' : 's'}${t.note ? `. ${t.note}` : ''}`}>{range(t)}</td>
       <td>{kindLabel(t.kind)}</td>
       <td>{t.cover ? <div className="row"><Avatar user={t.cover} config={cfg} />{name(t.cover)}</div> : <span className="muted">—</span>}</td>
-      <td className="small">{t.note}</td>
       <td>
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="btn sm" onClick={onHandoff}>Their work ({open})</button>

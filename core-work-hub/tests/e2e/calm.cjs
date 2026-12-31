@@ -18,6 +18,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/^Data /.test(await n.locator('.data-asof').innerText()), 'the top bar says how fresh the ticket data is');
 
   // Simple cards by default
+  await n.getByRole('button', { name: 'View', exact: true }).click(); // card detail lives in the View menu
   check((await n.getByRole('radio', { name: 'Simple' }).getAttribute('aria-checked')) === 'true', 'cards start simple');
   const simpleChips = await n.locator('.card .chip').count();
   await n.getByRole('radio', { name: 'Detailed' }).click();

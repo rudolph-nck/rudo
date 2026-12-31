@@ -1,0 +1,44 @@
+/* Calm pass: sweep. Loaded after styles.css, so rules here win at equal specificity. */
+.page.sweep { gap: 12px; }
+.sweep .panel { margin-top: 0; padding: 12px 18px; }
+.sweep-top { align-items: center; min-height: 44px; flex-wrap: nowrap; }
+.sweep-top h1 { margin: 0; flex: none; }
+.sweep-pile { margin-left: auto; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sweep-pile b { color: var(--text); font-size: 18px; font-weight: 800; }
+.sweep-head { align-items: center; gap: 10px 12px; }
+.sweep-passes { flex: 0 1 auto; }
+.sweep-passes button { min-height: 32px; padding: 0 10px; white-space: nowrap; }
+.sweep-passes .muted { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sweep-who { margin-left: auto; display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.sweep-who .input { min-height: 36px; }
+.sweep-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 36px; margin-top: 8px; }
+.sweep-all { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sweep-all input, .sweep-tick { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--accent); }
+.sweep-bulk { gap: 8px; flex-wrap: wrap; align-items: center; }
+.sweep-list { margin-top: 6px; }
+.sweep-row { flex-wrap: nowrap; min-height: 56px; padding: 5px 0; box-sizing: border-box; }
+.sweep-main { min-width: 0; }
+.sweep-title { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sweep-meta { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; margin-top: 0; }
+.sweep-title { line-height: 1.3; }
+.sweep-meta > * { flex: none; }
+.sweep .sweep-meta .chip { height: 20px; min-height: 20px; }
+.sweep-pair { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.sweep-pair .sweep-title { flex: 0 1 auto; min-width: 0; }
+.sweep-actions { flex: none; flex-wrap: nowrap; }
+.sweep-actions .btn.sm { min-height: 32px; padding: 0 10px; }
+.sweep-empty { margin: 10px 0 4px; }
+.sweep-more > summary { display: flex; align-items: baseline; gap: 12px; cursor: pointer; list-style: none; min-height: 28px; }
+.sweep-more > summary::-webkit-details-marker { display: none; }
+.sweep-more > summary h2 { margin: 0; font-size: 15px; }
+.sweep-more > summary h2::before { content: '▸ '; color: var(--text-3); }
+.sweep-more[open] > summary h2::before { content: '▾ '; }
+.sweep-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.sweep-confirm { margin: 0 0 10px; padding-left: 18px; max-height: 40vh; overflow: auto; }
+@media (max-width: 900px) {
+  .sweep-top { flex-wrap: wrap; }
+  .sweep-row { flex-wrap: wrap; }
+  .sweep-actions { flex-wrap: wrap; }
+  .sweep-title, .sweep-meta { white-space: normal; }
+  .sweep-meta { flex-wrap: wrap; }
+}

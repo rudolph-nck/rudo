@@ -4,7 +4,7 @@ import { buildSearchIndex, matchItem } from '../model/search';
 import { useHub } from '../store/hub';
 import { useNav, type View } from '../nav';
 import { useUi } from './actions';
-import { sectionsFor } from '../sections';
+import { extraPages, sectionsFor } from '../sections';
 import { Icon, toast } from './ui';
 
 let openPalette: (() => void) | undefined;
@@ -32,6 +32,7 @@ export function CommandPalette() {
   const hits = useMemo<Hit[]>(() => {
     const t = q.trim().toLowerCase();
     const pages: Hit[] = sectionsFor(role, state.config, me).flatMap((s) => s.tabs.flatMap((tab) => (tab.sub ?? [tab]).map((x) => ({ key: 'p' + x.view, icon: s.icon, label: [s.label, s.tabs.length > 1 ? tab.label : '', tab.sub && x.label !== tab.label ? x.label : ''].filter(Boolean).join(' → '), hint: 'Page', run: () => go(x.view as View) }))));
+    for (const x of extraPages(role, state.config)) pages.push({ key: 'p' + x.view, icon: 'calendar', label: x.label, hint: 'Page', run: () => go(x.view) });
     pages.push({ key: 'pnotif', icon: 'bell', label: 'Notifications', hint: 'Page', run: () => go('notifications') }, { key: 'phelp', icon: 'help', label: 'Help and training', hint: 'Page', run: () => go('training') });
     const actions: Hit[] = [{ key: 'anew', icon: 'plus', label: 'New work', hint: 'Action', run: () => openNew() }];
     if (!t) return [...actions, ...pages].slice(0, 12);

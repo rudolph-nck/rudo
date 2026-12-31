@@ -126,7 +126,7 @@ function start(user, port, extraEnv = {}) {
   check(tj.items.some((t) => t.source_id === '90003'), 'an overwritten export is imported again (by whoever has the hub open)');
   await pw.goto(wes.url.split('#')[0] + '#/settings'); await pw.waitForTimeout(800);
   check(!(await pw.getByTestId('autoimport-status').count()) && /#\/mine$/.test(pw.url()), 'analysts are sent to My work instead of Settings');
-  await pn.goto(nick.url.split('#')[0] + '#/settings'); await pn.waitForTimeout(1200);
+  await pn.goto(nick.url.split('#')[0] + '#/settings/data'); await pn.waitForTimeout(1200);
   check(/imported .*\(2 tickets, 2 open\)/.test(await pn.getByTestId('autoimport-status').innerText()), 'Settings shows when the export was imported');
   await pn.goto(nick.url.split('#')[0] + '#/board'); await pn.waitForTimeout(600);
   // Cloud links from a CSV can't point at the exact ticket: the link copies the number and opens Service Desk.

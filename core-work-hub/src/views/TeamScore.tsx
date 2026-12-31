@@ -3,7 +3,7 @@ import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
 import { Avatar, Icon, Modal, PriorityChip, SourceBadge, Tip, toast } from '../components/ui';
 import { analysts, findPerson, rankedList } from '../model/logic';
-import { effortCriterion, effortLabel, effortPoints, nextFreeAbove, teamBoard, usedScores, velocity, type TeamRow } from '../model/teamscore';
+import { effortCriterion, effortLabel, effortPoints, nextFreeAbove, teamBoard, usedScores, type TeamRow } from '../model/teamscore';
 import { ScalePick } from '../components/Scale';
 import { COLUMN_LABEL, type NewEvent, type TeamCriterion } from '../model/types';
 
@@ -11,7 +11,6 @@ export function TeamScore() {
   const { state, me, grader, readOnly, commit, role } = useHub();
   const cfg = state.config;
   const b = useMemo(() => teamBoard(state), [state]);
-  const vel = useMemo(() => velocity(state), [state]);
   const [rating, setRating] = useState<string | null>(null);
   const [setting, setSetting] = useState<TeamRow | null>(null);
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '';
@@ -42,11 +41,10 @@ export function TeamScore() {
   };
 
   return (
-    <div className="page">
+    <div className="page ts-page">
       <div className="page-head">
-        <div>
-          <h1>Team score</h1>
-          <div className="sub">One department-wide score per project, set by the team. No two projects share a score, so there’s always a bigger priority.</div>
+        <div className="grow">
+          <h1 title="One department-wide score per project, set by the team. No two projects share a score, so there’s always a bigger priority.">Team score</h1>
         </div>
         {canDecide && (
           <div className="topbar-actions">
@@ -56,60 +54,6 @@ export function TeamScore() {
           </div>
         )}
       </div>
-
-      <section className="panel criteria" aria-label="How the score works">
-        <div className="small muted" style={{ fontWeight: 700 }}>Everyone rates each project 1–5 on:</div>
-        <div className="row wrap" style={{ gap: 8 }}>
-          {b.criteria.map((c) => (
-            <Tip key={c.key} className="crit" place="bottom" content={<CriterionTip c={c} total={b.criteria.reduce((n, x) => n + x.weight, 0)} />}>
-              <strong>{c.label}</strong> <span className="muted">{c.weight}%{c.invert ? ' · less is better' : ''}</span>
-            </Tip>
-          ))}
-        </div>
-        <div className="small muted">Score = weighted team average, 0–100. Ties go to the daily meeting; the decision is recorded.</div>
-        <details className="scale-guide">
-          <summary>What each number means</summary>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr><th>Criterion</th>{[1, 2, 3, 4, 5].map((n) => <th key={n}>{n}</th>)}</tr>
-              </thead>
-              <tbody>
-                {b.criteria.map((c) => (
-                  <tr key={c.key}>
-                    <th scope="row">{c.label}<div className="small muted" style={{ fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}>{c.hint}</div></th>
-                    {[0, 1, 2, 3, 4].map((n) => (
-                      <td key={n} className="small">
-                        {c.levels?.[n] ?? ''}
-                        {c.points && <div className="pts">{c.points[n]} pt{c.points[n] === 1 ? '' : 's'}</div>}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      </section>
-      {vel && (
-        <section className="panel velocity" aria-labelledby="vel-h">
-          <div className="grow" style={{ minWidth: 260, flexBasis: 320 }}>
-            <h2 id="vel-h" style={{ fontSize: 15 }}>Project velocity</h2>
-            <div className="small muted">Effort points finished per 2 weeks (the rotation cadence). 1 pt ≈ up to 2 days of work, 2 ≈ a week, 3 ≈ 1–3 weeks, 5 ≈ 1–2 months, 8 ≈ 2+ months.</div>
-          </div>
-          <div className="vel-stat"><strong>{vel.average}</strong><span>pts / 2 weeks (avg)</span></div>
-          <div className="vel-stat"><strong>{vel.inProgress}</strong><span>pts in Doing</span></div>
-          <div className="vel-stat"><strong>{vel.queued}</strong><span>pts queued</span></div>
-          <div className="vel-stat"><strong>{vel.average > 0 ? `~${Math.ceil(((vel.inProgress + vel.queued) / vel.average) * 2)} wks` : '—'}</strong><span>to clear at this pace</span></div>
-          <div className="vel-bars" role="img" aria-label={vel.periods.map((p) => `${p.from} to ${p.to}: ${p.points} points`).join('; ')}>
-            {vel.periods.map((p) => (
-              <span key={p.from} title={`${p.from} – ${p.to}: ${p.points} pts, ${p.projects} project${p.projects === 1 ? '' : 's'} done`}>
-                <i style={{ height: `${Math.max(4, (p.points / Math.max(1, ...vel.periods.map((x) => x.points))) * 100)}%` }} />
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
 
       {b.ties.map((group) => (
         <div key={group[0].ts.score} className="banner warn tie" role="alert">
@@ -153,6 +97,40 @@ export function TeamScore() {
         {b.rows.length === 0 && <li className="panel muted" style={{ padding: 24 }}>No open projects yet. Grade work into the Projects bucket to score it here.</li>}
       </ol>
 
+      <details className="pg-fold ts-how">
+        <summary><h2>How the score works</h2><span className="small muted">Everyone rates each project 1–5; the score is the weighted team average</span></summary>
+        <div className="pg-fold-body criteria">
+        <div className="row wrap" style={{ gap: 8 }}>
+          {b.criteria.map((c) => (
+            <Tip key={c.key} className="crit" place="bottom" content={<CriterionTip c={c} total={b.criteria.reduce((n, x) => n + x.weight, 0)} />}>
+              <strong>{c.label}</strong> <span className="muted">{c.weight}%{c.invert ? ' · less is better' : ''}</span>
+            </Tip>
+          ))}
+        </div>
+          <div className="small muted">Score = weighted team average, 0–100. Ties go to the daily meeting; the decision is recorded.</div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th>Criterion</th>{[1, 2, 3, 4, 5].map((n) => <th key={n}>{n}</th>)}</tr>
+              </thead>
+              <tbody>
+                {b.criteria.map((c) => (
+                  <tr key={c.key}>
+                    <th scope="row">{c.label}<div className="small muted" style={{ fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}>{c.hint}</div></th>
+                    {[0, 1, 2, 3, 4].map((n) => (
+                      <td key={n} className="small">
+                        {c.levels?.[n] ?? ''}
+                        {c.points && <div className="pts">{c.points[n]} pt{c.points[n] === 1 ? '' : 's'}</div>}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
       {setting && <SetScoreDialog row={setting} onClose={() => setSetting(null)} />}
     </div>
   );
@@ -166,6 +144,8 @@ function TeamRowView({ r, criteria, teamSize, canRate, canDecide, rating, onRate
   const disagree = criteria.filter((c) => (r.ts.spread[c.key] ?? 0) >= 2);
   const mine = i.team?.ratings[me];
   const board = teamBoard(state);
+  const [open, setOpen] = useState(false);
+  const shown = open || rating;
   const tiedPositions = r.tiedWith.map((t) => board.scored.find((s) => s.item.id === t.id)?.position ?? r.position ?? 0);
   return (
     <li className={`panel ts-row ${r.tiedWith.length ? 'tied' : ''}`}>
@@ -237,7 +217,7 @@ function TeamRowView({ r, criteria, teamSize, canRate, canDecide, rating, onRate
           {canRate && !mine && <span className="chip p3">You haven’t rated</span>}
         </div>
         <button className="linkish strong" onClick={() => openItem(i.id)}>{i.title}</button>
-        <div className="ts-crit">
+        {shown && <div className="ts-crit">
           {criteria.map((c) => {
             const a = r.ts.avg[c.key];
             return (
@@ -268,7 +248,7 @@ function TeamRowView({ r, criteria, teamSize, canRate, canDecide, rating, onRate
               </Tip>
             );
           })}
-        </div>
+        </div>}
         {(() => {
           const ec = effortCriterion(criteria);
           const a = ec ? r.ts.avg[ec.key] : undefined;
@@ -312,6 +292,7 @@ function TeamRowView({ r, criteria, teamSize, canRate, canDecide, rating, onRate
         </Tip>
         <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
           {i.owner && <span className="small muted">Owner {name(i.owner)}</span>}
+          <button className="btn sm ghost" aria-expanded={shown} aria-label={`${shown ? 'Hide' : 'Show'} ratings: ${i.title}`} onClick={() => setOpen(!shown)} disabled={rating}>{shown ? 'Hide ratings' : 'Ratings'}</button>
           {canRate && <button className="btn sm" aria-expanded={rating} aria-label={`${mine ? 'Update my rating' : 'Rate'}: ${i.title}`} onClick={onRate}>{mine ? 'Update my rating' : 'Rate'}</button>}
           {canDecide && <button className="btn sm ghost" aria-label={`Set score: ${i.title}`} onClick={onSet}>Set score</button>}
         </div>

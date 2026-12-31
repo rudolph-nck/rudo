@@ -9,8 +9,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const n = await ctx.newPage(); n.on('pageerror', (e) => errs.push(e.message));
   await n.goto(file + '?demo&as=nick');
   await n.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.')).forEach((k) => localStorage.removeItem(k)));
-  await n.goto(file + '?demo&as=nick#/overview'); await n.reload(); await n.waitForSelector('.stat-link');
-  const ua = Number((await n.locator('.stat-link .v').innerText()).trim());
+  await n.goto(file + '?demo&as=nick#/overview'); await n.reload(); await n.waitForSelector('[data-testid="needs-you"]');
+  const ua = Number((await n.locator('.ny-row[data-key="unowned"] .ny-n').innerText().catch(() => '0')).trim());
   await n.goto(file + '?demo&as=nick#/audit'); await n.waitForSelector('.sub-tabs');
   await n.locator('.sub-tabs button', { hasText: 'Behind the curtain' }).click();
   await n.waitForSelector('h1:text("Behind the curtain")');

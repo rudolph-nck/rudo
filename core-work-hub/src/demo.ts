@@ -6,6 +6,8 @@ import { sprintAt } from './model/sprints';
 /** Sample board so the hub can be tried without the shared folder. Clearly labelled as demo data in the UI. */
 export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; events: HubEvent[] } {
   const config = defaultConfig();
+  // The demo shows everything, including the extras a real hub starts without.
+  config.features = { todos: true, priorities: true, standup: true, wip: true, teamscore: true, pandahq: true, pandaplus: true, insights: true };
   const today = todayISO();
   const monday = addDays(today, -((new Date().getDay() + 6) % 7));
   // Demo rotation: the same running order, with the current shift ending this coming Sunday.

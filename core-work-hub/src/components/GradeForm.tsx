@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useHub } from '../store/hub';
 import { srcName } from './ui';
 import { assignable, computeScore, suggestOwner, suggestPriority, findPerson, ownerList } from '../model/logic';
@@ -39,8 +39,29 @@ export function effectiveGrade(d: Draft, suggestedOwner?: string): Grade | undef
   return { bucket: d.bucket, priority, impact: d.impact, urgency: d.urgency, effort: d.effort, system: d.system, owner: d.ownerTouched ? d.owner : d.owner ?? suggestedOwner };
 }
 
-/** One-click grading: bucket, 1–5 impact/urgency/effort, live score and suggested priority, system and owner. */
-export function GradeForm({ item, draft, onChange, disabled }: { item: WorkItem; draft: Draft; onChange: (d: Draft) => void; disabled?: boolean }) {
+/** A draft that starts from a suggested grade (the one Grade in bulk shows), so an ungraded ticket can be sent as it is. */
+export function seededDraft(i: WorkItem, s?: Grade): Draft {
+  const d = draftFrom(i);
+  if (!s || i.graded) return d;
+  const blank = !d.impact && !d.urgency && !d.effort;
+  const natural = suggestPriority(computeScore(s.impact, s.urgency, s.effort));
+  return {
+    ...d,
+    bucket: d.bucket ?? s.bucket,
+    impact: d.impact ?? s.impact,
+    urgency: d.urgency ?? s.urgency,
+    effort: d.effort ?? s.effort,
+    // The suggestion never lowers a Service Desk P1 by itself; keep that until a person changes it.
+    ...(blank && s.priority !== natural ? { priority: s.priority, priorityTouched: true } : {}),
+  };
+}
+
+/**
+ * One-click grading: bucket, 1–5 impact/urgency/effort, live score and suggested priority, system and owner.
+ * compact: one short row per choice and no helper text (Intake). fallbackOwner: who to suggest when the system map has nobody.
+ * note sits at the end of the first row; action (the send button) sits beside System and Owner.
+ */
+export function GradeForm({ item, draft, onChange, disabled, compact, fallbackOwner, note, action }: { item: WorkItem; draft: Draft; onChange: (d: Draft) => void; disabled?: boolean; compact?: boolean; fallbackOwner?: string; note?: ReactNode; action?: ReactNode }) {
   const { state } = useHub();
   const cfg = state.config;
   const projectEffort = effortCriterion(criteriaOf(cfg));
@@ -48,16 +69,19 @@ export function GradeForm({ item, draft, onChange, disabled }: { item: WorkItem;
   const sugPri = suggestPriority(score);
   const priority = draft.priorityTouched ? draft.priority : sugPri ?? draft.priority;
   const sug = useMemo(() => suggestOwner(state, draft.system, item.id, { priority, effort: draft.effort, bucket: draft.bucket }), [state, draft.system, item.id, priority, draft.effort, draft.bucket]);
-  const owner = draft.ownerTouched ? draft.owner : draft.owner ?? sug?.username;
+  const sugOwner = sug?.username ?? fallbackOwner;
+  const owner = draft.ownerTouched ? draft.owner : draft.owner ?? sugOwner;
+  const ownerSuggested = !draft.ownerTouched && !draft.owner && !!owner;
   const set = (p: Partial<Draft>) => onChange({ ...draft, ...p });
   const ownerName = (u?: string) => findPerson(cfg, u)?.name ?? u;
   const sys = cfg.systems.find((s) => s.id === draft.system);
 
   return (
-    <div className="grade">
+    <div className={`grade ${compact ? 'compact' : ''}`}>
       <div className="grade-row">
         <span className="label" id={`b-${item.id}`}>Bucket</span>
         <Pick label="Bucket" value={draft.bucket} options={BUCKETS} onChange={(b) => set({ bucket: b })} disabled={disabled} render={(b) => <><BucketDot b={b} />{BUCKET_LABEL[b]}</>} />
+        {note}
       </div>
       <div className="grade-row">
         <span className="label">Impact</span>
@@ -80,15 +104,9 @@ export function GradeForm({ item, draft, onChange, disabled }: { item: WorkItem;
           points={draft.bucket === 'Project' ? projectEffort?.points : undefined}
         />
       </div>
-      <div className="scorebox" aria-live="polite">
-        <div>
-          <div className="label">Score</div>
-          <div className="big">{score ?? '–'}</div>
-        </div>
-        <div className="small muted">(impact × urgency) ÷ effort</div>
-        <div className="grow" />
-        <div>
-          <div className="label">Priority {sugPri && <span className="muted">· suggested {sugPri}</span>}</div>
+      {compact ? (
+        <div className="grade-row" aria-live="polite">
+          <span className="label">Priority</span>
           <Pick
             label="Priority"
             value={priority}
@@ -97,9 +115,30 @@ export function GradeForm({ item, draft, onChange, disabled }: { item: WorkItem;
             onChange={(p) => set({ priority: p, priorityTouched: true })}
             render={(p) => <span>{p}</span>}
           />
+          <span className="small muted grade-score" title="(impact × urgency) ÷ effort">Score {score ?? '–'}{sugPri && sugPri !== priority ? ` · score suggests ${sugPri}` : ''}</span>
         </div>
-      </div>
-      <div className="grid2">
+      ) : (
+        <div className="scorebox" aria-live="polite">
+          <div>
+            <div className="label">Score</div>
+            <div className="big">{score ?? '–'}</div>
+          </div>
+          <div className="small muted">(impact × urgency) ÷ effort</div>
+          <div className="grow" />
+          <div>
+            <div className="label">Priority {sugPri && <span className="muted">· suggested {sugPri}</span>}</div>
+            <Pick
+              label="Priority"
+              value={priority}
+              options={PRIORITIES}
+              disabled={disabled}
+              onChange={(p) => set({ priority: p, priorityTouched: true })}
+              render={(p) => <span>{p}</span>}
+            />
+          </div>
+        </div>
+      )}
+      <div className={compact ? 'grade-last' : 'grid2'}>
         <label className="field">
           <span>System</span>
           <select className="input" value={draft.system ?? ''} disabled={disabled} onChange={(e) => set({ system: e.target.value || undefined, ownerTouched: draft.ownerTouched && !!draft.owner })}>
@@ -112,19 +151,38 @@ export function GradeForm({ item, draft, onChange, disabled }: { item: WorkItem;
           </select>
         </label>
         <label className="field">
-          <span>Owner{item.ownerFromSource ? ` (assigned in ${srcName(item)})` : ''}</span>
+          <span title={item.ownerFromSource ? `Assigned in ${srcName(item)}` : undefined}>Owner{item.ownerFromSource ? (compact ? '' : ` (assigned in ${srcName(item)})`) : ''}{ownerSuggested && <span className="muted grade-sug"> Suggested</span>}</span>
           <select className="input" value={owner ?? ''} disabled={disabled || item.ownerFromSource} onChange={(e) => set({ owner: e.target.value || undefined, ownerTouched: true })}>
             <option value="">{item.ownerFromSource && item.source_owner ? `${item.source_owner} (not on the hub)` : 'No owner'}</option>
             {assignable(cfg).map((p) => (
               <option key={p.username} value={p.username}>
                 {p.name}
-                {sug?.username === p.username ? ' (suggested)' : ''}
+                {sugOwner === p.username && !item.ownerFromSource ? ' (suggested)' : ''}
               </option>
             ))}
           </select>
         </label>
+        {action}
       </div>
-      {sys && (
+      {sys && compact && (
+        <div className="suggest small" title={`Map: ${ownerName(sys.primary) ?? '–'} → ${ownerList(sys.secondary).map((u) => ownerName(u)).join(' / ') || '–'}${ownerList(sys.third).length ? ` → ${ownerList(sys.third).map((u) => ownerName(u)).join(' / ')}` : ''}${sug?.reason ? `. ${sug.reason}.` : ''}`}>
+          <span className="grow">
+            {item.ownerFromSource ? (
+              <>Assigned in {srcName(item)} to {item.owner ? ownerName(item.owner) : item.source_owner}</>
+            ) : sug ? (
+              <>Next in rotation: {ownerName(sug.username)} <span className="muted">({sug.slot})</span></>
+            ) : (
+              'No owners on the map for this system'
+            )}
+          </span>
+          {sug && owner !== sug.username && !item.ownerFromSource && (
+            <button type="button" className="btn sm" disabled={disabled} onClick={() => set({ owner: sug.username, ownerTouched: true })}>
+              Use {ownerName(sug.username)}
+            </button>
+          )}
+        </div>
+      )}
+      {sys && !compact && (
         <div className="suggest">
           <Avatar user={item.ownerFromSource ? item.owner : sug?.username} config={cfg} external={item.ownerFromSource && !item.owner ? item.source_owner : undefined} />
           <div className="grow">

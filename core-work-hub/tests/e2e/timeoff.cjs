@@ -47,7 +47,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.getByRole('button', { name: 'Swap shifts' }).click();
   await p.waitForTimeout(300);
   check((await p.locator('.timeline-shifts .chip.warn', { hasText: 'Covering for' }).count()) >= 3, 'swap creates two covers');
-  const hist = p.locator('section[aria-labelledby=hist-h] tbody tr').first();
+  await p.locator('#hist-h').click();
+  const hist = p.locator('details[aria-labelledby=hist-h] tbody tr').first();
   check(/Trey/.test(await hist.innerText()) && (await hist.locator('td').nth(3).innerText()).startsWith('2'), 'shift tracking: Trey triaged 2 this shift');
   // Who's out is a line on My work, not a badge on Team that can't be cleared.
   const w = await ctx.newPage(); w.on('pageerror', (e) => errs.push(e.message));

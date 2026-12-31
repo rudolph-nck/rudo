@@ -66,7 +66,8 @@ const check = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1
   const before = await nick.locator('.q-item.sel').innerText();
   await nick.keyboard.press('k');
   check((await nick.locator('.q-item.sel').innerText()) === before, 'K at top stays (1 left)');
-  const ranked = await nick.locator('.ranked .r-item .num').allInnerTexts();
+  // The ticket still in Intake arrives with a suggested grade, so its preview row ("New") is in the list too: leave it out.
+  const ranked = await nick.locator('.ranked .r-item:not(.new) .num').allInnerTexts();
   check(JSON.stringify(ranked) === '["1","2"]', 'ranked list has unique ranks 1,2: ' + ranked);
 
   // Wes opens the board in another tab
@@ -88,6 +89,7 @@ const check = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1
 
   // WIP: Wes limit 1, Alpha owned by cathy... Nick assigns Alpha to wes then drags into Doing -> override dialog
   await nick.locator('article.card', { hasText: 'Alpha' }).getByRole('button', { name: 'Alpha outage', exact: true }).click();
+  await nick.locator('dialog[open]').getByRole('button', { name: 'Change', exact: true }).click();
   await nick.getByLabel('Owner', { exact: true }).selectOption('wes');
   await nick.waitForTimeout(200);
   await nick.locator('dialog[open]').getByLabel('Move to').selectOption('Doing');
@@ -123,14 +125,14 @@ const check = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1
   // Let the cancelled card settle back first; if the first drag only selected text (a re-render under the pointer),
   // try once more.
   await wes.waitForTimeout(800);
-  const why = wes.getByLabel(/Why is it coming off the plate/);
+  const why = wes.getByLabel(/^Why/);
   await drag('On Hold, Support', 'Alpha');
   if (!(await why.waitFor({ timeout: 3000 }).then(() => true, () => false))) {
     await wes.mouse.click(5, 5); await wes.waitForTimeout(500);
     await drag('On Hold, Support', 'Alpha');
   }
   await why.fill('Waiting on change window');
-  await wes.getByRole('button', { name: 'Move to On Hold' }).click();
+  await wes.locator('dialog[open]').last().getByRole('button', { name: 'Put on hold' }).click();
   await wes.waitForTimeout(500);
   check(await wes.locator('.cell[aria-label="On Hold, Support"] .card', { hasText: 'Alpha' }).count() === 1, 'Wes dragged Alpha to On Hold with a reason');
 

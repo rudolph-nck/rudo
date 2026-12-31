@@ -1,7 +1,7 @@
 // All tickets: every ticket and work item, open and closed, with filters, sortable columns, paging and CSV export.
 import { hasTechnician } from '../model/rules';
 import { buildSearchIndex, matchItem } from '../model/search';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PlatformSwitch, platformCounts, usePlatformState } from '../components/Platform';
 import { useHub } from '../store/hub';
 import { useNav } from '../nav';
@@ -12,7 +12,7 @@ import { findPerson, fmtShortDate } from '../model/logic';
 import { COLUMN_LABEL, type Bucket, type Priority, type WorkItem } from '../model/types';
 
 type Show = 'open' | 'closed' | 'all';
-type SortKey = 'id' | 'title' | 'status' | 'priority' | 'owner' | 'created' | 'closed' | 'age';
+type SortKey = 'id' | 'title' | 'status' | 'priority' | 'owner' | 'created' | 'closed';
 type Since = 'any' | 'week' | 'month' | 'quarter' | 'year';
 const PAGE = 100;
 const PRI_RANK: Record<string, number> = { P1: 1, P2: 2, P3: 3, P4: 4 };
@@ -48,6 +48,8 @@ export function Tickets() {
   const [dept, setDept] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'created', dir: -1 });
   const [limit, setLimit] = useState(PAGE);
+  // The filters sit behind one button; whatever is set shows as removable chips above the table.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const now = new Date();
 
   const all = useMemo(() => [...state.items.values()].filter((i) => !i.stale), [state]);
@@ -58,7 +60,6 @@ export function Tickets() {
   const ageDays = (i: WorkItem) => Math.max(0, Math.floor(((closedAt(i) ? new Date(closedAt(i)!) : now).getTime() - new Date(i.created).getTime()) / day));
 
   const counts = { open: all.filter((i) => !isClosed(i)).length, closed: all.filter(isClosed).length, all: all.length };
-  const sources = [...new Set(all.map((i) => i.source))].sort();
   const owners = [...new Set(all.map((i) => i.owner).filter(Boolean) as string[])].sort((a, b) => name(a).localeCompare(name(b)));
 
   // Everything but the status filter, so the status list shows what's available for the other filters.
@@ -89,7 +90,6 @@ export function Tickets() {
       : k === 'priority' ? PRI_RANK[i.priority ?? ''] ?? 9
       : k === 'owner' ? ownerName(i).toLowerCase() || '~'
       : k === 'closed' ? closedAt(i) ?? ''
-      : k === 'age' ? ageDays(i)
       : i.created;
     const x = v(a), y = v(b);
     return (x < y ? -1 : x > y ? 1 : 0) * sort.dir || b.created.localeCompare(a.created);
@@ -97,7 +97,7 @@ export function Tickets() {
 
   const head = (key: SortKey, label: string) => (
     <th aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
-      <button className="th-sort" onClick={() => { setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : key === 'created' || key === 'closed' || key === 'age' ? -1 : 1 })); setLimit(PAGE); }}>
+      <button className="th-sort" onClick={() => { setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : key === 'created' || key === 'closed' ? -1 : 1 })); setLimit(PAGE); }}>
         {label}<span aria-hidden className="arrow">{sort.key === key ? (sort.dir === 1 ? '▲' : '▼') : '↕'}</span>
       </button>
     </th>
@@ -118,16 +118,33 @@ export function Tickets() {
   };
   const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setLimit(PAGE); };
 
+  const priLabel = pri === 'none' ? 'No priority' : pri;
+  const sinceLabel = { any: '', week: 'this week', month: 'this month', quarter: 'this quarter', year: 'this year' }[since];
+  // What's filtering the list right now, each one removable.
+  const active: { label: string; clear: () => void }[] = [
+    ...(status ? [{ label: `Status: ${status}`, clear: () => setStatus('') }] : []),
+    ...(source ? [{ label: `${source === 'SD' ? 'Service Desk' : source} only`, clear: () => setSource('') }] : []),
+    ...(pri ? [{ label: `Priority: ${priLabel}`, clear: () => setPri('') }] : []),
+    ...(bucket ? [{ label: bucket, clear: () => setBucket('') }] : []),
+    ...(dept ? [{ label: dept, clear: () => setDept('') }] : []),
+    ...(owner ? [{ label: owner === '__none' ? 'Unassigned' : name(owner), clear: () => setOwner('') }] : []),
+    ...(since !== 'any' ? [{ label: `${show === 'open' ? 'Opened' : 'Closed'} ${sinceLabel}`, clear: () => setSince('any') }] : []),
+  ];
+  const thisYear = now.getFullYear();
+  const shortDate = (iso: string) => `${fmtShortDate(iso.slice(0, 10))}${new Date(iso).getFullYear() === thisYear ? '' : `, ${new Date(iso).getFullYear()}`}`;
+  const showClosed = show !== 'open';
+
   return (
-    <div className="page">
+    <div className="page tk-page">
       <div className="page-head">
         <div className="grow">
-          <h1>All tickets</h1>
-          <div className="sub">Every ticket and work item the hub knows about, open and closed. Click a column to sort; click a ticket for its details.</div>
+          <h1 title="Every ticket and work item the hub knows about, open and closed. Click a column to sort; click a ticket for its details.">All tickets</h1>
         </div>
         <div className="topbar-actions">
           <PlatformSwitch counts={platformCounts(hubState, (i) => i.column !== 'Done' && !i.sourceClosed)} />
-          <button className="btn" onClick={exportCsv} disabled={!rows.length}><Icon name="download" size={16} /> Export CSV</button>
+          <MoreMenu label="More actions for this list">
+            <button role="menuitem" onClick={exportCsv} disabled={!rows.length}>Export CSV</button>
+          </MoreMenu>
         </div>
       </div>
 
@@ -141,53 +158,63 @@ export function Tickets() {
         </div>
         <label className="mw-search">
           <Icon name="search" size={16} />
-          <input className="input" placeholder="Search anything: number, title, requester, comments, notes, tasks" value={q} onChange={(e) => set(setQ)(e.target.value)} aria-label="Search tickets" />
+          <input className="input" placeholder="Search number, title, requester, notes" title="Searches number, title, requester, comments, notes and tasks" value={q} onChange={(e) => set(setQ)(e.target.value)} aria-label="Search tickets" />
         </label>
+        <button className="btn tk-filter-btn" aria-expanded={filtersOpen} aria-controls="tk-filters" onClick={() => setFiltersOpen((o) => !o)}>
+          Filters{active.length > 0 && <span className="tk-n">{active.length}</span>}
+        </button>
+        <span className="small muted tk-count">{rows.length.toLocaleString()} {rows.length === 1 ? 'ticket' : 'tickets'}</span>
       </div>
 
       <section className="panel" aria-label="Tickets">
-        <div className="tk-filters">
-          <select className="input" value={status} onChange={(e) => set(setStatus)(e.target.value)} aria-label="Status">
-            <option value="">Any status</option>
-            {[...statusCounts].sort((a, b) => b[1] - a[1]).map(([s, n]) => <option key={s} value={s}>{s} ({n})</option>)}
-          </select>
-          <select className="input" value={source} onChange={(e) => set(setSource)(e.target.value)} aria-label="Source">
-            <option value="">Any source</option>
-            {sources.map((s) => <option key={s} value={s}>{s === 'SD' ? 'Service Desk' : s}</option>)}
-          </select>
-          <select className="input" value={pri} onChange={(e) => set(setPri)(e.target.value as Priority | 'none' | '')} aria-label="Priority">
-            <option value="">Any priority</option>
-            {['P1', 'P2', 'P3', 'P4'].map((p) => <option key={p} value={p}>{p}</option>)}
-            <option value="none">No priority</option>
-          </select>
-          <select className="input" value={bucket} onChange={(e) => set(setBucket)(e.target.value as Bucket | '')} aria-label="Bucket">
-            <option value="">Any bucket</option>
-            <option value="Project">Project</option>
-            <option value="Maintenance">Maintenance</option>
-            <option value="Support">Support</option>
-          </select>
-          {departments.length > 0 && (
-            <select className="input" value={dept} onChange={(e) => set(setDept)(e.target.value)} aria-label="Department">
-              <option value="">Any department</option>
-              {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+        {filtersOpen && (
+          <div className="tk-filters" id="tk-filters">
+            <select className="input" value={status} onChange={(e) => set(setStatus)(e.target.value)} aria-label="Status">
+              <option value="">Any status</option>
+              {[...statusCounts].sort((a, b) => b[1] - a[1]).map(([s, n]) => <option key={s} value={s}>{s} ({n})</option>)}
             </select>
-          )}
-          <select className="input" value={owner} onChange={(e) => set(setOwner)(e.target.value)} aria-label="Owner">
-            <option value="">Anyone</option>
-            <option value="__none">Unassigned (no Service Desk technician)</option>
-            {owners.map((u) => <option key={u} value={u}>{name(u)}</option>)}
-          </select>
-          <select className="input" value={since} onChange={(e) => set(setSince)(e.target.value as Since)} aria-label="Date range">
-            <option value="any">{show === 'open' ? 'Opened any time' : show === 'closed' ? 'Closed any time' : 'Any time'}</option>
-            <option value="week">{show === 'open' ? 'Opened' : 'Closed'} this week</option>
-            <option value="month">{show === 'open' ? 'Opened' : 'Closed'} this month</option>
-            <option value="quarter">{show === 'open' ? 'Opened' : 'Closed'} this quarter</option>
-            <option value="year">{show === 'open' ? 'Opened' : 'Closed'} this year</option>
-          </select>
-          <span className="small muted tk-count">{rows.length.toLocaleString()} {rows.length === 1 ? 'ticket' : 'tickets'}</span>
-          {dept && <button className="btn sm" onClick={copyDeptUpdate} title="A ready-to-send status of this department’s open tickets"><Icon name="chat" size={15} /> Copy update for {dept}</button>}
-          {filtered && <button className="btn sm ghost" onClick={reset}>Clear filters</button>}
-        </div>
+            <select className="input" value={pri} onChange={(e) => set(setPri)(e.target.value as Priority | 'none' | '')} aria-label="Priority">
+              <option value="">Any priority</option>
+              {['P1', 'P2', 'P3', 'P4'].map((p) => <option key={p} value={p}>{p}</option>)}
+              <option value="none">No priority</option>
+            </select>
+            <select className="input" value={bucket} onChange={(e) => set(setBucket)(e.target.value as Bucket | '')} aria-label="Bucket">
+              <option value="">Any bucket</option>
+              <option value="Project">Project</option>
+              <option value="Maintenance">Maintenance</option>
+              <option value="Support">Support</option>
+            </select>
+            {departments.length > 0 && (
+              <select className="input" value={dept} onChange={(e) => set(setDept)(e.target.value)} aria-label="Department">
+                <option value="">Any department</option>
+                {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+            )}
+            <select className="input" value={owner} onChange={(e) => set(setOwner)(e.target.value)} aria-label="Owner">
+              <option value="">Anyone</option>
+              <option value="__none">Unassigned (no Service Desk technician)</option>
+              {owners.map((u) => <option key={u} value={u}>{name(u)}</option>)}
+            </select>
+            <select className="input" value={since} onChange={(e) => set(setSince)(e.target.value as Since)} aria-label="Date range">
+              <option value="any">{show === 'open' ? 'Opened any time' : show === 'closed' ? 'Closed any time' : 'Any time'}</option>
+              <option value="week">{show === 'open' ? 'Opened' : 'Closed'} this week</option>
+              <option value="month">{show === 'open' ? 'Opened' : 'Closed'} this month</option>
+              <option value="quarter">{show === 'open' ? 'Opened' : 'Closed'} this quarter</option>
+              <option value="year">{show === 'open' ? 'Opened' : 'Closed'} this year</option>
+            </select>
+          </div>
+        )}
+        {(active.length > 0 || (filtered && !filtersOpen)) && (
+          <div className="tk-chips" aria-label="Active filters">
+            {active.map((f) => (
+              <button key={f.label} className="tk-chip" onClick={() => { f.clear(); setLimit(PAGE); }} aria-label={`Remove filter: ${f.label}`} title="Remove this filter">
+                {f.label}<span aria-hidden>×</span>
+              </button>
+            ))}
+            {dept && <button className="btn sm" onClick={copyDeptUpdate} title="A ready-to-send status of this department’s open tickets"><Icon name="chat" size={15} /> Copy update for {dept}</button>}
+            <button className="btn sm ghost" onClick={reset}>Clear filters</button>
+          </div>
+        )}
         <div className="table-wrap">
           <table className="table tk-table">
             <thead>
@@ -198,27 +225,27 @@ export function Tickets() {
                 {head('priority', 'Priority')}
                 {head('owner', 'Owner')}
                 {head('created', 'Opened')}
-                {head('closed', 'Closed')}
-                {head('age', show === 'closed' ? 'Took' : 'Age')}
+                {showClosed && head('closed', 'Closed')}
               </tr>
             </thead>
             <tbody>
               {rows.slice(0, limit).map((i) => {
                 const c = isClosed(i);
                 const age = ageDays(i);
+                const ageText = age < 1 ? (c ? 'under a day' : 'today') : `${age} day${age === 1 ? '' : 's'}`;
+                const who = [...new Set([i.requester, i.department].filter(Boolean))].join(' · ');
                 return (
                   <tr key={i.id} className={c ? 'closed' : ''}>
                     <td className="nowrap"><SourceBadge item={i} /></td>
-                    <td><button className="linkish strong tk-title" onClick={() => openItem(i.id)}>{i.title}</button>{(i.requester || i.department) && <div className="small muted">{[...new Set([i.requester, i.department].filter(Boolean))].join(' · ')}</div>}</td>
-                    <td>
+                    <td className="tk-title-cell"><button className="linkish strong tk-title" title={who ? `${i.title}\n${who}` : i.title} onClick={() => openItem(i.id)}>{i.title}</button></td>
+                    <td className="nowrap">
                       <span className={`chip ${c ? 'ok' : 'src'}`}>{c ? 'Closed' : COLUMN_LABEL[i.column]}</span>
-                      {i.source_status && <div className="small muted">{i.source_status}</div>}
+                      {i.source_status && <span className="small muted tk-src-status" title={i.source_status}>{i.source_status}</span>}
                     </td>
                     <td>{i.priority ? <PriorityChip p={i.priority} /> : <span className="muted">—</span>}</td>
-                    <td>{i.owner ? <div className="row nowrap" style={{ gap: 6 }}><Avatar user={i.owner} config={cfg} />{name(i.owner)}</div> : <span className="muted">{i.source_owner || 'No owner'}</span>}</td>
-                    <td className="nowrap">{fmtShortDate(i.created.slice(0, 10))}<div className="small muted">{new Date(i.created).getFullYear()}</div></td>
-                    <td className="nowrap">{closedAt(i) ? <>{fmtShortDate(closedAt(i)!.slice(0, 10))}<div className="small muted">{new Date(closedAt(i)!).getFullYear()}</div></> : <span className="muted">—</span>}</td>
-                    <td className="nowrap">{age < 1 ? (c ? 'Under a day' : 'Today') : `${age} day${age === 1 ? '' : 's'}`}</td>
+                    <td className="nowrap">{i.owner ? <div className="row nowrap" style={{ gap: 6 }}><Avatar user={i.owner} config={cfg} />{name(i.owner)}</div> : <span className="muted">{i.source_owner || 'No owner'}</span>}</td>
+                    <td className="nowrap" title={new Date(i.created).toLocaleString()}>{shortDate(i.created)}{!c && <span className="muted"> · {ageText}</span>}</td>
+                    {showClosed && <td className="nowrap" title={closedAt(i) ? new Date(closedAt(i)!).toLocaleString() : undefined}>{closedAt(i) ? <>{shortDate(closedAt(i)!)}<span className="muted"> · took {ageText}</span></> : <span className="muted">—</span>}</td>}
                   </tr>
                 );
               })}
@@ -234,6 +261,24 @@ export function Tickets() {
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+/** A small "..." button that opens a short menu. Closes on a choice, Escape, or a click elsewhere. */
+export function MoreMenu({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', out);
+    return () => document.removeEventListener('mousedown', out);
+  }, [open]);
+  return (
+    <div ref={ref} className="pg-menu" onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); ref.current?.querySelector<HTMLButtonElement>('.pg-menu-btn')?.focus(); } }}>
+      <button className="btn icon pg-menu-btn" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen((o) => !o)}><Icon name="more" /></button>
+      {open && <div className="menu" role="menu" onClick={() => setOpen(false)}>{children}</div>}
     </div>
   );
 }

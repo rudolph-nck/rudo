@@ -1,9 +1,12 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 /*
  * Small SVG chart kit for the Overview. Mark specs: bars <= 24px thick with a 4px rounded data end and a square
  * baseline; 2px surface gaps between stacked segments; 1px solid recessive gridlines; text in text tokens, never
  * series colors; every chart has a hover tooltip, a legend for 2+ series, and a table view.
+ *
+ * Charts are drawn at the width of their container (1 unit = 1px), so axis text is the same 11-12px in a half-width
+ * card and a full-width one. Column and line charts keep their shape in narrow cards and stop at 180px tall in wide ones.
  */
 
 export interface Series {
@@ -27,11 +30,34 @@ interface Tip {
   y: number;
   content: ReactNode;
 }
-function useTip() {
+/** Width of the chart's container in px (640 until it has been measured, e.g. inside a closed <details>). */
+function useWidth(el: HTMLElement | null, fallback = 640) {
+  const [w, setW] = useState(fallback);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const measure = () => { const cw = Math.floor(el.clientWidth); if (cw > 0) setW(Math.max(240, cw)); };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return w;
+}
+/** The asked-for height is for a 640px-wide chart: keep that shape when narrower, and never taller than 180px. */
+const fitHeight = (height: number, w: number) => Math.round(Math.max(130, Math.min(180, height, (height * w) / 640)));
+/** How many x-axis labels fit without touching. */
+const labelEvery = (n: number, w: number) => Math.max(1, Math.ceil(n / Math.max(2, Math.floor(w / 68))));
+
+function useTip(fallbackWidth?: number) {
   const [tip, setTip] = useState<Tip | null>(null);
-  const box = useRef<HTMLDivElement>(null);
+  // A chart can mount its box later than the component (no rows yet), so the node is tracked, not read once.
+  const boxEl = useRef<HTMLDivElement | null>(null);
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const box = useCallback((n: HTMLDivElement | null) => { boxEl.current = n; setNode(n); }, []);
+  const width = useWidth(node, fallbackWidth);
   const show = (e: React.MouseEvent | React.FocusEvent, content: ReactNode) => {
-    const r = box.current?.getBoundingClientRect();
+    const r = boxEl.current?.getBoundingClientRect();
     if (!r) return;
     const t = e.currentTarget.getBoundingClientRect();
     const x = 'clientX' in e ? e.clientX - r.left : t.left + t.width / 2 - r.left;
@@ -39,11 +65,11 @@ function useTip() {
     setTip({ x, y, content });
   };
   const el = tip ? (
-    <div className="viz-tip" role="tooltip" style={{ left: Math.min(tip.x + 12, (box.current?.clientWidth ?? 400) - 200), top: tip.y + 14 }}>
+    <div className="viz-tip" role="tooltip" style={{ left: Math.min(tip.x + 12, (boxEl.current?.clientWidth ?? 400) - 200), top: tip.y + 14 }}>
       {tip.content}
     </div>
   ) : null;
-  return { box, show, hide: () => setTip(null), el };
+  return { box, show, hide: () => setTip(null), el, width };
 }
 
 export function TipRows({ title, rows }: { title: string; rows: { label: string; value: ReactNode; color?: string }[] }) {
@@ -150,19 +176,20 @@ const niceMax = (v: number) => {
 
 // ---------------------------------------------------------------- grouped columns (e.g. opened vs closed per week)
 
-export function GroupedColumns({ data, series, height = 220, label, onBar, selected }: { data: { label: string; tip: string; values: Record<string, number> }[]; series: Series[]; height?: number; label: string; onBar?: (index: number) => void; selected?: number }) {
-  const { box, show, hide, el } = useTip();
-  const W = 640, padL = 32, padB = 26, padT = 8;
+export function GroupedColumns({ data, series, height: asked = 220, label, onBar, selected }: { data: { label: string; tip: string; values: Record<string, number> }[]; series: Series[]; height?: number; label: string; onBar?: (index: number) => void; selected?: number }) {
+  const { box, show, hide, el, width: W } = useTip();
+  const height = fitHeight(asked, W);
+  const padL = 32, padB = 26, padT = 8;
   const max = niceMax(Math.max(1, ...data.flatMap((d) => series.map((s) => d.values[s.key] ?? 0))));
   const band = (W - padL) / data.length;
-  const bw = Math.min(14, (band - 10) / series.length - 2);
+  const bw = Math.max(2, Math.min(14, (band - 10) / series.length - 2));
   const H = height - padB - padT;
   const y = (v: number) => padT + H - (v / max) * H;
   const ticks = [0, max / 2, max];
-  const every = Math.ceil(data.length / 8);
+  const every = labelEvery(data.length, W - padL);
   return (
     <div className="viz-wrap" ref={box} onMouseLeave={hide}>
-      <svg viewBox={`0 0 ${W} ${height}`} width="100%" role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${height}`} width="100%" height={height} role="img" aria-label={label}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={padL} x2={W} y1={y(t)} y2={y(t)} className="viz-grid" />
@@ -208,14 +235,14 @@ export function GroupedColumns({ data, series, height = 220, label, onBar, selec
 // ---------------------------------------------------------------- stacked horizontal bars (one row per category)
 
 export function StackedRows({ rows, series, label, onRow }: { rows: { label: string; total: number; parts: { key: string; value: number }[] }[]; series: Series[]; label: string; onRow?: (label: string) => void }) {
-  const { box, show, hide, el } = useTip();
-  const W = 640, padL = 118, padR = 40, rowH = 30, bh = 16;
+  const { box, show, hide, el, width: W } = useTip();
+  const padL = Math.min(118, Math.round(W * 0.34)), padR = 40, rowH = 28, bh = 16;
   const max = Math.max(1, ...rows.map((r) => r.total));
   const scale = (W - padL - padR) / max;
   const color = (k: string) => series.find((s) => s.key === k)?.color ?? 'var(--chart-gray)';
   return (
     <div className="viz-wrap" ref={box} onMouseLeave={hide}>
-      <svg viewBox={`0 0 ${W} ${rows.length * rowH + 6}`} width="100%" role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${rows.length * rowH + 6}`} width="100%" height={rows.length * rowH + 6} role="img" aria-label={label}>
         {rows.map((r, i) => {
           const y = 4 + i * rowH;
           let x = padL;
@@ -256,18 +283,19 @@ export function StackedRows({ rows, series, label, onRow }: { rows: { label: str
 
 // ---------------------------------------------------------------- stacked columns (e.g. age bands)
 
-export function StackedColumns({ cols, series, height = 220, label, danger }: { cols: { label: string; total: number; parts: { key: string; value: number }[] }[]; series: Series[]; height?: number; label: string; danger?: string }) {
-  const { box, show, hide, el } = useTip();
-  const W = 640, padL = 32, padB = 26, padT = 18;
+export function StackedColumns({ cols, series, height: asked = 220, label, danger }: { cols: { label: string; total: number; parts: { key: string; value: number }[] }[]; series: Series[]; height?: number; label: string; danger?: string }) {
+  const { box, show, hide, el, width: W } = useTip();
+  const height = fitHeight(asked, W);
+  const padL = 32, padB = 26, padT = 18;
   const max = niceMax(Math.max(1, ...cols.map((c) => c.total)));
   const band = (W - padL) / cols.length;
-  const bw = 24;
+  const bw = Math.max(4, Math.min(24, band - 8));
   const H = height - padB - padT;
   const y = (v: number) => padT + H - (v / max) * H;
   const color = (k: string) => series.find((s) => s.key === k)?.color ?? 'var(--chart-gray)';
   return (
     <div className="viz-wrap" ref={box} onMouseLeave={hide}>
-      <svg viewBox={`0 0 ${W} ${height}`} width="100%" role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${height}`} width="100%" height={height} role="img" aria-label={label}>
         {[0, max / 2, max].map((t) => (
           <g key={t}>
             <line x1={padL} x2={W} y1={y(t)} y2={y(t)} className="viz-grid" />
@@ -304,17 +332,18 @@ export function StackedColumns({ cols, series, height = 220, label, danger }: { 
 // ---------------------------------------------------------------- single-series horizontal bars (ranked list)
 
 export function RankedBars({ rows, label, color = 'var(--accent)', unit = '' }: { rows: { label: string; value: number }[]; label: string; color?: string; unit?: string }) {
-  const { box, show, hide, el } = useTip();
-  const W = 640, padL = 190, padR = 40, rowH = 28, bh = 14;
+  const { box, show, hide, el, width: W } = useTip();
+  const padL = Math.min(190, Math.round(W * 0.4)), padR = 40, rowH = 26, bh = 14;
+  const chars = Math.max(8, Math.floor((padL - 14) / 6.4));
   const max = Math.max(1, ...rows.map((r) => r.value));
   const scale = (W - padL - padR) / max;
   if (!rows.length) return <p className="muted small" style={{ margin: 0 }}>Nothing to show.</p>;
   return (
     <div className="viz-wrap" ref={box} onMouseLeave={hide}>
-      <svg viewBox={`0 0 ${W} ${rows.length * rowH + 4}`} width="100%" role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${rows.length * rowH + 4}`} width="100%" height={rows.length * rowH + 4} role="img" aria-label={label}>
         {rows.map((r, i) => {
           const y = 4 + i * rowH;
-          const text = r.label.length > 28 ? r.label.slice(0, 27) + '…' : r.label;
+          const text = r.label.length > chars ? r.label.slice(0, chars - 1) + '…' : r.label;
           const tip = <TipRows title={r.label} rows={[{ label: 'Items', value: `${r.value}${unit}` }]} />;
           return (
             <g key={r.label}>
@@ -351,10 +380,12 @@ export interface LineSeries extends Series {
 }
 
 /** One y-axis. Actuals as solid 2px lines, a forecast dashed with an 80% band; crosshair tooltip per point. */
-export function LineChart({ labels, tips, series, band, nowIndex, height = 240, width = 640, label, unit = '' }: { labels: string[]; tips: string[]; series: LineSeries[]; band?: { low: number; high: number }[] | (null | { low: number; high: number })[]; nowIndex?: number; height?: number; width?: number; label: string; unit?: string }) {
-  const { box, show, hide, el } = useTip();
+export function LineChart({ labels, tips, series, band, nowIndex, height: asked = 240, width = 640, label, unit = '' }: { labels: string[]; tips: string[]; series: LineSeries[]; band?: { low: number; high: number }[] | (null | { low: number; high: number })[]; nowIndex?: number; height?: number; width?: number; label: string; unit?: string }) {
+  // `width` is only the size drawn before the container has been measured.
+  const { box, show, hide, el, width: W } = useTip(width);
   const [hover, setHover] = useState<number | null>(null);
-  const W = width, padL = 34, padR = 8, padB = 26, padT = 10;
+  const height = fitHeight(asked, W);
+  const padL = 34, padR = 8, padB = 26, padT = 10;
   const n = labels.length;
   const all = [...series.flatMap((s) => s.values.filter((v): v is number => v !== null)), ...(band ?? []).flatMap((b) => (b ? [b.high] : []))];
   const max = niceMax(Math.max(1, ...all));
@@ -379,8 +410,10 @@ export function LineChart({ labels, tips, series, band, nowIndex, height = 240, 
     const bot = [...idx].reverse().map((i) => `${x(i)},${y(band[i]!.low)}`).join('L');
     return `M${top}L${bot}Z`;
   };
-  const every = Math.ceil(n / 8);
+  const every = labelEvery(n, W - padL - padR);
   const ticks = [0, max / 2, max];
+  // "Now" sits to the right of its line unless that would run off the edge.
+  const nowLeft = nowIndex !== undefined && x(nowIndex) + 34 > W - padR;
   const tipFor = (i: number) => (
     <TipRows
       title={tips[i]}
@@ -393,7 +426,7 @@ export function LineChart({ labels, tips, series, band, nowIndex, height = 240, 
   const step = n > 1 ? (W - padL - padR) / (n - 1) : W;
   return (
     <div className="viz-wrap" ref={box} onMouseLeave={() => { hide(); setHover(null); }}>
-      <svg viewBox={`0 0 ${W} ${height}`} width="100%" role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${height}`} width="100%" height={height} role="img" aria-label={label}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} className="viz-grid" />
@@ -403,7 +436,7 @@ export function LineChart({ labels, tips, series, band, nowIndex, height = 240, 
         {nowIndex !== undefined && nowIndex >= 0 && nowIndex < n && (
           <g>
             <line x1={x(nowIndex)} x2={x(nowIndex)} y1={padT} y2={padT + H} className="viz-now" />
-            <text x={x(nowIndex) + 4} y={padT + 10} className="viz-axis">Now</text>
+            <text x={x(nowIndex) + (nowLeft ? -4 : 4)} y={padT + 10} textAnchor={nowLeft ? 'end' : 'start'} className="viz-axis">Now</text>
           </g>
         )}
         {band && <path d={bandPath()} className="viz-band" />}
@@ -418,7 +451,7 @@ export function LineChart({ labels, tips, series, band, nowIndex, height = 240, 
         )}
         {labels.map((l, i) => (
           <g key={i}>
-            {i % every === 0 && <text x={x(i)} y={height - 8} textAnchor="middle" className="viz-axis">{l}</text>}
+            {i % every === 0 && <text x={x(i)} y={height - 8} textAnchor={i === n - 1 && n > 1 ? 'end' : i === 0 ? 'start' : 'middle'} className="viz-axis">{l}</text>}
             <rect
               x={x(i) - step / 2}
               y={padT}

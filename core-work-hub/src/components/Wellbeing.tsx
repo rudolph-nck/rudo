@@ -135,7 +135,7 @@ export function InterruptTally() {
   const current = mine.find((x) => x.id === open);
   return (
     <section className="panel mw-card" aria-labelledby="it-h">
-      <div className="td-head"><h2 id="it-h">Interrupted?</h2><span className="small muted">{mine.length} today · {week} this week</span></div>
+      <div className="td-head" title="One click each time, then say who if you like. Your manager sees the counts and remarks on the Team page, so it shows the load nobody sees and where to send people next time."><h2 id="it-h">Interrupted?</h2><span className="small muted">{mine.length} today · {week} this week</span></div>
       <div className="it-grid">
         {(Object.keys(INTERRUPT_LABEL) as InterruptKind[]).map((k) => (
           <button key={k} className="it-btn" disabled={readOnly} onClick={() => void log(k)} aria-label={`Log a ${INTERRUPT_LABEL[k]}`}>
@@ -178,7 +178,6 @@ export function InterruptTally() {
           ))}
         </ul>
       )}
-      <div className="small muted td-foot">One click each time, then say who if you like. Your manager sees the counts and remarks on the Team page, so it shows the load nobody sees and where to send people next time.</div>
     </section>
   );
 }

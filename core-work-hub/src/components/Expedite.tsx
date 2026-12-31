@@ -63,28 +63,14 @@ export function ExpediteDialog({ item, onClose }: { item: WorkItem; onClose: () 
         </>
       }
     >
-      <p style={{ margin: 0 }}>
-        <strong>{item.title}</strong> becomes <strong>P1</strong>, goes to the top of every list (board, Priorities, Team score), and can go straight into Doing past WIP limits. Everything is recorded in the audit log.
+      <p style={{ margin: 0 }} title="It goes to the top of every list (board, Priorities, Team score) and can go straight into Doing past WIP limits. Everything is recorded in the audit log.">
+        <strong>{item.title}</strong> becomes <strong>P1</strong> and goes to the top of every list.
       </p>
-      <div className="grid2">
-        <label className="field">
-          <span>Requested by</span>
-          <select className="input" value={asker} onChange={(e) => setAsker(e.target.value)}>
-            {ASKERS.map((a) => <option key={a}>{a}</option>)}
-            <option value="Other">Someone else…</option>
-          </select>
-        </label>
-        {asker === 'Other' ? (
-          <label className="field"><span>Who</span><input className="input" value={other} onChange={(e) => setOther(e.target.value)} placeholder="Name or group" /></label>
-        ) : (
-          <label className="field"><span>Needed by (optional)</span><input className="input" type="date" max="9999-12-31" value={due} onChange={(e) => setDue(e.target.value)} /></label>
-        )}
-      </div>
       <label className="field">
         <span>Why (required, visible to the team)</span>
-        <textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Exam finding: board review Friday; executive team asked to drop everything" />
+        <textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Exam finding: board review Friday; executive team asked to drop everything" data-autofocus />
       </label>
-      <div className="grid2">
+      <div className="grid2" style={{ alignItems: 'end' }}>
         <label className="field">
           <span>Who works it</span>
           <select className="input" value={owner} disabled={item.ownerFromSource} onChange={(e) => setOwner(e.target.value)}>
@@ -92,34 +78,52 @@ export function ExpediteDialog({ item, onClose }: { item: WorkItem; onClose: () 
             {assignable(cfg).map((p) => <option key={p.username} value={p.username}>{p.name}</option>)}
           </select>
         </label>
-        <label className="toggle" style={{ alignSelf: 'flex-end' }}>
+        <label className="toggle">
           <input type="checkbox" checked={start} disabled={item.column === 'Doing' || !!item.statusDriven} onChange={(e) => setStart(e.target.checked)} />
           Start it now (move to Doing)
         </label>
       </div>
 
-      <fieldset className="holds">
-        <legend>Put other work on hold to make room (optional)</legend>
-        {doing.length === 0 && <p className="small muted" style={{ margin: 0 }}>Nothing is in Doing.</p>}
-        <ul>
-          {doing.slice(0, 12).map((i) => (
-            <li key={i.id}>
-              <label className="row" style={{ gap: 8, minHeight: 40 }}>
-                <input type="checkbox" checked={holds.has(i.id)} onChange={(e) => { const n = new Set(holds); if (e.target.checked) n.add(i.id); else n.delete(i.id); setHolds(n); }} />
-                <PriorityChip p={i.priority} />
-                <span className="grow">{i.title}</span>
-                <span className="small muted">{name(i.owner)} · {COLUMN_LABEL[i.column]}</span>
+      <details className="lu-team" data-testid="force-more">
+        <summary>Requested by {requestedBy || '…'}{due ? `, needed by ${due}` : ''}{holds.size ? ` · ${holds.size} put on hold` : ' · put other work on hold'}</summary>
+        <div className="stack" style={{ marginTop: 8 }}>
+          <div className="grid2">
+            <label className="field">
+              <span>Requested by</span>
+              <select className="input" value={asker} onChange={(e) => setAsker(e.target.value)}>
+                {ASKERS.map((a) => <option key={a}>{a}</option>)}
+                <option value="Other">Someone else…</option>
+              </select>
+            </label>
+            {asker === 'Other' && (
+              <label className="field"><span>Who</span><input className="input" value={other} onChange={(e) => setOther(e.target.value)} placeholder="Name or group" /></label>
+            )}
+            <label className="field"><span>Needed by (optional)</span><input className="input" type="date" max="9999-12-31" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          </div>
+          <fieldset className="holds">
+            <legend>Put other work on hold to make room (optional)</legend>
+            {doing.length === 0 && <p className="small muted" style={{ margin: 0 }}>Nothing is in Doing.</p>}
+            <ul>
+              {doing.slice(0, 12).map((i) => (
+                <li key={i.id}>
+                  <label className="row" style={{ gap: 8, minHeight: 40 }}>
+                    <input type="checkbox" checked={holds.has(i.id)} onChange={(e) => { const n = new Set(holds); if (e.target.checked) n.add(i.id); else n.delete(i.id); setHolds(n); }} />
+                    <PriorityChip p={i.priority} />
+                    <span className="grow">{i.title}</span>
+                    <span className="small muted">{name(i.owner)} · {COLUMN_LABEL[i.column]}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            {holds.size > 0 && (
+              <label className="field" style={{ maxWidth: 280 }}>
+                <span>Holding approved by</span>
+                <input className="input" value={approvedBy} onChange={(e) => setApprovedBy(e.target.value)} />
               </label>
-            </li>
-          ))}
-        </ul>
-        {holds.size > 0 && (
-          <label className="field" style={{ maxWidth: 280 }}>
-            <span>Holding approved by</span>
-            <input className="input" value={approvedBy} onChange={(e) => setApprovedBy(e.target.value)} />
-          </label>
-        )}
-      </fieldset>
+            )}
+          </fieldset>
+        </div>
+      </details>
     </Modal>
   );
 }

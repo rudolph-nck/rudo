@@ -59,15 +59,14 @@ function OffPathOverview() {
     <div className="page">
       <div className="page-head">
         <div className="grow">
-          <h1>Off-path work</h1>
-          <div className="sub">Tickets owned by someone who isn’t listed on that system’s ownership map (primary, secondary or third). Some is healthy cover and cross-training; a lot can mean the map is out of date or work isn’t reaching the right people.</div>
+          <h1 title="Tickets owned by someone who isn’t listed on that system’s ownership map (primary, secondary or third). Some is healthy cover and cross-training; a lot can mean the map is out of date or work isn’t reaching the right people.">Off-path work</h1>
         </div>
         <div className="seg" role="radiogroup" aria-label="Which tickets">
           {(Object.keys(SCOPE_LABEL) as OffScope[]).map((s) => <button key={s} role="radio" aria-checked={scope === s} onClick={() => { setScope(s); setWho(''); setSys(''); }}>{SCOPE_LABEL[s]}</button>)}
         </div>
       </div>
 
-      <div className="mw-tiles tr-tiles">
+      <div className="mw-tiles compact tr-tiles">
         <div className={`mw-tile static ${o.totals.offPct > tol ? 'warn' : ''}`}>
           <span className="t">Off-path</span>
           <span className="n">{o.totals.offPct}%</span>

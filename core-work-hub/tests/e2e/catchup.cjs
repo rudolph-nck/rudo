@@ -36,7 +36,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const sdN = await rowsCount();
   check(wr < all && sdN < all, `the switch narrows the list (all ${all}, Wrike ${wr}, SD ${sdN})`);
   await p.getByRole('radio', { name: /^All work/ }).click();
-  await p.goto(file + '?demo&as=michael#/board'); await p.waitForSelector('[data-testid="platform-switch"]');
+  await p.goto(file + '?demo&as=michael#/board'); await p.waitForSelector('.board-bar');
+  await p.getByRole('button', { name: /^Filter/ }).click(); await p.waitForSelector('[data-testid="platform-switch"]'); // on the Board the switch sits in the Filter menu
   check(await p.getByRole('radio', { name: /^All work/ }).getAttribute('aria-checked') === 'true', 'the choice is shared across pages');
 
   // Analysts can't open Leadership
@@ -47,9 +48,13 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const m = await ctx.newPage(); m.on('pageerror', (e) => errs.push(e.message));
   await m.goto(file + '?demo&as=nick#/leader'); await m.waitForSelector('[data-testid="leadership"]');
   check(await m.locator('.lead-kpi').count() === 6, 'six headline numbers');
-  check(await m.locator('.lead-changed li').count() >= 1, '“What changed” is written');
+  check(await m.locator('.lead-changed').count() === 0 || await m.locator('.lead-changed li').count() >= 1, '“What changed” is written when something moved, and left out when nothing did');
+  check(!/∞/.test(await m.locator('.lead-kpis').innerText()), 'weeks to clear reads in words, not ∞');
   check(await m.locator('.lead-insights li').count() >= 1, 'things to act on are listed');
-  check(await m.locator('.viz-card svg').count() >= 5, 'charts render');
+  check(!(await m.locator('.viz-card svg').first().isVisible()), 'the charts start closed under “All charts”');
+  await m.locator('[data-testid="lead-charts"] > summary').click();
+  check(await m.locator('.viz-card svg:visible').count() >= 4, 'charts render once opened (empty ones are left out)');
+  await m.locator('[data-testid="lead-charts"] > summary').click();
   await m.getByTestId('copy-summary').click(); await m.waitForTimeout(200);
   const clip = await m.evaluate(() => navigator.clipboard.readText()).catch(() => '');
   check(/Open work: \d+/.test(clip), 'Copy summary puts a plain-text summary on the clipboard');
@@ -65,6 +70,34 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(!(await m.locator('.sweep-list').innerText().catch(() => '')).includes(first), `“Still needed” takes “${first}” out of the sweep`);
   const ask = m.getByTestId('sweep-row').first().getByRole('button', { name: 'Ask requester' });
   if (await ask.count()) { await ask.click(); await m.waitForTimeout(400); check(/requester asked/.test(await m.getByTestId('sweep-row').first().innerText()), 'Ask requester marks the row and copies a message'); }
+  // One calm number, six one-click passes, and deciding several at once
+  const pileText = await m.getByTestId('sweep-pile').innerText();
+  check(/Pile: \d+ open, was \d+ four weeks ago/.test(pileText) && !(await m.getByTestId('sweep').innerText()).includes('∞'), `one progress line, no “∞” (${pileText})`);
+  check(await m.locator('.sweep-kpis, .lead-kpi').count() === 0, 'the four tiles are gone');
+  const passKeys = ['all', 'dupes', 'dead', 'asked', 'project', 'quick'];
+  for (const k of passKeys) {
+    const tab = m.getByTestId(`sweep-pass-${k}`);
+    await tab.click(); await m.waitForTimeout(150);
+    const n = Number((await tab.locator('.muted').innerText()).trim());
+    const shown = await m.getByTestId(k === 'dupes' ? 'sweep-pair' : 'sweep-row').count();
+    check(await tab.getAttribute('aria-pressed') === 'true' && shown === Math.min(20, n) && (await m.getByTestId('sweep-hint').innerText()).length > 10, `pass “${k}” shows its ${n} with one line of guidance`);
+  }
+  await m.getByTestId('sweep-pass-dupes').click();
+  await m.getByTestId('sweep-open-dupes').click(); await m.waitForTimeout(400);
+  check(/dupes/.test(m.url()), 'the Duplicates pass opens the Duplicate work page');
+  await m.goto(file + '?demo&as=nick#/sweep'); await m.waitForSelector('[data-testid="sweep"]');
+  const left = await m.getByTestId('sweep-row').count();
+  if (left) {
+    await m.getByTestId('sweep-select-all').check(); await m.waitForTimeout(150);
+    const bulk = m.getByTestId('sweep-bulk');
+    check((await bulk.innerText()).includes(`${left} selected`), `“Select all on this page” ticks all ${left}`);
+    const hubOnly = (await m.locator('[data-testid="sweep-row"] .sweep-meta .chip.src').allInnerTexts()).filter((t) => t.trim() === 'Hub').length;
+    const closeBtn = bulk.getByRole('button', { name: /^Close \d+ hub item/ });
+    check((await closeBtn.innerText()).trim() === `Close ${hubOnly} hub item${hubOnly === 1 ? '' : 's'}` && (hubOnly > 0 || await closeBtn.isDisabled()), `bulk Close only ever offers hub-only items (${hubOnly} of ${left})`);
+    await bulk.getByRole('button', { name: 'Still needed' }).click(); await m.waitForTimeout(500);
+    check(await m.getByTestId('sweep-row').count() === 0, 'bulk “Still needed” clears the page');
+  }
+  await m.locator('details.sweep-more').first().locator('summary').click(); await m.waitForTimeout(150);
   const add = m.getByTestId('routine-starter').filter({ has: m.getByRole('button', { name: 'Add it' }) }).first();
   const starter = (await add.locator('b').innerText()).trim();
   await add.getByRole('button', { name: 'Add it' }).click(); await m.waitForTimeout(500);

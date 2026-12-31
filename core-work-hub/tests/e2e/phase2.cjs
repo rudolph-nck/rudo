@@ -4,7 +4,7 @@ const file = 'file://' + require('path').resolve(__dirname, '../../dist/index.ht
 const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(file + '?demo&as=nick');
@@ -31,11 +31,13 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/Renew the SFTP cert/.test(await p.locator('main').innerText()), 'quick add put the line on my to-do');
 
   // Settings: build number
-  await p.goto(file + '?demo&as=nick#/settings'); await p.waitForSelector('[data-testid="build-info"]');
+  await p.goto(file + '?demo&as=nick#/settings/about'); await p.waitForSelector('[data-testid="build-info"]');
   check(/Build \d+\.\d+\.\d+-\d{8}-\w+/.test(await p.locator('[data-testid="build-info"]').innerText()), 'Settings shows the build number');
 
   // Capacity: save a commitment
   await p.goto(file + '?demo&as=nick#/capacity'); await p.waitForSelector('[data-testid="cap-plan"]');
+  check(await p.locator('[data-testid="commitments"]').count() === 0, 'no Commitments panel until there is one');
+  await p.locator('[data-testid="cap-plan"] > summary').click(); // "Fit a project in" starts closed
   await p.locator('.cap-name input').fill('New core firewall');
   await p.getByRole('button', { name: 'Save as a commitment' }).click();
   await p.waitForSelector('[data-testid="commitments"] .cap-commit');

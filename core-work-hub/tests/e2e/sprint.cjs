@@ -1,4 +1,4 @@
-// Browser test: the Sprint page (burndown, who has room, flow), planning work into it, scope added mid-sprint,
+// Browser test: the Sprint page (the plan first, burndown and flow in "Sprint charts"), planning work into it, scope added mid-sprint,
 // renaming sprints in Settings, and the sprint chip on My work.
 const { chromium } = require('playwright');
 const file = 'file://' + require('path').resolve(__dirname, '../../dist/index.html');
@@ -13,9 +13,15 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.goto(file + '?demo&as=nick#/sprint'); await p.reload(); await p.waitForSelector('.sprint-page');
   const h1 = await p.locator('h1').innerText();
   check(/^Sprint \d+ · \S/.test(h1), `the page names the sprint (${h1})`);
-  check(await p.getByRole('heading', { name: 'Burndown' }).count() === 1 && await p.locator('.viz-card svg').count() >= 2, 'burndown and flow charts render');
-  check(/Wes/.test(await p.locator('.sprint-people').innerText()) && /planned of/.test(await p.locator('.sprint-people').innerText()), 'who has room: planned against project hours');
-  const added = async () => (await p.locator('.mw-tile', { hasText: 'Added mid-sprint' }).locator('.d').innerText());
+  const top = async (sel) => (await p.locator(sel).first().boundingBox()).y;
+  check(await top('[data-testid="planner"]') < 400, 'the planner sits right under the header and tiles');
+  check(await p.getByRole('heading', { name: 'Burndown' }).count() === 0, 'the charts start closed');
+  await p.locator('[data-testid="sprint-charts"] > summary').click();
+  check(await p.getByRole('heading', { name: 'Burndown' }).count() === 1 && await p.locator('.viz-card svg').count() >= 2, 'burndown and flow charts render under “Sprint charts”');
+  await p.locator('[data-testid="sprint-charts"] > summary').click();
+  const wesHead = p.locator('.planner-lane', { has: p.locator('strong', { hasText: /^Wes$/ }) });
+  check(/\d+(\.\d)?h of \d/.test(await wesHead.locator('[data-testid="lane-load-wes"]').innerText()), 'who has room: each person’s lane shows planned against project hours');
+  const added = async () => (await p.locator('.mw-tile', { hasText: 'added mid-sprint' }).locator('.d').innerText());
   const before = await added();
   // Plan for… on a card in "Ready to plan" (the click alternative to dragging) puts it in the sprint.
   const row = p.locator('.planner-pool .planner-card').first();
@@ -55,7 +61,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await w.goto(file + '?demo&as=wes#/mine'); await w.waitForSelector('.sprint-chip');
   check(/^Sprint \d+ · .+ · ends /.test(await w.locator('.sprint-chip').innerText()), 'My work shows the current sprint');
   // Rename in Settings
-  await p.goto(file + '?demo&as=nick#/settings'); await p.waitForSelector('[data-testid="sprint-settings"]');
+  await p.goto(file + '?demo&as=nick#/settings/sprints'); await p.waitForSelector('[data-testid="sprint-paste"]');
   const n = h1.match(/Sprint (\d+)/)[1];
   await p.getByLabel(`Name of sprint ${n}`).fill('Snowbound');
   await p.getByLabel(`Theme of sprint ${n}`).fill('Winter');

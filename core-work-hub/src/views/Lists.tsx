@@ -4,11 +4,12 @@ import { Avatar, BucketDot, PriorityChip, SourceBadge } from '../components/ui';
 import { fmtAge, fmtShortDate, isOverdue, needsAck, noOwner, priorityRank, readyToClose, findPerson } from '../model/logic';
 import type { WorkItem } from '../model/types';
 import { useNav } from '../nav';
+import type { ReactNode } from 'react';
 
-export function ItemTable({ items, empty }: { items: WorkItem[]; empty: string }) {
+export function ItemTable({ items, empty, emptyAction }: { items: WorkItem[]; empty: string; emptyAction?: ReactNode }) {
   const { state, me, readOnly, commit } = useHub();
   const { openItem } = useUi();
-  if (!items.length) return <div className="panel" style={{ padding: 28, textAlign: 'center' }}><span className="muted">{empty}</span></div>;
+  if (!items.length) return <div className="panel list-empty"><span className="muted">{empty}</span>{emptyAction}</div>;
   return (
     <div className="panel table-wrap">
       <table className="table">
@@ -54,11 +55,11 @@ export function ItemTable({ items, empty }: { items: WorkItem[]; empty: string }
   );
 }
 
-const LISTS: Record<string, { title: string; sub: string }> = {
-  ack: { title: 'Waiting for acknowledgment', sub: 'Owner has not acknowledged the assignment yet.' },
-  noowner: { title: 'No owner', sub: 'Graded work that nobody owns. Assign it in the card.' },
-  close: { title: 'Ready to close', sub: 'Resolved in Service Desk, or every task under it is done.' },
-  overdue: { title: 'Overdue next updates', sub: 'The requester is owed an update.' },
+const LISTS: Record<string, { title: string; sub: string; empty: string }> = {
+  ack: { title: 'Waiting for acknowledgment', sub: 'Owner has not acknowledged the assignment yet.', empty: 'Every assignment has been acknowledged. Nothing is waiting on anyone.' },
+  noowner: { title: 'No owner', sub: 'Graded work that nobody owns. Assign it in the card.', empty: 'Every graded item has an owner.' },
+  close: { title: 'Ready to close', sub: 'Resolved in Service Desk, or every task under it is done.', empty: 'Nothing is waiting to be closed: no ticket is resolved in Service Desk or has all its tasks done.' },
+  overdue: { title: 'Overdue next updates', sub: 'The requester is owed an update.', empty: 'No requester is waiting on an overdue update.' },
 };
 
 export function NeedsList() {
@@ -72,11 +73,10 @@ export function NeedsList() {
       <div className="page-head">
         <div>
           <button className="btn ghost sm" onClick={() => go('board')}>← Board</button>
-          <h1>{LISTS[key].title}</h1>
-          <div className="sub">{LISTS[key].sub}</div>
+          <h1 title={LISTS[key].sub}>{LISTS[key].title}</h1>
         </div>
       </div>
-      <ItemTable items={items.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority))} empty="Nothing here." />
+      <ItemTable items={items.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority))} empty={LISTS[key].empty} emptyAction={<button className="btn sm" onClick={() => go('board')}>Back to the Board</button>} />
     </div>
   );
 }

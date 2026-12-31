@@ -25,7 +25,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(!/approve<\/button>|Reject/.test(await panel.innerHTML()), 'read-only: no approve/reject buttons in the hub');
 
   // Settings: also show changes raised by someone outside the team.
-  await p.goto(file + '?demo&as=nick#/settings'); await p.waitForSelector('text=CAB approvals: also show changes raised by');
+  await p.goto(file + '?demo&as=nick#/settings/data'); await p.waitForSelector('text=CAB approvals: also show changes raised by');
   await p.getByLabel(/CAB approvals: also show changes raised by/).fill('Dana');
   await p.locator('.row', { has: p.getByLabel(/CAB approvals: also show/) }).getByRole('button', { name: 'Save' }).click(); await p.waitForTimeout(300);
   await p.goto(file + '?demo&as=nick#/mine'); await p.waitForSelector('.mw-approvals');

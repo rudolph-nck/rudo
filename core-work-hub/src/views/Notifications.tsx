@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
-import { Avatar, Icon, PriorityChip, SourceBadge } from '../components/ui';
+import { Icon, PriorityChip, SourceBadge } from '../components/ui';
+import { MenuButton } from './Overview';
 import { LogUpdateDialog, sourceText } from '../components/Comm';
 import { copyAndOpenChannel, digestText, nudgeText, TeamsButton } from '../components/Teams';
 import { fmtBusiness, noticesFor, standardOf, type CommNotice } from '../model/comms';
@@ -43,10 +44,7 @@ export function Notifications() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Notifications</h1>
-          <div className="sub">
-            Keeps us to the Core Team Communication Standards: first response within {tg.p1First} (P1) or {tg.first} (P3/P4), updates every {tg.p1Update} for P1 and at least every {tg.update} for P3, and requester follow-ups every {std.followUpHours} hours.
-          </div>
+          <h1 title={`Core Team Communication Standards: first response within ${tg.p1First} (P1) or ${tg.first} (P3/P4), updates every ${tg.p1Update} for P1 and at least every ${tg.update} for P3, requester follow-ups every ${std.followUpHours} hours.`}>Notifications</h1>
         </div>
         {typeof Notification !== 'undefined' && (
           <div className="topbar-actions">
@@ -97,26 +95,33 @@ export function Notifications() {
                 const i = n.item;
                 return (
                   <li key={i.id} className={`notice ${s.level}`}>
-                    <span className={`chip ${s.level === 'soon' ? 'warn' : 'bad'}`}>
-                      {s.level === 'manager' ? 'Escalated to Nick' : s.level === 'support' ? 'Escalated to support' : s.level === 'overdue' ? 'Overdue' : 'Due soon'}
-                    </span>
-                    <div className="grow" style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 700 }}>
-                        {s.label}: {s.lateMinutes ? `${fmtBusiness(std, s.lateMinutes)} late` : `due ${fmtDue(s.due)}`}
-                        {s.critical && <span className="chip p1" style={{ marginLeft: 6 }}>P1</span>}
+                    <div className="grow notice-main">
+                      <div className="row notice-top">
+                        <span className={`chip ${s.level === 'soon' ? 'warn' : 'bad'}`}>
+                          {s.level === 'manager' ? 'Escalated to Nick' : s.level === 'support' ? 'Escalated to support' : s.level === 'overdue' ? 'Overdue' : 'Due soon'}
+                        </span>
+                        {s.critical && <span className="chip p1">P1</span>}
+                        <button className="linkish notice-title" onClick={() => openItem(i.id)} title={i.title}>{i.title}</button>
                       </div>
-                      <button className="linkish strong" onClick={() => openItem(i.id)}>{i.title}</button>
-                      <div className="row small muted wrap" style={{ gap: 6 }}>
+                      <div className="row small muted notice-meta" title={n.role === 'owner' ? 'You own it' : n.role === 'support' ? 'You’re on support' : 'You’re the escalation point'}>
+                        <strong className="notice-late">{s.label}: {s.lateMinutes ? `${fmtBusiness(std, s.lateMinutes)} late` : `due ${fmtDue(s.due)}`}</strong>
                         <SourceBadge item={i} />
-                        <PriorityChip p={i.priority} />
+                        {!s.critical && <PriorityChip p={i.priority} />}
                         <span>Owner {i.owner ? name(i.owner) : i.source_owner ?? 'none'}</span>
-                        <span>· {n.role === 'owner' ? 'You own it' : n.role === 'support' ? 'You’re on support' : 'You’re the escalation point'}</span>
+                        {n.role !== 'manager' && <span>· {n.role === 'owner' ? 'You own it' : 'You’re on support'}</span>}
                         <span>· {s.last ? `last update ${s.last.at.toLocaleDateString()} (${sourceText(s.last.source)})` : 'no update recorded'}</span>
                       </div>
                     </div>
-                    {i.owner && n.role !== 'owner' && <Avatar user={i.owner} config={state.config} />}
-                    {n.role !== 'owner' && i.owner && <TeamsButton config={state.config} to={[i.owner]} label={`Nudge ${name(i.owner)}`} message={nudgeText(state.config, i, n)} />}
-                    {!readOnly && <button className="btn sm primary" onClick={() => setLogging(i)}>{n.role === 'owner' || !i.owner ? 'Log update' : 'Follow up'}</button>}
+                    {(() => {
+                      const canNudge = n.role !== 'owner' && !!i.owner && !!findPerson(state.config, i.owner)?.email;
+                      if (!canNudge) return !readOnly && <button className="btn sm primary" onClick={() => setLogging(i)}>{n.role === 'owner' || !i.owner ? 'Log update' : 'Follow up'}</button>;
+                      return (
+                        <>
+                          <TeamsButton config={state.config} to={[i.owner]} label={`Nudge ${name(i.owner)}`} message={nudgeText(state.config, i, n)} />
+                          {!readOnly && <MenuButton label={`More for ${i.title}`} className="btn sm ghost notice-more" items={[{ label: 'Follow up', onSelect: () => setLogging(i) }]} />}
+                        </>
+                      );
+                    })()}
                   </li>
                 );
               })}

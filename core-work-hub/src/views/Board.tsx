@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -72,28 +72,68 @@ function sortCell(items: WorkItem[], col: Column, lane: Lane) {
   return [...items].sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || a.created.localeCompare(b.created));
 }
 
-function Cell({ lane, col, items, highlight, readOnly, hide }: { lane: Lane; col: Column; items: WorkItem[]; highlight?: 'ok' | 'blocked'; readOnly: boolean; hide?: boolean }) {
+/** Ranked columns show this many cards until asked for more: the top of the list is what's next. */
+const CELL_SHOW = 8;
+
+function Cell({ lane, col, items, highlight, readOnly, hide, dragging, rail, onOpenRail }: { lane: Lane; col: Column; items: WorkItem[]; highlight?: 'ok' | 'blocked'; readOnly: boolean; hide?: boolean; dragging?: boolean; rail?: boolean; onOpenRail?: () => void }) {
   const { setNodeRef } = useDroppable({ id: cellId(lane, col), data: { lane, col } });
-  const shown = col === 'Done' ? items.slice(0, 12) : items;
+  const [all, setAll] = useState(false);
+  const cap = col === 'Done' ? 12 : CELL_SHOW;
+  const shown = rail ? [] : all ? items : items.slice(0, cap);
   return (
     <SortableContext id={cellId(lane, col)} items={shown.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-      <div ref={setNodeRef} className={`cell ${highlight ? 'over' : ''} ${highlight === 'blocked' ? 'blocked' : ''} ${hide ? 'phone-hide' : ''}`} aria-label={`${col}${lane !== 'all' && lane !== 'intake' ? `, ${lane}` : ''}`} role="list">
+      <div ref={setNodeRef} className={`cell ${rail ? 'rail' : ''} ${highlight ? 'over' : ''} ${highlight === 'blocked' ? 'blocked' : ''} ${hide ? 'phone-hide' : ''}`} aria-label={`${col}${lane !== 'all' && lane !== 'intake' ? `, ${lane}` : ''}`} role="list">
+        {rail && (
+          <button className="rail-open" onClick={onOpenRail} title={`Show ${COLUMN_LABEL[col]} (${items.length})`} aria-label={`Show ${COLUMN_LABEL[col]}, ${items.length} cards`}>
+            <span>{COLUMN_LABEL[col]}</span>
+            <b>{items.length}</b>
+          </button>
+        )}
         {shown.map((i) => (
           <div role="listitem" key={i.id}>
             <SortableCard item={i} disabled={readOnly} />
           </div>
         ))}
-        {items.length > shown.length && <div className="empty">+{items.length - shown.length} more done</div>}
-        {items.length === 0 && <div className="empty">{col === 'Intake' ? 'Nothing waiting' : 'Drop cards here'}</div>}
+        {!rail && items.length > shown.length && (
+          <button className="cell-more" onClick={() => setAll(true)}>Show {items.length - shown.length} more</button>
+        )}
+        {!rail && all && items.length > cap && <button className="cell-more" onClick={() => setAll(false)}>Show fewer</button>}
+        {!rail && items.length === 0 && dragging && <div className="empty">Drop here</div>}
       </div>
     </SortableContext>
   );
 }
 
+/** A toolbar button that opens a small panel under it (filters, view options). Closes on Escape or a click elsewhere. */
+function Pop({ label, badge, children }: { label: string; badge?: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('mousedown', out);
+    return () => document.removeEventListener('mousedown', out);
+  }, [open]);
+  return (
+    <div className="pop" ref={ref} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+      <button className={`btn pop-btn ${badge ? 'on' : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
+        {label}
+        {badge ? <span className="pop-n">{badge}</span> : null}
+      </button>
+      {open && <div className="pop-panel" role="dialog" aria-label={label}>{children}</div>}
+    </div>
+  );
+}
+
+const QUIET_DAYS = 30;
+/** Waiting to be started, untouched for a month, and not urgent. */
+const isQuiet = (i: WorkItem) =>
+  (i.column === 'To Do' || i.column === 'Ready' || i.column === 'On Hold' || i.column === 'Waiting') && !i.expedite && i.priority !== 'P1' && i.priority !== 'P2' && daysBetween(i.touched) >= QUIET_DAYS;
+
 export function Board() {
   const cardMode = useCardMode();
   const { state: hubState, me, role, readOnly, grader } = useHub();
-  const { state } = usePlatformState(hubState);
+  const { state, platform } = usePlatformState(hubState);
   const { requestMove, openNew } = useUi();
   const { go } = useNav();
   const cfg = state.config;
@@ -105,16 +145,25 @@ export function Board() {
   const [overCell, setOverCell] = useState<string>();
   // On a phone the board shows one column at a time; this picks which.
   const [phoneCol, setPhoneCol] = useState<Column>('Doing');
+  // Done is a slim rail until opened: finished work shouldn't take a sixth of a laptop screen.
+  const [doneOpen, setDoneOpen] = useState(() => localStorage.getItem('cwh.doneOpen') === '1');
+  const setDone = (v: boolean) => { setDoneOpen(v); try { localStorage.setItem('cwh.doneOpen', v ? '1' : '0'); } catch { /* private mode */ } };
 
   const setB = (b: Bucket | 'all') => {
     setBucket(b);
     try { localStorage.setItem('cwh.bucket', b); } catch { /* private mode */ }
   };
 
-  const visible = useMemo(() => {
+  // Quiet work: not started, nothing has happened on it for 30 days, and not urgent. It stays out of the columns until
+  // asked for, so the board shows what is actually moving. Catch-up is where it gets dealt with.
+  const [showQuiet, setShowQuiet] = useState(() => localStorage.getItem('cwh.showQuiet') === '1');
+  const setQuiet = (v: boolean) => { setShowQuiet(v); try { localStorage.setItem('cwh.showQuiet', v ? '1' : '0'); } catch { /* private mode */ } };
+  const filtered = useMemo(() => {
     const all = [...state.items.values()].filter((i) => !i.stale && !i.backlog && (i.column !== 'Done' || daysBetween(i.done ?? i.touched) <= DONE_DAYS));
     return applyFilters(all, f);
   }, [state.items, f]);
+  const quiet = useMemo(() => new Set(filtered.filter(isQuiet).map((i) => i.id)), [filtered]);
+  const visible = useMemo(() => (showQuiet || quiet.size === 0 ? filtered : filtered.filter((i) => !quiet.has(i.id))), [filtered, quiet, showQuiet]);
 
   const swim = bucket === 'all' && lanes;
   const intakeCount = visible.filter((i) => i.column === 'Intake' && (bucket === 'all' || !i.bucket || i.bucket === bucket)).length;
@@ -194,43 +243,13 @@ export function Board() {
   const doingTotal = [...state.items.values()].filter((i) => i.column === 'Doing' && (bucket === 'all' || i.bucket === bucket)).length;
   const bucketLimit = bucket !== 'all' ? cfg.bucketWip[bucket] : undefined;
   const ownerOpts = cfg.people.filter((p) => p.role !== 'viewer');
+  const nFilters = [f.owner, f.priority, f.system, f.source, platform].filter(Boolean).length;
+  const boardCls = `board ${doneOpen ? 'done-open' : ''} ${bucket === 'all' && !swim ? 'mixed' : ''}`;
 
   return (
-    <div className="page">
-      <div className="page-head">
-        <div>
-          <h1>Board</h1>
-          <div className="sub">Force-ranked To Do and Ready per bucket. Finish before you start.</div>
-        </div>
-        <div className="topbar-actions">
-          <PlatformSwitch counts={platformCounts(hubState, (i) => i.column !== 'Done' && !i.sourceClosed)} />
-          {!readOnly && (
-            <button className="btn primary" onClick={() => openNew()}>
-              <Icon name="plus" /> New work
-            </button>
-          )}
-        </div>
-      </div>
-
-      <section aria-label="Needs you" className="tiles">
-        <button className="tile" onClick={() => go('list', 'ack')}>
-          <span className="ico"><Icon name="bell" /></span>
-          <span className="num">{ack.length}</span>
-          <span><span className="t">Waiting for acknowledgment</span><br /><span className="d">{role === 'analyst' ? 'Assigned to you, not yet acked' : 'Assigned but not acked by the owner'}</span></span>
-        </button>
-        <button className="tile" onClick={() => go('list', 'noowner')}>
-          <span className="ico"><Icon name="user0" /></span>
-          <span className="num">{unowned.length}</span>
-          <span><span className="t">No owner</span><br /><span className="d">Graded work nobody owns</span></span>
-        </button>
-        <button className="tile" onClick={() => go('list', 'close')}>
-          <span className="ico"><Icon name="check" /></span>
-          <span className="num">{closeable.length}</span>
-          <span><span className="t">Ready to close</span><br /><span className="d">Resolved in Service Desk, or all tasks done</span></span>
-        </button>
-      </section>
-
-      <div className="toolbar">
+    <div className={`page board-page ${swim ? 'swim' : ''}`}>
+      <h1 className="sr-only">Board</h1>
+      <div className="toolbar board-bar">
         <div className="seg" role="group" aria-label="Bucket">
           {(['all', ...BUCKETS] as const).map((b) => (
             <button key={b} aria-pressed={bucket === b} onClick={() => setB(b)}>
@@ -239,60 +258,81 @@ export function Board() {
             </button>
           ))}
         </div>
-        {bucket === 'all' && (
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={lanes}
-              onChange={(e) => {
-                setLanes(e.target.checked);
-                try { localStorage.setItem('cwh.lanes2', e.target.checked ? '1' : '0'); } catch { /* ignore */ }
-              }}
-            />
-            Swimlanes
-          </label>
+        <Pop label="Filter" badge={nFilters}>
+          <div className="filters" role="group" aria-label="Filters">
+            <select aria-label="Filter by analyst" value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })}>
+              <option value="">All analysts</option>
+              <option value="__none">No owner</option>
+              {ownerOpts.map((p) => (
+                <option key={p.username} value={p.username}>{p.name}</option>
+              ))}
+            </select>
+            <select aria-label="Filter by priority" value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })}>
+              <option value="">All priorities</option>
+              {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+            </select>
+            <select aria-label="Filter by system" value={f.system} onChange={(e) => setF({ ...f, system: e.target.value })}>
+              <option value="">All systems</option>
+              {cfg.systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <select aria-label="Filter by source" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}>
+              <option value="">All sources</option>
+              <option value="SD">Service Desk</option>
+              <option value="Wrike">Wrike</option>
+              <option value="Hub">Hub</option>
+            </select>
+            <PlatformSwitch counts={platformCounts(hubState, (i) => i.column !== 'Done' && !i.sourceClosed)} />
+          </div>
+        </Pop>
+        {nFilters > 0 && <button className="btn sm ghost" onClick={() => setF(NO_FILTERS)}>Clear filters</button>}
+        <Pop label="View">
+          <div className="pop-rows">
+            <div className="seg card-mode" role="radiogroup" aria-label="Card detail">
+              <button role="radio" aria-checked={cardMode === 'simple'} onClick={() => setCardMode('simple')} title="Title, priority, owner and the one thing that matters most">Simple</button>
+              <button role="radio" aria-checked={cardMode === 'detailed'} onClick={() => setCardMode('detailed')} title="Every detail on the card">Detailed</button>
+            </div>
+            {bucket === 'all' && (
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={lanes}
+                  onChange={(e) => {
+                    setLanes(e.target.checked);
+                    try { localStorage.setItem('cwh.lanes2', e.target.checked ? '1' : '0'); } catch { /* ignore */ }
+                  }}
+                />
+                Swimlanes
+              </label>
+            )}
+            <label className="toggle">
+              <input type="checkbox" checked={showQuiet} onChange={(e) => setQuiet(e.target.checked)} />
+              Show quiet work (untouched {QUIET_DAYS}+ days)
+            </label>
+            <label className="toggle">
+              <input type="checkbox" checked={doneOpen} onChange={(e) => setDone(e.target.checked)} />
+              Show Done (last {DONE_DAYS} days)
+            </label>
+          </div>
+        </Pop>
+        <div className="board-needs" role="group" aria-label="Needs you">
+          {grader && intakeCount > 0 && <button className="chip need" onClick={() => go('triage')} title="New work waiting to be graded">{intakeCount} to grade</button>}
+          {ack.length > 0 && <button className="chip need" onClick={() => go('list', 'ack')} title={role === 'analyst' ? 'Assigned to you, not yet acknowledged' : 'Assigned but not acknowledged by the owner'}>{ack.length} not acknowledged</button>}
+          {unowned.length > 0 && <button className="chip need" onClick={() => go('list', 'noowner')} title="Graded work nobody owns">{unowned.length} no owner</button>}
+          {closeable.length > 0 && <button className="chip need" onClick={() => go('list', 'close')} title="Resolved in Service Desk, or all tasks done">{closeable.length} ready to close</button>}
+        </div>
+        <span className="grow" />
+        {quiet.size > 0 && (
+          <button className="chip quiet-chip" data-testid="board-quiet" aria-pressed={showQuiet} onClick={() => setQuiet(!showQuiet)} title={`Not started, nothing has happened for ${QUIET_DAYS} days, and not P1 or P2. Work through them on Catch-up.`}>
+            {showQuiet ? `Hide ${quiet.size} quiet` : `${quiet.size} quiet hidden`}
+          </button>
         )}
-        <div className="seg card-mode" role="radiogroup" aria-label="Card detail">
-          <button role="radio" aria-checked={cardMode === 'simple'} onClick={() => setCardMode('simple')} title="Title, priority, owner and the one thing that matters most">Simple</button>
-          <button role="radio" aria-checked={cardMode === 'detailed'} onClick={() => setCardMode('detailed')} title="Every detail on the card">Detailed</button>
-        </div>
-        <div className="filters" role="group" aria-label="Filters">
-          <select aria-label="Filter by analyst" value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })}>
-            <option value="">All analysts</option>
-            <option value="__none">No owner</option>
-            {ownerOpts.map((p) => (
-              <option key={p.username} value={p.username}>{p.name}</option>
-            ))}
-          </select>
-          <select aria-label="Filter by priority" value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })}>
-            <option value="">All priorities</option>
-            {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
-          </select>
-          <select aria-label="Filter by system" value={f.system} onChange={(e) => setF({ ...f, system: e.target.value })}>
-            <option value="">All systems</option>
-            {cfg.systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <select aria-label="Filter by source" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}>
-            <option value="">All sources</option>
-            <option value="SD">Service Desk</option>
-            <option value="Wrike">Wrike</option>
-            <option value="Hub">Hub</option>
-          </select>
-          {(f.owner || f.priority || f.system || f.source) && (
-            <button className="btn sm ghost" onClick={() => setF(NO_FILTERS)}>Clear filters</button>
-          )}
-        </div>
+        {!readOnly && (
+          <button className="btn primary" onClick={() => openNew()}>
+            <Icon name="plus" /> New work
+          </button>
+        )}
       </div>
 
-      {intakeCount > 0 && (
-        <button className="intake-pill" onClick={() => go('triage')}>
-          <Icon name="inbox" />
-          <strong>Intake</strong>
-          <span className="count">{intakeCount}</span>
-          <span className="muted">waiting to be graded</span>
-          <span className="go">Open Intake →</span>
-        </button>
-      )}
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onStart} onDragOver={onOver} onDragEnd={onEnd} onDragCancel={() => { setActive(undefined); setOverCell(undefined); }}>
         <div className="board-colpick" role="group" aria-label="Column to show">
           {BOARD_COLS.map((c) => (
@@ -301,9 +341,9 @@ export function Board() {
             </button>
           ))}
         </div>
-        <div className="board-scroll">
-          <div className="board" role="presentation">
-            {BOARD_COLS.map((c) => (
+        <div className={`board-scroll ${swim ? 'swim' : ''}`}>
+          <div className={`${boardCls} heads`} role="presentation">
+            {BOARD_COLS.map((c) => c === 'Done' && !doneOpen ? <div key={c} className={`col-head rail ${c !== phoneCol ? 'phone-hide' : ''}`} /> : (
               <div key={c} className={`col-head ${c !== phoneCol ? 'phone-hide' : ''}`}>
                 {COLUMN_LABEL[c]}
                 <span className="n">{visible.filter((i) => i.column === c && (bucket === 'all' || i.bucket === bucket)).length}</span>
@@ -313,12 +353,12 @@ export function Board() {
                     {bucketLimit !== undefined ? ` / ${bucketLimit}` : ` / ${analysts(cfg).reduce((s, p) => s + (p.wipLimit ?? cfg.defaultWipLimit), 0)}`}
                   </span>
                 )}
-                {c === 'Done' && <span className="wip small muted">last {DONE_DAYS} days</span>}
+                {c === 'Done' && <button className="wip linkish small" onClick={() => setDone(false)} title={`Closed in the last ${DONE_DAYS} days. Click to tuck this column away.`}>Hide</button>}
               </div>
             ))}
           </div>
           {swim ? (
-            <div className="board">
+            <div className={boardCls}>
               {BUCKETS.map((b, k) => (
                 <Fragment key={b}>
                   <div className="lane-head" style={{ gridColumn: '1 / -1', gridRow: k * 2 + 1, marginTop: k ? 10 : 0 }}>
@@ -327,16 +367,16 @@ export function Board() {
                   </div>
                   {BOARD_COLS.map((c, n) => (
                     <div key={c} className={`lane-slot ${c !== phoneCol ? 'phone-hide' : ''}`} style={{ gridColumn: n + 1, gridRow: k * 2 + 2 }}>
-                      <Cell lane={b} col={c} items={cellItemsFor(b, c)} readOnly={readOnly} highlight={overCell === cellId(b, c) ? 'ok' : undefined} />
+                      <Cell lane={b} col={c} items={cellItemsFor(b, c)} readOnly={readOnly} dragging={!!active} rail={c === 'Done' && !doneOpen} onOpenRail={() => setDone(true)} highlight={overCell === cellId(b, c) ? 'ok' : undefined} />
                     </div>
                   ))}
                 </Fragment>
               ))}
             </div>
           ) : (
-            <div className="board flat">
+            <div className={`${boardCls} flat`}>
               {cells.map(([lane, c]) => (
-                <Cell key={c} lane={lane} col={c} items={cellItemsFor(lane, c)} readOnly={readOnly} hide={c !== phoneCol} highlight={overCell === cellId(lane, c) ? 'ok' : undefined} />
+                <Cell key={c} lane={lane} col={c} items={cellItemsFor(lane, c)} readOnly={readOnly} hide={c !== phoneCol} dragging={!!active} rail={c === 'Done' && !doneOpen} onOpenRail={() => setDone(true)} highlight={overCell === cellId(lane, c) ? 'ok' : undefined} />
               ))}
             </div>
           )}

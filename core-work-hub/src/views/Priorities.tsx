@@ -64,25 +64,12 @@ export function Priorities() {
     if (await commit([{ type: 'rank.normalize', data: { bucket: c.bucket, column: col, order: order.map((i) => i.id) } }])) toast(`${BUCKET_LABEL[c.bucket]} ${COLUMN_LABEL[col]} re-ranked by priority.`);
   };
 
-  const counts = Object.fromEntries(PRIORITIES.map((p) => [p, items.filter((i) => i.priority === p).length]));
-
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>Priorities</h1>
-          <div className="sub">Every open item, highest priority first. Spot conflicts and shift priorities in one place.</div>
         </div>
-      </div>
-
-      <div className="pri-summary" role="list" aria-label="Open items by priority">
-        {PRIORITIES.map((p) => (
-          <a key={p} role="listitem" className={`pri-tile ${p.toLowerCase()}`} href={`#pri-${p}`}>
-            <span className={`chip ${p.toLowerCase()}`}>{p}</span>
-            <strong>{counts[p]}</strong>
-            <span className="small muted">{PRI_NOTE[p]}</span>
-          </a>
-        ))}
       </div>
 
       {forced.length > 0 && (
@@ -139,7 +126,7 @@ export function Priorities() {
         </section>
       )}
 
-      <div className="toolbar">
+      <div className="toolbar pri-toolbar">
         <div className="seg" role="group" aria-label="Bucket">
           <button aria-pressed={bucket === ''} onClick={() => setBucket('')}>All</button>
           {BUCKETS.map((b) => (
@@ -174,7 +161,7 @@ export function Priorities() {
                 <table className="table pri-table">
                   <thead>
                     <tr>
-                      <th>Item</th><th>Where</th><th>Owner</th><th className="num">Score</th><th className="num">Age</th><th>Next update</th>
+                      <th>Item</th><th>Where</th><th>Owner</th><th className="num">Age</th><th>Next update</th>
                       <th>{canEdit ? 'Change priority' : 'Priority'}</th>
                     </tr>
                   </thead>
@@ -185,12 +172,12 @@ export function Priorities() {
                       return (
                         <tr key={i.id}>
                           <td>
-                            <div className="row" style={{ gap: 6 }}>
+                            <div className="row pri-item">
                               <BucketDot b={i.bucket} />
                               <SourceBadge item={i} />
+                              <button className="linkish pri-title" onClick={() => openItem(i.id)} title={i.title}>{i.title}</button>
                               {h && <span className={`chip ${h.kind === 'stale' ? 'warn' : 'src'}`}>{h.kind === 'hold' ? 'On hold' : h.kind === 'stale' ? 'Stalled' : 'Waiting'} {h.days}d</span>}
                             </div>
-                            <button className="linkish strong" onClick={() => openItem(i.id)}>{i.title}</button>
                           </td>
                           <td>{COLUMN_LABEL[i.column]}{i.rank ? ` #${i.rank}` : ''}</td>
                           <td>
@@ -200,19 +187,18 @@ export function Priorities() {
                               {off && <span className="chip bad">Off</span>}
                             </div>
                           </td>
-                          <td className="num">{i.score ?? ''}</td>
                           <td className="num">{daysBetween(i.created)}d</td>
                           <td className={isOverdue(i) ? 'danger-text' : ''}>{i.next_update_due ? `${isOverdue(i) ? 'Overdue · ' : ''}${fmtShortDate(i.next_update_due)}` : '—'}</td>
                           <td>
                             {i.expedite ? (
                               <span className="chip forced">FORCED P1</span>
                             ) : canEdit ? (
-                              <div className="row" style={{ gap: 6 }}>
-                                <div className="pick pri-pick" role="radiogroup" aria-label={`Priority for ${i.title}`}>
-                                  {PRIORITIES.map((x) => (
-                                    <button key={x} role="radio" aria-checked={i.priority === x} onClick={() => i.priority !== x && setChange({ item: i, to: x })}>{x}</button>
-                                  ))}
-                                </div>
+                              <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                                <PriorityChip p={i.priority} />
+                                <select className="pri-pick" aria-label={`Change priority for ${i.title}`} value="" onChange={(e) => e.target.value && setChange({ item: i, to: e.target.value as Priority })}>
+                                  <option value="">Change…</option>
+                                  {PRIORITIES.filter((x) => x !== i.priority).map((x) => <option key={x} value={x}>{x} · {PRI_NOTE[x]}</option>)}
+                                </select>
                                 {role === 'manager' && (
                                   <button className="btn sm ghost" aria-label={`Force ${i.title} to the top`} title="Force to the top (leadership request)" onClick={() => setForcing(i)}>
                                     <Icon name="flag" size={14} />

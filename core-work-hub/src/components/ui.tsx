@@ -132,30 +132,89 @@ export function ListInput({ value, onChange, ...rest }: { value: string[]; onCha
 }
 
 // ---------------------------------------------------------------- modal on native <dialog> (focus trap + Esc for free)
+const FIELD = 'textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=file])';
+// (checkVisibility also says no for anything inside a closed <details>, which still has a box in Chrome.)
+const usable = (e: HTMLElement) => !(e as HTMLInputElement).disabled && !(e as HTMLInputElement).readOnly && e.getClientRects().length > 0 && (e.checkVisibility?.() ?? true);
+
+/** Where typing should land when a dialog opens: the marked control, else its first field, else the dialog itself
+ *  (never the close button or a link, where Enter would close it or open another tab). */
+function focusStart(d: HTMLDialogElement, drawer?: boolean) {
+  const own = (sel: string, root: ParentNode | null) => (root ? [...root.querySelectorAll<HTMLElement>(sel)].filter((e) => e.closest('dialog') === d && usable(e)) : []);
+  const marked = own('[data-autofocus]', d)[0];
+  const first = marked ?? (drawer ? undefined : own(FIELD, d.querySelector(':scope > .modal-body'))[0]);
+  (first ?? d).focus({ preventScroll: !first });
+  if (marked instanceof HTMLTextAreaElement || marked instanceof HTMLInputElement) {
+    // data-autofocus="<text>" selects that text (a placeholder to type over).
+    const token = marked.dataset.autofocus;
+    const at = token ? marked.value.indexOf(token) : -1;
+    if (at >= 0) marked.setSelectionRange(at, at + token!.length);
+  }
+}
+
 export function Modal({ open, onClose, title, children, footer, drawer, labelledBy }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; drawer?: boolean; labelledBy?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const idRef = useRef(labelledBy ?? 'dlg-' + Math.random().toString(36).slice(2));
   const downOutside = useRef(false);
+  // What had focus before the dialog opened gets it back when it closes.
+  const before = useRef<HTMLElement | null>(null);
+  const giveBack = () => {
+    const el = before.current;
+    before.current = null;
+    if (el?.isConnected) el.focus({ preventScroll: true });
+  };
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
+    if (open && !d.open) {
+      before.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+      d.showModal();
+      focusStart(d, drawer);
+    }
+    if (!open && d.open) {
+      d.close();
+      giveBack();
+    }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => giveBack, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <dialog
       ref={ref}
       className={`modal ${drawer ? 'drawer' : ''}`}
       aria-labelledby={idRef.current}
-      onClose={onClose}
+      tabIndex={-1}
+      // A dialog opened from inside this one (the drawer's dialogs) sends its own close and cancel up through here:
+      // those are its, not ours.
+      onClose={(e) => { if (e.target === e.currentTarget) onClose(); }}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}
       // Clicking outside closes it, but only a real click out there: selecting text and letting go of the mouse
       // outside the box used to close the dialog and lose what was typed.
       onMouseDown={(e) => { downOutside.current = e.target === ref.current; }}
-      onClick={(e) => e.target === ref.current && downOutside.current && onClose()}
+      onClick={(e) => {
+        if (e.target !== ref.current || !downOutside.current) return;
+        // The message at the top of the screen sits outside the dialog, so a click on it lands here: that click
+        // dismisses the message, it doesn't close the dialog.
+        if (dismissToastAt(e.clientX, e.clientY)) return;
+        onClose();
+      }}
+      // Keyboard: Ctrl+Enter anywhere, or Enter in a one-line box, presses the dialog's main button.
+      onKeyDown={(e) => {
+        if (drawer || e.key !== 'Enter' || e.defaultPrevented || e.nativeEvent.isComposing || e.shiftKey || e.altKey) return;
+        const t = e.target as HTMLElement;
+        const d = e.currentTarget;
+        if (t.closest('dialog') !== d) return;
+        if (t.getAttribute('aria-expanded') === 'true') return; // a suggestion list is open: Enter picks from it
+        if (!(e.ctrlKey || e.metaKey)) {
+          if (!(t instanceof HTMLInputElement) || !t.matches(FIELD) || t.list || t.getAttribute('role') === 'combobox' || !t.closest('.modal-body')) return;
+        }
+        const main = d.querySelector<HTMLButtonElement>(':scope > .modal-foot .btn.primary:not(:disabled)');
+        if (!main) return;
+        e.preventDefault();
+        main.click();
+      }}
     >
       {open && (
         <>
@@ -262,6 +321,16 @@ export function Tip({ content, children, className, place = 'top', label }: { co
 
 // ---------------------------------------------------------------- toast
 let pushToast: ((s: string) => void) | undefined;
+let toastBox: (() => { el: HTMLElement | null; hide: () => void }) | undefined;
+/** Was that click on the message? Then it's gone. (An open dialog makes the rest of the page, the message
+ *  included, unclickable, so the dialog asks.) */
+function dismissToastAt(x: number, y: number) {
+  const t = toastBox?.();
+  const r = t?.el && !t.el.hidden ? t.el.getBoundingClientRect() : undefined;
+  if (!t || !r || !r.width || x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
+  t.hide();
+  return true;
+}
 export const toast = (s: string) => pushToast?.(s);
 
 /**
@@ -308,16 +377,19 @@ export function Toaster() {
     pushToast = (s) => {
       setMsg(s);
       clearTimeout(t);
-      // Long enough to read: a short "Saved." goes quickly, a sentence with instructions stays up to 15 seconds.
-      t = setTimeout(() => setMsg(undefined), Math.min(15000, Math.max(3500, 1500 + s.length * 60)));
+      // Long enough to read: a short "Saved." goes quickly, a sentence with instructions stays up to 8 seconds.
+      t = setTimeout(() => setMsg(undefined), Math.min(8000, Math.max(3500, 1500 + s.length * 60)));
     };
+    toastBox = () => ({ el: pop.current, hide: () => setMsg(undefined) });
     return () => {
       pushToast = undefined;
+      toastBox = undefined;
     };
   }, []);
   return (
     <div role="status" aria-live="polite">
-      <div ref={pop} className="toast" popover="manual" hidden={!msg}>{msg}</div>
+      {/* Click it away: the message is a note, not something to wait out. */}
+      <div ref={pop} className="toast" popover="manual" hidden={!msg} onClick={() => setMsg(undefined)} title="Click to dismiss">{msg}</div>
     </div>
   );
 }

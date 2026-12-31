@@ -2,6 +2,8 @@
 const { chromium } = require('playwright');
 const file = 'file://' + require('path').resolve(__dirname, '../../dist/index.html');
 const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
+// Sections of the ticket drawer are folded by default: open one before looking inside it.
+const fold = async (pg, id) => { await pg.waitForSelector(`dialog[open] details[data-fold="${id}"]`, { state: 'attached' }); const s = pg.locator(`dialog[open] details[data-fold="${id}"]:not([open]) > summary`); if (await s.count()) await s.first().click(); };
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1440, height: 1100 } });
@@ -15,6 +17,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await w.getByRole('button', { name: /Everything else you own/ }).click(); 
   const title = (await w.locator('section[aria-labelledby="mw-all-h"] .mw-title').first().innerText()).trim();
   await w.locator('section[aria-labelledby="mw-all-h"] .mw-title').first().click();
+  await fold(w, 'help');
   await w.waitForSelector('dialog[open] .ask-section');
   await w.getByRole('button', { name: 'Ask a teammate' }).click();
   await w.getByRole('radio', { name: 'Second look' }).click();

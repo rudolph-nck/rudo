@@ -1,5 +1,5 @@
 // My work: a personal dashboard. What needs focus now, the line-up, and the same work by status or by due date.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlatformSwitch, usePlatformState } from '../components/Platform';
 import { myRoom } from '../model/pickup';
 import { sprintAt } from '../model/sprints';
@@ -18,6 +18,7 @@ import { GettingStarted } from '../components/Welcome';
 import { AwayButton, FocusButton, InterruptTally } from '../components/Wellbeing';
 import { PausedToTell } from '../components/PriorityAlert';
 import { MyCloseOuts } from '../components/CloseOut';
+import { closeOutList } from '../model/closeout';
 import { MyDirectives } from '../components/Directives';
 import { isOn } from '../model/features';
 import { LogUpdateDialog } from '../components/Comm';
@@ -46,7 +47,6 @@ const pref = <T extends string>(k: string, d: T): T => {
 const save = (k: string, v: string) => { try { localStorage.setItem('cwh.mine.' + k, v); } catch { /* ignore */ } };
 
 const greeting = (d: Date) => (d.getHours() < 12 ? 'Good morning' : d.getHours() < 17 ? 'Good afternoon' : 'Good evening');
-const longDate = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
 function dueText(x: MyItem, now: Date) {
   if (!x.due) return '—';
@@ -95,9 +95,29 @@ export function MyWork() {
   const [logging, setLogging] = useState<WorkItem | null>(null);
   const [handing, setHanding] = useState<WorkItem | null>(null);
   const [howOpen, setHowOpen] = useState(false);
-  const { go } = useNav();
+  const { go, param } = useNav();
+  // Arriving from a "Needs you" tile: go straight to that section.
+  useEffect(() => {
+    const id = param === 'approvals' ? 'mw-appr-h' : param === 'asks' ? 'mw-asks-h' : undefined;
+    if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 150);
+  }, [param]);
   // Folded in from Notifications: what requesters are waiting on from this person (the bell counts the same).
-  const waiting = useMemo(() => noticesFor(state, me, now).filter((n) => n.role !== 'manager' || n.status.level === 'manager'), [state, me, now]);
+  // Left out when the same ticket is already a row above (Now / Up next / Waiting on others) or in Ready to close.
+  const waiting = useMemo(() => {
+    const shown = new Set([...plan.now, ...plan.next, ...plan.parked].map((x) => x.item.id));
+    for (const r of closeOutList(state, now)) if (r.ready && r.item.owner === me) shown.add(r.item.id);
+    return noticesFor(state, me, now).filter((n) => (n.role !== 'manager' || n.status.level === 'manager') && !shown.has(n.item.id));
+  }, [state, me, now, plan]);
+  // Needs attention but folded away under "Everything else you own": said on the fold so the count adds up.
+  const foldedFocus = plan.later.filter((x) => x.focus).length;
+  // Picking a tile (or opening the fold) brings the list it changes into view.
+  const allRef = useRef<HTMLElement>(null);
+  const [jump, setJump] = useState(0);
+  useEffect(() => {
+    if (!jump) return;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    allRef.current?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+  }, [jump]);
   const pointsOn = isOn(cfg, 'pandahq');
   const { viewAs } = useHub();
   const today = todayISO(now);
@@ -119,6 +139,8 @@ export function MyWork() {
   const nextShift = shifts.find((s) => s.analyst === me && s !== supportNow && shiftEndAt(cfg, s) > now);
   // Teammates out today (not me), so nobody waits on someone who isn't there. Shown here instead of a badge on Team.
   const outNow = (cfg.timeOff ?? []).filter((t) => t.username !== me && t.from <= today && today <= t.to).sort((a, b) => a.to.localeCompare(b.to));
+  const outLine = (t: (typeof outNow)[number]) =>
+    `${findPerson(cfg, t.username)?.name ?? t.username} until ${t.to === today ? 'end of today' : fmtShortDate(t.to)}${t.cover ? ` (${t.cover === me ? 'you’re covering' : `${findPerson(cfg, t.cover)?.name ?? t.cover} covering`})` : ''}`;
   const myOff = (cfg.timeOff ?? []).filter((t) => t.username === me && t.to >= today).sort((a, b) => a.from.localeCompare(b.from));
   const monday = addDays(today, -((now.getDay() + 6) % 7));
   const cap = capacityFor(cfg, me, monday);
@@ -132,10 +154,12 @@ export function MyWork() {
 
   // One main action per row (the most useful next step) plus a "…" menu with everything else, so nothing needs
   // the drawer: start, finish, park, log an update, open the source.
-  const primary = (x: MyItem) => {
+  const primary = (x: MyItem): { label: string; menu?: string; run: () => void; cls: string } | undefined => {
     const i = x.item;
     if (x.reasons.some((r) => r.key === 'ack')) return { label: 'Acknowledge', run: () => void ack(i), cls: 'primary' };
-    if (x.reasons.some((r) => r.key === 'comm' || r.key === 'commSoon')) return { label: 'Log update', run: () => setLogging(i), cls: '' };
+    // A late update comes first; one that's only due soon doesn't hide the card's own next step (it stays in the menu).
+    if (x.reasons.some((r) => r.key === 'comm' || (r.key === 'commSoon' && i.column !== 'Doing'))) return { label: 'Log update', run: () => setLogging(i), cls: '' };
+    if (i.column === 'Doing') return { label: 'Done', menu: 'Mark done', run: () => void requestMove(i, 'Done'), cls: '' };
     if ((i.column === 'To Do' || i.column === 'Ready') && !i.statusDriven) return { label: 'Start', run: () => void requestMove(i, 'Doing'), cls: '' };
     if (i.column === 'Waiting' || i.column === 'On Hold') return { label: 'Resume', run: () => void requestMove(i, 'Doing'), cls: '' };
     return undefined;
@@ -145,17 +169,18 @@ export function MyWork() {
     const i = x.item;
     const p = primary(x);
     const more: { label: string; run: () => void }[] = [];
-    const add = (label: string, run: () => void) => { if (label !== p?.label) more.push({ label, run }); };
+    const add = (label: string, run: () => void) => { if (label !== p?.label && label !== p?.menu) more.push({ label, run }); };
     if (i.column !== 'Doing' && i.column !== 'Done') add('Start', () => void requestMove(i, 'Doing'));
     add('Log update', () => setLogging(i));
     if (i.column !== 'Done') add('Mark done', () => void requestMove(i, 'Done'));
     if (i.column !== 'Waiting') add('Waiting on someone', () => void requestMove(i, 'Waiting'));
     if (i.column !== 'On Hold') add('Put on hold', () => void requestMove(i, 'On Hold'));
+    if (i.column === 'Doing') add('Put back in Up next', () => void requestMove(i, 'To Do'));
     if (i.column !== 'Done') add('Hand off…', () => setHanding(i));
     if (i.source_url) add(`Open in ${i.source === 'SD' ? 'Service Desk' : i.source}`, () => openLink(i.source_url!));
     return (
       <div className="mw-acts">
-        {p && <button className={`btn sm ${p.cls}`} onClick={p.run}>{p.label}</button>}
+        {p && <button className={`btn sm ${p.cls}`} onClick={p.run} aria-label={`${p.menu ?? p.label}: ${i.title}`}>{p.label}</button>}
         <MoveMenu item={i} actions={more} />
       </div>
     );
@@ -202,45 +227,28 @@ export function MyWork() {
     <div className="page my-work">
       <div className="page-head">
         <div className="grow">
-          <div className="eyebrow">{longDate(now)}</div>
           <h1>{greeting(now)}, {meP?.name?.split(' ')[0] ?? me}</h1>
-          <div className="sub">
-            {w.focus.length
-              ? `${w.focus.length} ${w.focus.length === 1 ? 'thing needs' : 'things need'} your attention first. Start at the top of your line-up.`
-              : w.open.length
-                ? 'Nothing urgent. Work your line-up from the top.'
-                : 'Your plate is clear. Pick something up from the Board.'}
-          </div>
+          {!w.focus.length && (
+            <div className="sub">{w.open.length ? 'Nothing urgent. Work your line-up from the top.' : 'Your plate is clear. Pick something up from the Board.'}</div>
+          )}
           <div className="mw-context">
             <PlatformSwitch />
             <SprintChip />
+            {outNow.length > 0 && (
+              <span className="chip src" data-testid="out-today" title={outNow.map(outLine).join(' · ')}>
+                <Icon name="calendar" size={14} /> Out today: {outNow.length <= 2 ? outNow.map(outLine).join(' · ') : outNow.map((t) => findPerson(cfg, t.username)?.name ?? t.username).join(', ')}
+              </span>
+            )}
             {role !== 'manager' && !viewAs && freeHours >= 2 && <button className="chip ok" data-testid="pickup-nudge" onClick={() => go('sprint')}>{Math.floor(freeHours)}h of project time free this sprint · Pick up work →</button>}
-            {onNow && <span className="chip warn"><Icon name="clock" size={14} /> On support until {fmtShiftEnd(cfg, onNow)}: projects pause</span>}
+            {onNow && (viewAs
+              ? <span className="chip warn"><Icon name="clock" size={14} /> On support until {fmtShiftEnd(cfg, onNow)}: projects pause</span>
+              : <button className="chip warn" data-testid="on-support" title="New requests come to you first, and your projects wait. Open Intake." onClick={() => go('triage')}><Icon name="clock" size={14} /> You’re on support until {fmtShiftEnd(cfg, onNow)} · Open Intake →</button>)}
             {myOff[0] && <span className="chip src"><Icon name="calendar" size={14} /> Off {fmtShortDate(myOff[0].from)}{myOff[0].to !== myOff[0].from ? `–${fmtShortDate(myOff[0].to)}` : ''}</span>}
             {meP?.level && <span className="chip src">{LEVEL_LABEL[meP.level]} · {cap.label === LEVEL_LABEL[meP.level] ? 'normal week' : cap.label}</span>}
             {w.doing > w.wipLimit && isOn(cfg, 'wip') && <span className="chip bad">Over your WIP limit: {w.doing} of {w.wipLimit} in Doing</span>}
           </div>
-          {!viewAs && (onNow ? (
-            <div className="focus-fence on-support"><Icon name="inbox" size={16} /> <span>You’re on support until <strong>{fmtShiftEnd(cfg, onNow)}</strong>: new requests come to you first, and your projects wait.</span> <button className="linkish" onClick={() => go('triage')}>Open Intake →</button></div>
-          ) : supportNow ? (
-            <div className="focus-fence"><Icon name="clock" size={16} /> <span><strong>{findPerson(cfg, supportNow.analyst)?.name ?? supportNow.analyst}</strong> is on support{supportNow.to ? ` until ${fmtShiftEnd(cfg, supportNow)}` : ''}. Point Teams pings and walk-ups to them; your time is for your own work.</span></div>
-          ) : null)}
-          {outNow.length > 0 && (
-            <div className="focus-fence out-today" data-testid="out-today">
-              <Icon name="calendar" size={16} />
-              <span>
-                <strong>Out today:</strong>{' '}
-                {outNow.map((t, k) => (
-                  <span key={t.id}>
-                    {k > 0 && ' · '}
-                    <strong>{findPerson(cfg, t.username)?.name ?? t.username}</strong> until {t.to === today ? 'end of today' : fmtShortDate(t.to)}
-                    {t.cover && <> ({t.cover === me ? <strong>you’re covering</strong> : `${findPerson(cfg, t.cover)?.name ?? t.cover} covering`})</>}
-                  </span>
-                ))}
-              </span>
-            </div>
-          )}
         </div>
+        <div className="mw-head-acts">
         <UpdatesRing />
         {!readOnly && (
           <div className="topbar-actions">
@@ -249,21 +257,6 @@ export function MyWork() {
             <button className="btn primary" onClick={() => openNew()}><Icon name="plus" /> New work</button>
           </div>
         )}
-      </div>
-
-      <div className="mw-tiles compact" role="group" aria-label="Show">
-        {tiles.map(([f, label, n, tone, sub]) => (
-          <button key={f} className={`mw-tile ${tone}`} aria-pressed={filter === f} onClick={() => { setFilter(filter === f && f !== 'all' ? 'all' : f); setShowAll(true); }}>
-            <span className="t">{label}</span>
-            <span className="n">{n}</span>
-            <span className="d">{sub}</span>
-          </button>
-        ))}
-        <div className="mw-tile static good">
-          <span className="t">Closed this week</span>
-          <span className="n">{standing?.closes ?? 0}{doneToday > 0 && <span className="mw-today"> · {doneToday} today</span>}</span>
-          <span className="d">{standing?.closes ? 'Nice work' : 'Your closes show here'}</span>
-          {pointsOn && <button className="linkish small mw-how" onClick={() => setHowOpen(true)}>How points work</button>}
         </div>
       </div>
 
@@ -290,12 +283,27 @@ export function MyWork() {
               </>
             )}
             <div className="mw-fold">
-              <button className="linkish" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+              <button className="linkish" aria-expanded={showAll} onClick={() => { if (!showAll) setJump((k) => k + 1); setShowAll(!showAll); }}>
                 {showAll ? 'Hide the rest' : `Everything else you own (${plan.later.length})`}
               </button>
-                          </div>
+              {!showAll && foldedFocus > 0 && <span className="small muted"> · {foldedFocus} {foldedFocus === 1 ? 'needs' : 'need'} attention</span>}
+            </div>
           </section>
-<div className="mw-needs">
+{/* Counts, and filters for the full list below (picking one scrolls to it). */}
+          <div className="mw-tiles compact" role="group" aria-label="Show">
+            {tiles.map(([f, label, n, tone, sub]) => (
+              <button key={f} className={`mw-tile ${tone}`} aria-pressed={filter === f} title={sub} onClick={() => { setFilter(filter === f && f !== 'all' ? 'all' : f); setShowAll(true); setJump((k) => k + 1); }}>
+                <span className="t">{label}</span>
+                <span className="n">{n}</span>
+              </button>
+            ))}
+            <div className="mw-tile static good">
+              <span className="t">Closed this week</span>
+              <span className="n">{standing?.closes ?? 0}{doneToday > 0 && <span className="mw-today"> · {doneToday} today</span>}</span>
+              {pointsOn && <button className="linkish small mw-how" onClick={() => setHowOpen(true)}>How points work</button>}
+            </div>
+          </div>
+          <div className="mw-needs">
           {!readOnly && <SdConnectNudge />}
           <PausedToTell />
           <MyDirectives />
@@ -323,7 +331,7 @@ export function MyWork() {
           )}
           </div>
 
-          {showAll && <section className="panel mw-panel" aria-labelledby="mw-all-h">
+          {showAll && <section ref={allRef} className="panel mw-panel mw-all" aria-labelledby="mw-all-h">
             <div className="mw-panel-head wrap">
               <h2 id="mw-all-h">{filter === 'focus' ? 'Needs focus' : filter === 'week' ? 'Due this week' : filter === 'ack' ? 'To acknowledge' : 'My line-up'}</h2>
               {filter !== 'all' && <button className="btn sm ghost" onClick={() => setFilter('all')}>Show all</button>}
@@ -351,8 +359,10 @@ export function MyWork() {
 
             {mode === 'board' && (
               <div className="mw-board">
+                {!shown.length && <div className="mw-empty muted">Nothing matches.</div>}
                 {BOARD_COLS.map((c) => {
                   const col = shown.filter((x) => x.item.column === c);
+                  if (!col.length) return null;
                   return (
                     <div key={c} className="mw-bcol" aria-label={COLUMN_LABEL[c]}>
                       <div className="mw-bhead">{COLUMN_LABEL[c]} <span className="muted">{col.length}</span></div>
@@ -364,7 +374,6 @@ export function MyWork() {
                           <span className="small muted">{dueText(x, now)}</span>
                         </button>
                       ))}
-                      {!col.length && <div className="mw-bempty">—</div>}
                     </div>
                   );
                 })}
@@ -413,11 +422,7 @@ export function MyWork() {
         </div>
 
         <aside className="mw-rail" aria-label="My week">
-          <GettingStarted />
-          {isOn(cfg, 'todos') && <MyTodos />}
-          {isOn(cfg, 'todos') && <ScratchNotes />}
-          <InterruptTally />
-          <section className="panel mw-card">
+          <section className="panel mw-card mw-time">
             <h2>Time this week</h2>
             <div className="small muted">{totalLogged}h logged of about {totalCap}h · {cap.label}</div>
             <div className="mw-cap">
@@ -433,9 +438,13 @@ export function MyWork() {
                 );
               })}
             </div>
-            {!readOnly && <LogTime today={today} />}
+            {!readOnly && <LogTime today={today} suggest={timeBucketFor(plan.now[0]?.item, !!onNow)} />}
           </section>
 
+          <GettingStarted />
+          {isOn(cfg, 'todos') && <MyTodos />}
+          {isOn(cfg, 'todos') && <ScratchNotes />}
+          <InterruptTally />
           <section className="panel mw-card">
             <h2>Coming up</h2>
             <ul className="mw-up">
@@ -489,10 +498,18 @@ function LoadBar({ load }: { load: Record<WorkKind, { open: number; doing: numbe
   );
 }
 
-function LogTime({ today }: { today: string }) {
+/** Where time most likely goes right now: the kind of work in Now (dispatch on a support week with nothing in Now). */
+function timeBucketFor(i: WorkItem | undefined, onSupport: boolean): TimeBucket {
+  if (!i) return onSupport ? 'dispatch' : 'owner_tickets';
+  return i.bucket === 'Project' || (!i.bucket && i.source === 'Wrike') ? 'projects' : i.bucket === 'Maintenance' ? 'maintenance' : 'owner_tickets';
+}
+
+function LogTime({ today, suggest }: { today: string; suggest: TimeBucket }) {
   const { commit } = useHub();
   const [hours, setHours] = useState('');
-  const [bucket, setBucket] = useState<TimeBucket>('owner_tickets');
+  // Follows the card in Now until the person picks a bucket themselves.
+  const [chosen, setBucket] = useState<TimeBucket>();
+  const bucket = chosen ?? suggest;
   const ok = Number(hours) > 0 && Number(hours) <= 24;
   return (
     <form className="mw-log" aria-label="Log time for today" onSubmit={async (e) => {
@@ -500,7 +517,7 @@ function LogTime({ today }: { today: string }) {
       if (!ok) return;
       if (await commit([{ type: 'time.log', data: { bucket, hours: Number(hours), date: today } }])) { setHours(''); toast('Time logged.'); }
     }}>
-      <input className="input" type="number" min={0.25} step={0.25} max={24} placeholder="Hours" aria-label="Hours" value={hours} onChange={(e) => setHours(e.target.value)} />
+      <input className="input" type="number" min={0.25} step={0.25} max={24} placeholder="Hrs" aria-label="Hours" value={hours} onChange={(e) => setHours(e.target.value)} />
       <select className="input" aria-label="Capacity bucket" value={bucket} onChange={(e) => setBucket(e.target.value as TimeBucket)}>
         {TIME_BUCKETS.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
       </select>

@@ -28,7 +28,11 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   // 1: close, left for Cathy
   const first = items.nth(0);
   const firstTitle = (await first.locator('.tk-title').innerText()).trim();
-  await first.getByRole('radio', { name: 'Close it' }).click();
+  check((await first.getByLabel(/^Decision for /).inputValue()) === 'keep' && (await first.getByRole('button').count()) === 1, 'each ticket starts on "Keep working it" with one compact choice (no row of buttons)');
+  await p.getByRole('button', { name: 'Done, rest unchanged' }).scrollIntoViewIfNeeded();
+  await first.getByLabel(/^Decision for /).selectOption('close');
+  await p.getByRole('button', { name: 'Done, rest unchanged' }).click(); await p.waitForTimeout(200);
+  check(/#\/review\/cathy$/.test(p.url()) && /isn’t saved yet/.test(await p.locator('.toast').last().innerText()), '"Done" will not drop a choice that is not saved yet');
   await first.getByRole('textbox').fill('Requester confirmed. Close with the usual resolution.');
   await first.getByRole('button', { name: /Leave it for Cathy to close/ }).click();
   await p.waitForTimeout(300);
@@ -37,8 +41,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   // 2: reassign now (recommended person is not Cathy)
   const second = items.nth(1);
   const secondTitle = (await second.locator('.tk-title').innerText()).trim();
-  await second.getByRole('radio', { name: 'Reassign' }).click();
-  const sel = second.getByRole('combobox');
+  await second.getByLabel(/^Decision for /).selectOption('reassign');
+  const sel = second.getByLabel(/^Reassign .* to$/);
   const recLabel = await sel.locator('option:checked').innerText();
   check(/recommended/.test(recLabel) && !/Cathy/.test(recLabel), `a recommended owner is picked (${recLabel})`);
   const toName = recLabel.replace(/ \(recommended\).*/, '').trim();
@@ -51,6 +55,12 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.waitForTimeout(200);
   const clip = await p.evaluate(() => navigator.clipboard.readText()).catch(() => '');
   check(clip.includes('Ticket review with Cathy') && clip.includes(firstTitle) && clip.includes('Close it'), 'Copy summary lists each decision');
+
+  const audited = async () => { await p.goto(file + '?demo&as=nick#/audit'); await p.waitForSelector('table'); const n = await p.locator('section.panel table tbody tr').count(); await p.goto(file + '?demo&as=nick#/review/cathy'); await p.waitForSelector('.review-item'); return n; };
+  const evBefore = await audited();
+  await p.getByRole('button', { name: 'Done, rest unchanged' }).click(); await p.waitForTimeout(300);
+  check(/#\/review$/.test(p.url()), '"Done, rest unchanged" ends the review');
+  check((await audited()) === evBefore, 'and records nothing for the tickets left alone');
 
   // Cathy's My work
   const c = await ctx.newPage(); c.on('pageerror', (e) => errs.push(e.message));

@@ -10,7 +10,7 @@ import { MentionTextarea } from '../components/MentionInput';
 import { teamsChatLink } from '../components/Teams';
 import { findPerson, supportNow } from '../model/logic';
 import { FEED_EMOJI, FEED_MAX } from '../model/replay';
-import { findTicket, ROOM_DRAFT, KIND_ICON, KIND_LABEL, markFeedSeen, refsMine, timeline, type Entry } from '../model/feed';
+import { findTicket, ROOM_DRAFT, KIND_LABEL, markFeedSeen, refsMine, timeline, type Entry } from '../model/feed';
 import { MANUAL_OPTIONS, SHOWN_LABEL, SHOWN_ORDER, type ManualStatus } from '../model/presence';
 import type { FeedKind, FeedPost } from '../model/types';
 import { useNow } from './Notifications';
@@ -78,8 +78,7 @@ export function TeamRoom() {
     <div className="page room" data-testid="team-room">
       <div className="page-head">
         <div className="grow">
-          <h1>Team room</h1>
-          <div className="sub">Wins, heads-ups and questions for the team, and who’s around. Posts are kept with the hub’s records (like the audit log), so keep it work-appropriate. For a conversation, use <strong>Chat in Teams</strong>.</div>
+          <h1 title="Wins, heads-ups and questions for the team, and who’s around. Posts are kept with the hub’s records (like the audit log), so keep it work-appropriate. For a conversation, use Chat in Teams.">Team room</h1>
         </div>
       </div>
       <div className="room-grid">
@@ -88,7 +87,7 @@ export function TeamRoom() {
             <div className="panel room-compose">
               <div className="room-kinds" role="radiogroup" aria-label="Kind of post">
                 {(Object.keys(KIND_LABEL) as FeedKind[]).map((k) => (
-                  <button key={k} role="radio" aria-checked={kind === k} className={`chip-btn ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{KIND_ICON[k]} {KIND_LABEL[k]}</button>
+                  <button key={k} role="radio" aria-checked={kind === k} className={`chip-btn ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{KIND_LABEL[k]}</button>
                 ))}
               </div>
               <MentionTextarea value={text} onChange={setText} onSubmit={() => void post()} rows={3} ariaLabel="Write a post" placeholder={kind === 'win' ? 'What went well? @mention who helped' : kind === 'headsup' ? 'What should the team know? (outage, change, vendor visit…)' : kind === 'question' ? 'Ask the team…' : 'Share something with the team. @mention people'} />
@@ -104,7 +103,21 @@ export function TeamRoom() {
               <button key={k} role="radio" aria-checked={filter === k} className={`chip-btn ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>{l}</button>
             ))}
           </div>
-          {list.length === 0 && <div className="panel muted">Nothing here yet.{canPost ? ' Start it off: share a win from this week.' : ''}</div>}
+          {list.length === 0 && (
+            <div className="panel room-empty" data-testid="feed-empty">
+              {filter === 'all' ? (
+                <>
+                  <strong>No posts yet</strong>
+                  <span className="muted">{canPost ? 'Share a win, a heads-up or a question in the box above. Thank-yous sent from a ticket show up here too.' : 'Wins, heads-ups, questions and thank-yous from the team show up here.'}</span>
+                </>
+              ) : (
+                <>
+                  <strong>{filter === 'mine' ? 'Nothing from you or mentioning you yet' : `No ${filter === 'win' ? 'wins' : filter === 'headsup' ? 'heads-ups' : 'questions'} yet`}</strong>
+                  <button className="btn sm" onClick={() => setFilter('all')}>Show everything</button>
+                </>
+              )}
+            </div>
+          )}
           <ul className="feed-list">
             {list.slice(0, shown).map((e) => <li key={e.kind === 'post' ? e.post.id : 'k' + e.id}>{e.kind === 'post' ? <PostCard p={e.post} now={now} canPost={canPost} /> : <KudosCard e={e} now={now} name={name} onItem={openItem} />}</li>)}
           </ul>
@@ -124,7 +137,7 @@ function KudosCard({ e, now, name, onItem }: { e: Extract<Entry, { kind: 'kudos'
       <div className="feed-head">
         <Avatar user={e.from} config={state.config} />
         <div className="grow"><strong>{name(e.from)}</strong> <span className="muted">thanked</span> <strong>{name(e.to)}</strong><div className="small muted">{when(e.ts, now)}</div></div>
-        <span className="chip ok">🙌 Thanks</span>
+        <span className="chip ok">Thanks</span>
       </div>
       <Rich text={e.text} />
       {it && <button className="linkish small" onClick={() => onItem(it.id)}>On: {it.title}</button>}
@@ -158,7 +171,7 @@ function PostCard({ p, now, canPost }: { p: FeedPost; now: Date; canPost: boolea
       <div className="feed-head">
         <span className="pres-wrap"><Avatar user={p.by} config={cfg} /><PresenceDot p={pres[p.by]} /></span>
         <div className="grow"><strong>{name(p.by)}</strong><div className="small muted">{when(p.ts, now)}</div></div>
-        {p.kind !== 'post' && <span className={`chip kind-chip ${p.kind}`}>{KIND_ICON[p.kind]} {KIND_LABEL[p.kind]}</span>}
+        {p.kind !== 'post' && <span className={`chip kind-chip ${p.kind}`}>{KIND_LABEL[p.kind]}</span>}
         {canPost && (p.by === me || role === 'manager') && <button className="btn sm ghost" onClick={() => void remove()} aria-label="Take this post down" title="Take this post down">✕</button>}
       </div>
       <Rich text={p.text} />
@@ -209,6 +222,8 @@ export function MyStatus({ compact }: { compact?: boolean }) {
   const { realMe, viewAs } = useHub();
   const [note, setNote] = useState(mine.note ?? '');
   const [clear, setClear] = useState(0);
+  // On the Team room the editor stays shut behind the current status; the profile menu shows the choices straight away.
+  const [open, setOpen] = useState(false);
   useEffect(() => setNote(mine.note ?? ''), [mine.note]);
   if (!supported || viewAs) return null;
   const untilIso = () => {
@@ -219,19 +234,28 @@ export function MyStatus({ compact }: { compact?: boolean }) {
   };
   const pick = (m?: ManualStatus) => void setMine({ manual: m, note: mine.note, until: m || mine.note ? untilIso() ?? mine.until : undefined });
   return (
-    <div className={`my-status ${compact ? 'compact' : ''}`} data-testid="my-status">
-      <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-        <PresenceDot p={people[realMe]} size={12} />
-        <strong className="small">{people[realMe]?.label ?? 'Available'}</strong>
-        <span className="small muted grow">{mine.manual ? 'set by you' : 'automatic'}</span>
-      </div>
-      <div className="status-opts" role="radiogroup" aria-label="Your status">
+    <div className={`my-status ${compact ? 'compact' : open ? '' : 'shut'}`} data-testid="my-status">
+      {compact ? (
+        <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+          <PresenceDot p={people[realMe]} size={12} />
+          <strong className="small">{people[realMe]?.label ?? 'Available'}</strong>
+          <span className="small muted grow">{mine.manual ? 'set by you' : 'automatic'}</span>
+        </div>
+      ) : (
+        <button className="status-chip" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="status-edit" title="Change your status">
+          <PresenceDot p={people[realMe]} size={12} />
+          <strong className="small">{people[realMe]?.label ?? 'Available'}</strong>
+          <span className="small muted grow">{mine.note ? mine.note : mine.manual ? 'set by you' : 'automatic'}</span>
+          <span className="small muted">{open ? 'Done' : 'Change'}</span>
+        </button>
+      )}
+      {(compact || open) && <div className="status-opts" role="radiogroup" aria-label="Your status">
         <button role="radio" aria-checked={!mine.manual} className={`chip-btn ${!mine.manual ? 'on' : ''}`} onClick={() => pick(undefined)}>Automatic</button>
         {MANUAL_OPTIONS.map((m) => (
           <button key={m} role="radio" aria-checked={mine.manual === m} className={`chip-btn ${mine.manual === m ? 'on' : ''}`} onClick={() => pick(m)}><span className={`pres-dot pres-${m}`} aria-hidden="true" /> {SHOWN_LABEL[m]}</button>
         ))}
-      </div>
-      {!compact && (
+      </div>}
+      {!compact && open && (
         <div className="status-note">
           <input className="input" value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} placeholder="Status message, e.g. At Branch 2 until noon" aria-label="Status message" />
           <select className="input" value={clear} onChange={(e) => setClear(Number(e.target.value))} aria-label="Clear after">

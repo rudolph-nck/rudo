@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { ChartCard, StackedColumns, type Series } from '../components/charts';
 import { Icon } from '../components/ui';
-import { Stat } from './Overview';
 import { analysts, findPerson } from '../model/logic';
 import { BADGES } from '../model/fun';
 import { myStats } from '../model/mystats';
@@ -15,6 +14,10 @@ const SERIES: Series[] = [
 ];
 const fmtWeek = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const days = (n?: number) => (n === undefined ? '–' : n < 1 ? '<1' : n < 10 ? n.toFixed(1) : String(Math.round(n)));
+
+const Tile = ({ label, value, note, tone }: { label: string; value: string | number; note?: string; tone?: 'ok' }) => (
+  <div className={`mw-tile static ${tone ?? ''}`}><div className="t">{label}</div><div className="n">{value}</div>{note && <div className="d">{note}</div>}</div>
+);
 
 export function MyStats() {
   const { state, me, role } = useHub();
@@ -32,8 +35,7 @@ export function MyStats() {
     <div className="page mystats" data-testid="mystats">
       <div className="ms-head">
         <div className="grow">
-          <h1>{self ? 'My stats' : `${first}'s stats`}</h1>
-          <p className="muted small">{self ? 'Your own numbers' : `${first}'s own numbers`}, from tickets closed in the hub and Service Desk. Only you{canPick ? ' and managers' : ''} see this page{self ? '' : ` as ${first}`}.</p>
+          <h1 title={`${self ? 'Your own numbers' : `${first}'s own numbers`}, from tickets closed in the hub and Service Desk. Only you${canPick ? ' and managers' : ''} see this page${self ? '' : ` as ${first}`}.`}>{self ? 'My stats' : `${first}'s stats`}</h1>
         </div>
         {canPick && (
           <label className="small">
@@ -46,13 +48,13 @@ export function MyStats() {
         )}
       </div>
 
-      <div className="stat-grid ms-grid">
-        <Stat label="Closed this week" value={s.closed.week} />
-        <Stat label="Closed this month" value={s.closed.month} note={vsLast === undefined ? undefined : vsLast >= 0 ? `${vsLast} more than last month` : `${-vsLast} fewer than last month`} tone={vsLast !== undefined && vsLast > 0 ? 'ok' : undefined} icon={vsLast !== undefined && vsLast > 0 ? 'chart' : undefined} />
-        <Stat label="Closed this year" value={s.closed.year} note={s.p1Year || s.backlogYear ? [s.p1Year && `${s.p1Year} P1`, s.backlogYear && `${s.backlogYear} from the backlog`].filter(Boolean).join(' · ') : undefined} />
-        <Stat label="On time" value={s.onTimePct ?? '–'} unit={s.onTimePct === undefined ? undefined : '%'} note={s.recentCloses ? `of ${s.recentCloses} closed in the last 90 days` : 'nothing closed in the last 90 days'} tone={s.onTimePct !== undefined && s.onTimePct >= 90 ? 'ok' : undefined} />
-        <Stat label="Typical time to close" value={days(s.medianDays)} unit={s.medianDays === undefined ? undefined : 'days'} note="median, last 90 days" />
-        <Stat label="Points" value={s.points.month} unit="this month" note={`${s.points.year} this year`} />
+      <div className="mw-tiles compact ms-tiles">
+        {s.closed.week > 0 && <Tile label="Closed this week" value={s.closed.week} />}
+        <Tile label="Closed this month" value={s.closed.month} note={vsLast === undefined ? undefined : vsLast >= 0 ? `${vsLast} more than last month` : `${-vsLast} fewer than last month`} tone={vsLast !== undefined && vsLast > 0 ? 'ok' : undefined} />
+        {s.closed.year > 0 && <Tile label="Closed this year" value={s.closed.year} note={s.p1Year || s.backlogYear ? [s.p1Year && `${s.p1Year} P1`, s.backlogYear && `${s.backlogYear} from the backlog`].filter(Boolean).join(' · ') : undefined} />}
+        {s.onTimePct !== undefined && <Tile label="On time" value={`${s.onTimePct}%`} note={`of ${s.recentCloses} closed in the last 90 days`} tone={s.onTimePct >= 90 ? 'ok' : undefined} />}
+        {s.medianDays !== undefined && <Tile label="Typical time to close" value={`${days(s.medianDays)} days`} note="median, last 90 days" />}
+        {s.points.year > 0 && <Tile label="Points this month" value={s.points.month} note={`${s.points.year} this year`} />}
       </div>
 
       <ChartCard
@@ -72,14 +74,7 @@ export function MyStats() {
 
       <div className="ms-two">
         <section className="panel" aria-labelledby="ms-now">
-          <h2 id="ms-now"><Icon name="board" size={18} /> On {self ? 'your' : 'their'} plate now</h2>
-          <ul className="ms-list">
-            <li><strong>{s.open.total}</strong> open</li>
-            <li><strong>{s.open.doing}</strong> in Doing</li>
-            <li><strong>{s.open.waiting}</strong> waiting or on hold</li>
-            <li className={s.open.pastDue ? 'ms-warn' : undefined}><strong>{s.open.pastDue}</strong> past a due or promised-update date</li>
-          </ul>
-          <h3 className="ms-sub">Communication standard</h3>
+          <h2 id="ms-now"><Icon name="chat" size={18} /> Communication standard</h2>
           {s.comms.tracked ? (
             <ul className="ms-list">
               <li><strong>{s.comms.onTrack}</strong> of {s.comms.tracked} tickets up to date</li>

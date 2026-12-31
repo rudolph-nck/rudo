@@ -1,0 +1,101 @@
+/* Calm pass: overview. Loaded after styles.css, so rules here win at equal specificity. */
+
+/* ---- Overview: the morning glance fits the first screen */
+.ov-page { gap: 12px; }
+.ov-page .page-head { align-items: center; }
+.needs-you { padding: 10px 14px 12px; margin-bottom: 0; }
+.ny-head { margin-bottom: 8px; align-items: baseline; }
+.ny-head h2 { font-size: 16px; }
+.ny-agenda { margin-left: auto; font-weight: 600; font-size: 13.5px; min-height: 24px; }
+.ny-agenda:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.ny-list { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.ny-row { min-height: 44px; height: 44px; padding: 0 10px; gap: 10px; font: inherit; }
+.ny-row .ny-n { min-width: 32px; height: 30px; padding: 0 6px; font-size: 15px; }
+.ny-row .ny-t { flex-direction: row; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.ov-page .promise-strip { margin-bottom: 0; }
+.ov-page .promise { padding: 6px 12px; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; }
+.ov-page .promise .pl { grid-column: 1 / -1; font-size: 12.5px; }
+.ov-page .promise .pv { font-size: 19px; }
+.ov-page .promise .pd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-team-head { padding: 10px 14px 2px; align-items: baseline; }
+.ov-page .team-load th { padding: 6px 10px; }
+.ov-page .team-load td { padding: 3px 10px; }
+.team-load-row { cursor: pointer; }
+.team-load-row:hover td { background: var(--surface-2); }
+.team-load-name { padding: 0 6px; font-weight: 700; }
+details.ov-fold > summary { cursor: pointer; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); list-style: none; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+details.ov-fold > summary::-webkit-details-marker { display: none; }
+details.ov-fold > summary::before { content: '▸'; color: var(--text-3); }
+details.ov-fold[open] > summary::before { content: '▾'; }
+details.ov-fold[open] > summary { margin-bottom: 12px; }
+details.ov-fold[open] > * + * { margin-top: 12px; }
+details.ov-fold > summary:focus-visible, details.ov-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ov-page details.ov-more { margin: 0; }
+details.ov-more[open] > .toolbar { margin-bottom: 16px; }
+.menu.floating button { display: flex; align-items: center; gap: 8px; color: var(--text); font: inherit; font-weight: 600; }
+.menu.floating button:disabled { opacity: 0.5; cursor: default; }
+
+/* ---- People: one header row, one line per person, the detail behind the row */
+.team-people .team-row { grid-template-columns: minmax(200px, 1.4fr) 150px minmax(150px, 1fr) 130px 130px; gap: 14px; padding: 8px 16px; min-height: 48px; }
+.team-head { min-height: 0 !important; padding: 8px 16px 6px !important; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3); }
+.team-person { border-bottom: 1px solid var(--border); }
+.team-person:last-child { border-bottom: 0; }
+.team-person > summary { list-style: none; cursor: pointer; border-bottom: 0; }
+.team-person > summary::-webkit-details-marker { display: none; }
+.team-person > summary:hover { background: var(--surface-2); }
+.team-person > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.team-who { gap: 8px; min-width: 0; flex-wrap: wrap; }
+.team-hours-sum { justify-content: space-between; gap: 8px; }
+.team-hours-sum svg { color: var(--text-3); transition: transform 0.12s; }
+.team-person[open] .team-hours-sum svg { transform: rotate(90deg); }
+.team-detail { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(240px, 1fr); gap: 24px; padding: 4px 16px 14px 56px; }
+@media (max-width: 900px) { .team-detail { grid-template-columns: 1fr; padding-left: 16px; } }
+.team-load-name { min-height: 30px; }
+.ov-page .team-load td { padding: 1px 10px; }
+
+/* ---- Stand-up: one line of title, one of detail, actions that never wrap */
+.su-row { grid-template-columns: 62px minmax(0, 1fr) minmax(120px, 190px) 28px auto; gap: 10px; padding: 7px 8px; }
+.su-line { gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.su-line .su-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.su-main { min-width: 0; }
+.su-main > .small.muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.su-why { font-size: 12.5px; line-height: 1.3; }
+.su-more-btn { padding: 0 6px; min-width: 32px; }
+.su-progress { padding: 10px 16px; }
+.su-tip { padding: 6px 10px 6px 14px; font-weight: 500; }
+
+/* ---- Notifications: title line, one line of detail, one action */
+.notice { flex-wrap: nowrap; padding: 8px 12px; gap: 10px; }
+.notice-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.notice-top { gap: 6px; min-width: 0; flex-wrap: nowrap; }
+.notice-title { font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.notice-meta { gap: 6px; flex-wrap: nowrap; min-width: 0; white-space: nowrap; overflow: hidden; }
+.notice-meta > * { flex: none; }
+.notice-meta > span:last-child { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.notice-late { color: var(--text-2); }
+.notice.overdue .notice-late, .notice.manager .notice-late, .notice.support .notice-late { color: var(--danger); }
+.notice-more { padding: 0 6px; min-width: 32px; }
+.notice > .btn { flex: none; white-space: nowrap; }
+
+/* ---- Priorities: one line per item, one control to change the priority */
+.pri-table { min-width: 940px; }
+.pri-table th:nth-child(4) { width: 60px; }
+.pri-table th:nth-child(5) { width: 140px; }
+.pri-table th:nth-child(6) { width: 224px; }
+.pri-table td { padding-top: 6px; padding-bottom: 6px; }
+.pri-item { gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.pri-title { font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+select.pri-pick { min-height: 32px; height: 32px; padding: 0 6px; font-size: 13px; max-width: 104px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+select.pri-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---- Ticket review: one compact choice per ticket, one button to finish */
+.review-item { padding: 10px 14px; }
+.review-list { gap: 8px; margin-top: 0; }
+.review-pick { width: auto; min-width: 190px; min-height: 36px; height: 36px; flex: none; }
+.review-done { gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
+.pri-toolbar .filters { flex: 1 1 320px; }
+select.input.review-pick { width: 200px; }
+.review-item > .row { flex-wrap: nowrap; }
+@media (max-width: 700px) { .review-item > .row { flex-wrap: wrap; } }
+.pri-table td:last-child { overflow: hidden; }
+.review-edit label select.input { width: auto; min-width: 220px; }
