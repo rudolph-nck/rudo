@@ -671,9 +671,17 @@ export class LauncherStore implements HubStore {
     const list = (await (await this.call('/api/changes')).json()) as { user: string }[];
     return Promise.all(list.map(async (f) => ({ user: f.user, text: await (await this.call(`/api/changes/read?user=${encodeURIComponent(f.user)}&offset=0`)).text() })));
   }
+  /** The reply, or a plain reason: a failed read must never be mistaken for (empty or broken) data. */
+  private async good(path: string): Promise<Response> {
+    const r = await this.call(path);
+    if (!r.ok) throw new Error(`The hub couldn't read the shared folder (${r.status}). Check the network drive, then use Restart Core Work Hub if it doesn't clear.`);
+    return r;
+  }
   async readEvents() {
-    const list = (await (await this.call('/api/changes')).json()) as { user: string; size: number }[];
-    const events: SourcedEvent[] = [];
+    const got = await (await this.good('/api/changes')).json();
+    if (!Array.isArray(got)) throw new Error("The hub's helper sent back something unexpected. Use Restart Core Work Hub.");
+    const list = got as { user: string; size: number }[];
+    let events: SourcedEvent[] = [];
     const problems: string[] = [];
     const seen = new Set<string>();
     for (const f of list) {
@@ -681,7 +689,7 @@ export class LauncherStore implements HubStore {
       let c = this.offsets.get(f.user);
       if (!c || f.size < c.consumed) c = { size: 0, events: [], problems: [], consumed: 0 };
       if (f.size !== c.size) {
-        const tail = await (await this.call(`/api/changes/read?user=${encodeURIComponent(f.user)}&offset=${c.consumed}`)).text();
+        const tail = await (await this.good(`/api/changes/read?user=${encodeURIComponent(f.user)}&offset=${c.consumed}`)).text();
         const lastNl = tail.lastIndexOf('\n');
         if (lastNl >= 0) {
           const whole = tail.slice(0, lastNl + 1);
@@ -691,7 +699,7 @@ export class LauncherStore implements HubStore {
         c.size = f.size;
         this.offsets.set(f.user, c);
       }
-      events.push(...c.events);
+      events = events.concat(c.events); // not push(...): a very long history would overflow the call
       problems.push(...c.problems);
     }
     for (const k of this.offsets.keys()) if (!seen.has(k)) this.offsets.delete(k);

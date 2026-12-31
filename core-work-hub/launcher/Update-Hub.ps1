@@ -66,13 +66,37 @@ function Test-Version([string]$dir) {
   $sumsFile = Join-Path $dir 'SHA256SUMS.txt'
   if (-not (Test-Path -LiteralPath $sumsFile)) { throw "No SHA256SUMS.txt in $dir. Not switching." }
   $bad = @()
+  $names = @()
   foreach ($line in Get-Content -LiteralPath $sumsFile) {
-    if ($line -notmatch '^([0-9a-f]{64})\s+(.+)$') { continue }
+    if (-not $line.Trim()) { continue }
+    if ($line -notmatch '^([0-9a-fA-F]{64})\s+(.+)$') { $bad += "a line in SHA256SUMS.txt can't be read"; continue }
+    $names += $Matches[2]
     $file = Join-Path $dir ($Matches[2] -replace '/', [IO.Path]::DirectorySeparatorChar)
     if (-not (Test-Path -LiteralPath $file)) { $bad += "$($Matches[2]) is missing"; continue }
-    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower() -ne $Matches[1]) { $bad += "$($Matches[2]) doesn't match its checksum" }
+    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower() -ne $Matches[1].ToLower()) { $bad += "$($Matches[2]) doesn't match its checksum" }
   }
+  # A list that doesn't even name the page checks nothing: don't call that "verified".
+  if ($names -notcontains 'index.html') { $bad += 'SHA256SUMS.txt does not list index.html' }
   if ($bad.Count) { throw "Version in $dir failed its check:`n  " + ($bad -join "`n  ") + "`nNot switching." }
+}
+
+# What a version puts in the hub folder: (relative path, checksum), with the page LAST. If a switch is cut off
+# part-way, the page still says the old version, so running the switch again finishes the job.
+function Get-Payload([string]$dir) {
+  $rows = foreach ($line in Get-Content -LiteralPath (Join-Path $dir 'SHA256SUMS.txt')) {
+    if ($line -notmatch '^([0-9a-fA-F]{64})\s+(.+)$') { continue }
+    if ($Matches[2] -in 'RELEASE.json', 'SHA256SUMS.txt') { continue }
+    [pscustomobject]@{ Rel = $Matches[2]; Hash = $Matches[1].ToLower() }
+  }
+  @($rows | Where-Object Rel -ne 'index.html') + @($rows | Where-Object Rel -eq 'index.html')
+}
+
+# Files in the hub folder that differ from the version's own (a switch that was cut off, or a file changed by hand).
+function Get-Drift([string]$dir) {
+  @(Get-Payload $dir | Where-Object {
+      $dst = Join-Path $HubFolder ($_.Rel -replace '/', [IO.Path]::DirectorySeparatorChar)
+      -not (Test-Path -LiteralPath $dst) -or (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash.ToLower() -ne $_.Hash
+    })
 }
 
 function Write-Sums([string]$dir) {
@@ -87,12 +111,18 @@ function Write-Sums([string]$dir) {
 function Save-Live([string]$live) {
   $name = if ($live) { $live } else { 'before-' + (Get-Date -Format 'yyyyMMdd-HHmm') }
   $dir = Join-Path $versions $name
-  if (Test-Path -LiteralPath $dir) { return $name }
-  New-Item -ItemType Directory -Path (Join-Path $dir 'app') -Force | Out-Null
-  Copy-Item -LiteralPath (Join-Path $HubFolder 'index.html') -Destination $dir
+  if (Test-Path -LiteralPath (Join-Path $dir 'SHA256SUMS.txt')) { return $name }
+  # Built under a temporary name and renamed when complete, so a copy that was cut off is never mistaken for a
+  # good rollback copy.
+  $tmp = "$dir.saving"
+  if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+  if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }  # left half-made by an older run
+  New-Item -ItemType Directory -Path (Join-Path $tmp 'app') -Force | Out-Null
+  Copy-Item -LiteralPath (Join-Path $HubFolder 'index.html') -Destination $tmp
   $helper = Join-Path $HubFolder 'app\hub_server.py'
-  if (Test-Path -LiteralPath $helper) { Copy-Item -LiteralPath $helper -Destination (Join-Path $dir 'app') }
-  Write-Sums $dir
+  if (Test-Path -LiteralPath $helper) { Copy-Item -LiteralPath $helper -Destination (Join-Path $tmp 'app') }
+  Write-Sums $tmp
+  Rename-Item -LiteralPath $tmp -NewName $name
   Write-Host "Kept a copy of the live version in versions\$name"
   return $name
 }
@@ -134,20 +164,24 @@ if ($Use) {
   $target = if ($pick -match '^\d+$' -and [int]$pick -ge 1 -and [int]$pick -le $all.Count) { $all[[int]$pick - 1] } elseif (-not $pick) { $default } else { throw "Not a number from the list: $pick" }
 }
 
-if ($target.Build -eq $live) { Write-Host "$live is already live. Nothing to do."; return }
 if ($target.Tests -eq 'NOT TESTED') { Write-Warning "$($target.Build) is a trial build: its tests were not run." }
-
 Test-Version $target.Path
-$saved = Save-Live $live
+$repair = $false
+if ($target.Build -eq $live) {
+  # The page says this version is live. Check the files really are this version's before agreeing.
+  $drift = @(Get-Drift $target.Path)
+  if (-not $drift.Count) { Write-Host "$live is already live. Nothing to do."; return }
+  Write-Host "$live is live, but $($drift.Count) file(s) don't match it ($(($drift | ForEach-Object Rel) -join ', ')). Putting them right." -ForegroundColor Yellow
+  $repair = $true
+}
+$saved = if ($repair) { $live } else { Save-Live $live }
 $oldHelper = Join-Path $HubFolder 'app\hub_server.py'
 $oldHash = if (Test-Path -LiteralPath $oldHelper) { (Get-FileHash -LiteralPath $oldHelper -Algorithm SHA256).Hash } else { '' }
 
 # Copy everything the version lists (not RELEASE.json / SHA256SUMS.txt). Write beside, then swap, so the page
 # is never half-copied when someone reloads.
-foreach ($line in Get-Content -LiteralPath (Join-Path $target.Path 'SHA256SUMS.txt')) {
-  if ($line -notmatch '^[0-9a-f]{64}\s+(.+)$') { continue }
-  $rel = $Matches[1]
-  if ($rel -in 'RELEASE.json', 'SHA256SUMS.txt') { continue }
+foreach ($entry in Get-Payload $target.Path) {
+  $rel = $entry.Rel
   $src = Join-Path $target.Path ($rel -replace '/', [IO.Path]::DirectorySeparatorChar)
   $dst = Join-Path $HubFolder ($rel -replace '/', [IO.Path]::DirectorySeparatorChar)
   New-Item -ItemType Directory -Path (Split-Path -Parent $dst) -Force | Out-Null
@@ -156,7 +190,9 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $target.Path 'SHA256SUMS.t
 }
 
 $who = "$env:USERDOMAIN\$env:USERNAME"
-Add-Content -LiteralPath $history -Value ('{0:yyyy-MM-dd HH:mm} {1} | {2} -> {3}' -f (Get-Date), $who, $saved, $target.Build)
+$left = @(Get-Drift $target.Path)
+if ($left.Count) { throw "The switch didn't finish: $(($left | ForEach-Object Rel) -join ', ') still differ. Run it again." }
+if (-not $repair) { Add-Content -LiteralPath $history -Value ('{0:yyyy-MM-dd HH:mm} {1} | {2} -> {3}' -f (Get-Date), $who, $saved, $target.Build) }
 Write-Host ''
 Write-Host "Live now: $($target.Build). Everyone gets it on their next reload (Ctrl+F5)." -ForegroundColor Green
 $newHash = if (Test-Path -LiteralPath $oldHelper) { (Get-FileHash -LiteralPath $oldHelper -Algorithm SHA256).Hash } else { '' }

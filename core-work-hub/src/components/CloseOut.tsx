@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from './actions';
-import { Icon, Modal, toast } from './ui';
+import { Icon, ListInput, Modal, toast } from './ui';
 import { sdStatusOptions, useSd, useSdStatus } from './ServiceDesk';
 import { closeOutList, closeOutOf, resolutionText, type CloseOutPolicy, type CloseOutRow } from '../model/closeout';
 import { findPerson, fmtShortDate } from '../model/logic';
@@ -28,7 +28,7 @@ function useCloser() {
         events.push({ type: 'item.reply', item: r.item.id, data: { via: 'Service Desk', kind: 'internal', note: `Closed ${how} under the close-out policy: no reply after ${r.attempts} follow-up${r.attempts === 1 ? '' : 's'}` } });
       } else if (res !== 'skipped') failed.push(`#${r.item.source_id}: ${res}`);
     }
-    if (events.length) await commit(events);
+    if (events.length) await commit(events, { background: true });
     return { done, failed };
   };
 }
@@ -161,7 +161,7 @@ function PolicyDialog({ onClose }: { onClose: () => void }) {
           <datalist id="co-statuses">{options.map((o) => <option key={o} value={o} />)}</datalist>
         </label>
         <label className="field"><span>Resolution sent to Service Desk ({'{attempts}'} = number of attempts)</span><textarea className="input" rows={3} value={d.resolution} onChange={(e) => setD({ ...d, resolution: e.target.value })} /></label>
-        <label className="field"><span>Statuses that mean “waiting on the requester” (comma separated; * = any ending)</span><input className="input" value={d.waitingStatuses.join(', ')} onChange={(e) => setD({ ...d, waitingStatuses: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></label>
+        <label className="field"><span>Statuses that mean “waiting on the requester” (comma separated; * = any ending)</span><ListInput value={d.waitingStatuses} onChange={(l) => setD({ ...d, waitingStatuses: l })} /></label>
         <label className="toggle"><input type="checkbox" checked={d.auto} onChange={(e) => setD({ ...d, auto: e.target.checked })} /> Close them automatically</label>
         <p className="small muted" style={{ margin: 0 }}>
           Auto-close runs from your hub while it’s open and connected to Service Desk, every 15 minutes, under your name. Each one is logged on the ticket.

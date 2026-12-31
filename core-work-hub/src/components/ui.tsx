@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import type { Bucket, Priority, WorkItem } from '../model/types';
 import { findPerson, initials } from '../model/logic';
 import { DEFAULT_AVATAR_ORDER } from '../model/avatar';
@@ -119,10 +119,23 @@ export function SourceBadge({ item }: { item: WorkItem }) {
   return <span className="chip src">{label}</span>;
 }
 
+/** A comma-separated list you can actually type into. The box keeps what you typed (commas and spaces included)
+ *  and hands back the cleaned list; rebuilding the text from the list on every key used to eat the comma. */
+export function ListInput({ value, onChange, ...rest }: { value: string[]; onChange: (list: string[]) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const parse = (t: string) => t.split(',').map((x) => x.trim()).filter(Boolean);
+  const [raw, setRaw] = useState(() => value.join(', '));
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  // Changed from outside (another row opened, a reset): show that instead.
+  const typing = useRef(false);
+  useEffect(() => { if (!typing.current && !same(parse(raw), value)) setRaw(value.join(', ')); }, [value.join('\u0001')]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <input className="input" {...rest} value={raw} onFocus={() => { typing.current = true; }} onChange={(e) => { setRaw(e.target.value); onChange(parse(e.target.value)); }} onBlur={() => { typing.current = false; setRaw(value.join(', ')); }} />;
+}
+
 // ---------------------------------------------------------------- modal on native <dialog> (focus trap + Esc for free)
 export function Modal({ open, onClose, title, children, footer, drawer, labelledBy }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; drawer?: boolean; labelledBy?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const idRef = useRef(labelledBy ?? 'dlg-' + Math.random().toString(36).slice(2));
+  const downOutside = useRef(false);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -139,7 +152,10 @@ export function Modal({ open, onClose, title, children, footer, drawer, labelled
         e.preventDefault();
         onClose();
       }}
-      onClick={(e) => e.target === ref.current && onClose()}
+      // Clicking outside closes it, but only a real click out there: selecting text and letting go of the mouse
+      // outside the box used to close the dialog and lose what was typed.
+      onMouseDown={(e) => { downOutside.current = e.target === ref.current; }}
+      onClick={(e) => e.target === ref.current && downOutside.current && onClose()}
     >
       {open && (
         <>
@@ -292,7 +308,8 @@ export function Toaster() {
     pushToast = (s) => {
       setMsg(s);
       clearTimeout(t);
-      t = setTimeout(() => setMsg(undefined), 3500);
+      // Long enough to read: a short "Saved." goes quickly, a sentence with instructions stays up to 15 seconds.
+      t = setTimeout(() => setMsg(undefined), Math.min(15000, Math.max(3500, 1500 + s.length * 60)));
     };
     return () => {
       pushToast = undefined;

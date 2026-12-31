@@ -6,7 +6,7 @@ import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
 import { teamGroup, techIdFor, useSd } from '../components/ServiceDesk';
 import { Avatar, Icon, toast } from '../components/ui';
-import { addDays, assignable, currentDispatch, findPerson, fmtShortDate, todayISO } from '../model/logic';
+import { addDays, assignable, currentDispatch, findPerson, fmtShortDate, todayISO, validDay } from '../model/logic';
 import { dueToCreate, EVERY_LABEL, everyLabel, occurrences, routineDescription, routineRecord, upcoming, type Every, type Occurrence, type Routine } from '../model/routines';
 import { BUCKETS, type HubState, type NewEvent, type WorkItem } from '../model/types';
 import { isAdmin } from '../sections';
@@ -48,7 +48,7 @@ export function RoutineRunner() {
   const runs = !readOnly && !viewAs && (role === 'manager' || currentDispatch(state.config)?.analyst === me);
   useEffect(() => {
     if (!lastSync || !runs || !due.length) return;
-    void commit(due.slice(0, 10).map(routineCreateEvent));
+    void commit(due.slice(0, 10).map(routineCreateEvent), { background: true });
   }, [due.map((o) => o.id).join(','), lastSync]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toSd = useMemo(
@@ -76,6 +76,7 @@ export function RoutineRunner() {
           await commit([{ type: 'item.sdlink', item: i.id, data: { rid: res.rid, id: res.id } }]);
           toast(`Service Desk ticket #${res.id} created for “${i.title}”${res.note ? ` (${res.note})` : ''}.`);
         } catch (e) {
+          sessionStorage.removeItem('cwh.sdmade.' + i.id); // so "trying again in an hour" is true
           failed[i.id] = Date.now();
           try { localStorage.setItem(FAIL_KEY, JSON.stringify(failed)); } catch { /* ignore */ }
           toast(`Couldn’t create the Service Desk ticket for “${i.title}”: ${(e as Error).message}. It’s in the hub; trying again in an hour.`);
@@ -112,6 +113,7 @@ export function Routines() {
 
   const save = async () => {
     if (!draft || !draft.title.trim()) return;
+    if (!validDay(draft.first)) return toast('Pick the date it is first due.');
     const d: Routine = { ...draft, title: draft.title.trim(), leadDays: Math.max(0, Math.round(draft.leadDays)), hours: draft.hours && draft.hours > 0 ? Math.round(draft.hours * 10) / 10 : undefined };
     if (d.ownerMode === 'rotate' && !d.rotate?.length) return toast('Pick who takes turns.');
     if (await commit([{ type: 'config.routine', data: d }])) { toast('Routine saved.'); setDraft(null); }
@@ -214,7 +216,7 @@ export function Routines() {
           <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={!!draft.sd} onChange={(e) => setDraft({ ...draft, sd: e.target.checked || undefined })} /> Create the ticket in Service Desk too (assigned to the person, in the team’s group), so it’s tracked where the rest of the tickets are</label>
           <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
             <button className="btn" onClick={() => setDraft(null)}>Cancel</button>
-            <button className="btn primary" disabled={!draft.title.trim()} onClick={() => void save()}>Save</button>
+            <button className="btn primary" disabled={!draft.title.trim() || !validDay(draft.first)} title={!validDay(draft.first) ? 'Pick the date it is first due' : undefined} onClick={() => void save()}>Save</button>
           </div>
         </section>
       )}

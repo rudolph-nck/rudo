@@ -51,7 +51,7 @@ const LEN = 14;
 /** A sprint start on the rotation's grid (the current shift's first day), or today's grid if there's no rotation. */
 function gridStart(cfg: HubConfig): string {
   const r = cfg.rotation;
-  if (r?.current?.until) return shiftStart(r.current.until, '2weeks');
+  if (validDay(r?.current?.until)) return shiftStart(r!.current.until, '2weeks');
   return todayISO();
 }
 
@@ -177,7 +177,7 @@ export function sprintDays(cfg: HubConfig, s: Sprint): string[] {
 }
 
 /** Shifts to project so a date is covered (the rotation is generated forward from the current shift). */
-export const shiftsAhead = (cfg: HubConfig, d: string) => Math.max(2, Math.ceil((dnum(d) - dnum(cfg.rotation?.current?.until ?? todayISO())) / 7) + 2);
+export const shiftsAhead = (cfg: HubConfig, d: string) => Math.max(2, Math.ceil((dnum(d) - dnum(validDay(cfg.rotation?.current?.until) ?? todayISO())) / 7) + 2);
 
 /** Who is on support on a day, looking as far ahead as needed. */
 export const supportOn = (cfg: HubConfig, d: string) => currentDispatch(cfg, d, shiftsAhead(cfg, d))?.analyst;

@@ -21,7 +21,7 @@ interface HubCtx {
   error?: string;
   problems: string[];
   /** Write events to my change file and apply them right away. */
-  commit: (events: NewEvent[]) => Promise<boolean>;
+  commit: (events: NewEvent[], opts?: { background?: boolean }) => Promise<boolean>;
   refresh: () => Promise<void>;
   writeSnapshot: (s: TicketsSnapshot) => Promise<void>;
   /** Auto-import of import\<export>.csv: last seen/imported, or an error. */
@@ -40,6 +40,8 @@ export const useHub = () => {
   if (!c) throw new Error('useHub outside provider');
   return c;
 };
+
+const NOT_SAVED = 'Could not save your change';
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 
@@ -70,8 +72,10 @@ export function HubProvider({ store, config, me, onSignOut, children }: { store:
       } catch (e) {
         setImportStatus({ file: config.autoImport?.file || DEFAULT_IMPORT_FILE, error: (e as Error).message });
       }
-      setSnapshot(snap);
-      setEvents(ev.events);
+      // Nothing new since the last look (every 20 seconds, usually): keep the same objects, so the whole board
+      // isn't worked out again for no reason.
+      setSnapshot((prev) => (prev && snap && prev.generatedAt === snap.generatedAt && prev.items?.length === snap.items?.length && prev.changesAt === snap.changesAt ? prev : snap));
+      setEvents((prev) => (prev.length === ev.events.length && prev.every((x, i) => x.event.id === ev.events[i].event.id) ? prev : ev.events));
       setProblems(ev.problems);
       // Drop optimistic events once they show up in the files.
       setPending((p) => {
@@ -79,7 +83,8 @@ export function HubProvider({ store, config, me, onSignOut, children }: { store:
         return p.filter((x) => !ids.has(x.event.id));
       });
       setLastSync(new Date());
-      setError(undefined);
+      // A change that didn't save stays on screen until one does: a routine refresh mustn't hide it.
+      setError((prev) => (prev?.startsWith(NOT_SAVED) ? prev : undefined));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -105,8 +110,35 @@ export function HubProvider({ store, config, me, onSignOut, children }: { store:
 
   const state = useMemo(() => {
     const ids = new Set(events.map((e) => e.event.id));
-    return replay(config, snapshot, [...events, ...pending.filter((p) => !ids.has(p.event.id))]);
+    // Belt and braces: if the data still can't be worked out, open with less (no changes, then no tickets)
+    // so people can at least get in, rather than an error page nobody can get past.
+    try {
+      return replay(config, snapshot, [...events, ...pending.filter((p) => !ids.has(p.event.id))]);
+    } catch (e1) {
+      console.error('replay failed', e1);
+      try { return replay(config, snapshot, []); } catch { return replay(config, undefined, []); }
+    }
   }, [config, snapshot, events, pending]);
+
+  // Changes of yours that the hub's rules turned down (someone took the card first, it already exists…) used to
+  // look like they had worked. Say so, once each.
+  const mineSent = useRef(new Map<string, number>());
+  const saving = useRef(new Set<string>());
+  useEffect(() => {
+    const sent = mineSent.current;
+    if (!sent.size) return;
+    const a = state.audit;
+    for (let i = a.length - 1, n = 0; i >= 0 && n < 400 && sent.size; i--, n++) {
+      const x = a[i];
+      if (x.file !== me || !sent.has(x.event.id)) continue;
+      if (x.rejected) {
+        sent.delete(x.event.id);
+        toast(`Not applied: ${x.rejected}.`);
+      }
+    }
+    const old = Date.now() - 3 * 60 * 1000;
+    for (const [id, at] of sent) if (at < old) sent.delete(id);
+  }, [state, me]);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -126,12 +158,18 @@ export function HubProvider({ store, config, me, onSignOut, children }: { store:
   const readOnly = role === 'viewer' || !store.writable;
 
   const commit = useCallback(
-    async (news: NewEvent[]) => {
+    async (news: NewEvent[], opts?: { background?: boolean }) => {
       if (readOnly || !news.length) return false;
       if (previewing) {
         toast(`Preview: nothing was saved. You're viewing as ${findPerson(config, previewing)?.name ?? previewing}.`);
         return false;
       }
+      // A double-click sends the same thing twice before the first has saved (two cards, two posts, time logged
+      // twice). The same change while its twin is still saving is dropped; fresh ids don't make it different.
+      const sig = JSON.stringify(news.map((n) => (n.type === 'item.create' ? { ...n, item: undefined } : n)), (k, v) => (k === 'id' ? undefined : v));
+      if (saving.current.has(sig)) return false;
+      saving.current.add(sig);
+      try {
       const base = Date.now();
       const full: HubEvent[] = news.map((n, i) => {
         const e = { ...n, id: uid(), ts: new Date(base + i).toISOString(), user: me } as HubEvent;
@@ -150,11 +188,30 @@ export function HubProvider({ store, config, me, onSignOut, children }: { store:
       try {
         await store.append(me, full);
         setError(undefined);
+        // Saved. Did the hub's rules accept it? If the main change was turned down, say so and report "not done",
+        // so the screen doesn't claim success. (Later refusals, e.g. someone else got there first, are caught above.)
+        await new Promise((r) => setTimeout(r, 0)); // let the screen take the change in first
+        if (opts?.background) return true; // automatic housekeeping: two PCs doing the same thing is normal, not news
+        // Only when nothing in it was accepted: a batch where one step was already done (the card exists, the
+        // rest applied) is still a success.
+        const mine = new Map<string, string | undefined>();
+        const a = stateRef.current.audit;
+        for (let i = a.length - 1, n = 0; i >= 0 && n < 400 && mine.size < full.length; i--, n++) if (a[i].file === me && full.some((e) => e.id === a[i].event.id)) mine.set(a[i].event.id, a[i].rejected);
+        if (mine.size === full.length && [...mine.values()].every(Boolean)) {
+          toast(`Not applied: ${mine.get(full[0].id)}.`);
+          return false;
+        }
+        for (const e of full) if (!mine.get(e.id)) mineSent.current.set(e.id, Date.now());
         return true;
       } catch (err) {
         setPending((p) => p.filter((x) => !full.includes(x.event)));
-        setError(`Could not save your change: ${(err as Error).message}`);
+        const why = `${NOT_SAVED}: ${(err as Error).message}`;
+        setError(why);
+        toast(why); // shows above an open dialog; the banner behind it does not
         return false;
+      }
+      } finally {
+        saving.current.delete(sig);
       }
     },
     [me, readOnly, store, previewing, config],

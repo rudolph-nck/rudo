@@ -13,7 +13,8 @@ const DECISION_TYPES = new Set(['item.reprioritize', 'item.expedite', 'team.scor
 function isDecision(a: AuditEntry) {
   if (a.rejected) return false;
   if (DECISION_TYPES.has(a.event.type)) return true;
-  return a.event.type === 'item.move' && !!(a.event.data as { reason?: string; override?: string }).reason || (a.event.type === 'item.move' && !!(a.event.data as { override?: string }).override);
+  const d = (a.event.data ?? {}) as { reason?: string; override?: string };
+  return a.event.type === 'item.move' && (!!d.reason || !!d.override);
 }
 
 export function Audit() {

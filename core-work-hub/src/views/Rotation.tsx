@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useHub } from '../store/hub';
 import { Avatar, Icon, toast } from '../components/ui';
-import { addDays, assignable, coverageGaps, currentDispatch, DEFAULT_HANDOVER_HOUR, findPerson, fmtShiftEnd, fmtShiftRange, fmtShiftStart, fmtShortDate, handoverHour, nextDispatch, offDuring, rotationShifts, schedule, shiftAt, shiftEndAt, todayISO } from '../model/logic';
+import { addDays, assignable, coverageGaps, currentDispatch, DEFAULT_HANDOVER_HOUR, findPerson, fmtShiftEnd, fmtShiftRange, fmtShiftStart, fmtShortDate, handoverHour, nextDispatch, offDuring, rotationShifts, schedule, shiftAt, shiftEndAt, todayISO, validDay } from '../model/logic';
 import { handoffNote } from '../model/assist';
 import { shiftStats } from '../model/analytics';
 import { Modal } from '../components/ui';
@@ -271,13 +271,18 @@ function Covers() {
   const cfg = state.config;
   const people = assignable(cfg);
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '—';
-  const [rows, setRows] = useState<DispatchShift[]>(() => cfg.dispatch.filter((s) => s.to >= addDays(todayISO(), -30)));
+  // Always the saved list (covers made with "Change" above included), never a copy taken when the page opened:
+  // saving a stale copy used to delete covers made since. Older covers stay saved; they are just not listed.
+  const cutoff = addDays(todayISO(), -30);
+  const rows = cfg.dispatch.filter((s) => s.to >= cutoff);
   const [n, setN] = useState<DispatchShift>({ analyst: people[0]?.username ?? '', from: todayISO(), to: todayISO() });
+  const [busy, setBusy] = useState(false);
   const save = async (next: DispatchShift[]) => {
-    if (await commit([{ type: 'config.dispatch', data: { shifts: next } }])) {
-      setRows(next);
-      toast('Covers saved.');
-    }
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (await commit([{ type: 'config.dispatch', data: { shifts: next } }])) toast('Covers saved.');
+    } finally { setBusy(false); }
   };
   return (
     <section className="panel" aria-labelledby="cover-h">
@@ -297,7 +302,7 @@ function Covers() {
                   <td><div className="row"><Avatar user={s.analyst} config={cfg} />{name(s.analyst)}</div></td>
                   <td>{fmtShortDate(s.from)}</td>
                   <td>{fmtShortDate(s.to)}</td>
-                  <td><button className="btn sm ghost danger" onClick={() => save(rows.filter((_, k) => k !== i))}>Remove</button></td>
+                  <td><button className="btn sm ghost danger" disabled={busy} onClick={() => save(cfg.dispatch.filter((x) => x !== s))}>Remove</button></td>
                 </tr>
               ))}
             </tbody>
@@ -311,7 +316,7 @@ function Covers() {
           </label>
           <label className="field"><span>From</span><input className="input" type="date" max="9999-12-31" value={n.from} onChange={(e) => setN({ ...n, from: e.target.value, to: n.to < e.target.value ? e.target.value : n.to })} /></label>
           <label className="field"><span>To</span><input className="input" type="date" max="9999-12-31" value={n.to} min={n.from} onChange={(e) => setN({ ...n, to: e.target.value })} /></label>
-          <button className="btn" disabled={!n.analyst || n.to < n.from} onClick={() => save([...rows, { ...n }].sort((a, b) => a.from.localeCompare(b.from)))}><Icon name="plus" size={16} /> Add cover</button>
+          <button className="btn" disabled={busy || !n.analyst || !validDay(n.from) || !validDay(n.to) || n.to < n.from} onClick={() => save([...cfg.dispatch, { ...n }].sort((a, b) => a.from.localeCompare(b.from)))}><Icon name="plus" size={16} /> Add cover</button>
           <span className="small muted">Tip: a full swap is two covers.</span>
         </div>
       </div>

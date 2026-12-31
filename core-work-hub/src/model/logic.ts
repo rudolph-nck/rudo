@@ -232,7 +232,7 @@ const isOut = (r: Rotation, username: string, onDate: string) =>
  */
 export function rotationShifts(config: HubConfig, count = 12): DispatchShift[] {
   const r = config.rotation;
-  if (!r || !r.order.length || !r.current?.analyst || !r.current.until) return [];
+  if (!r || !r.order?.length || !r.current?.analyst || !validDay(r.current.until)) return []; // no real end date: no schedule to work out
   const eligible = (d: string) => r.order.filter((u) => !isOut(r, u, d));
   const out: DispatchShift[] = [];
   let idx = r.order.indexOf(r.current.analyst);
@@ -256,7 +256,7 @@ export function rotationShifts(config: HubConfig, count = 12): DispatchShift[] {
 /** The `n` shifts before the current one, walking the running order backwards (for shift history). */
 export function pastShifts(config: HubConfig, n = 6): DispatchShift[] {
   const r = config.rotation;
-  if (!r || !r.order.length || !r.current?.analyst) return [];
+  if (!r || !r.order?.length || !r.current?.analyst || !validDay(r.current.until)) return [];
   const out: DispatchShift[] = [];
   let idx = r.order.indexOf(r.current.analyst);
   let to = addDays(shiftStart(r.current.until, r.shift), -1);

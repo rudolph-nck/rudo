@@ -58,6 +58,9 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/posted in the team room/.test(await p.locator('main').innerText()), 'the audit log keeps the post');
 
   // Sprint names and numbers from the Wrike folders
+  // The pasted folders carry real dates, so pin the page's clock inside the last one (this check used to fail
+  // on any day outside Dec 15-28).
+  await p.clock.setFixedTime(new Date('2026-12-20T15:00:00'));
   await p.goto(file + '?demo&as=nick#/settings'); await p.waitForSelector('[data-testid="sprint-settings"]');
   await p.locator('[data-testid="sprint-paste"]').fill('Sprint 24 Farming (11-17 - 11-30)\nSprint 25 Expansion Pack (12-01 - 12-14)\nSprint 26 Invulnerability (12-15 - 12-28)');
   check(await p.locator('[data-testid="sprint-paste-preview"] tbody tr').count() === 3, 'the paste is previewed line by line');

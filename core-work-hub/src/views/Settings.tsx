@@ -2,7 +2,7 @@ import { newTicketUnder, SdConnectDialog, teamGroup, techIdFor, useSd } from '..
 import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { canEditSettings } from '../sections';
-import { Avatar, download, Icon, toast } from '../components/ui';
+import { Avatar, download, Icon, ListInput, toast } from '../components/ui';
 import { addDays, analysts, fmtShortDate, assignable, findPerson, personForSourceName, personWipLimit, ownerList, DEFAULT_CAPACITY_BY_LEVEL } from '../model/logic';
 import { isStatus } from '../model/replay';
 import { priorityStandardOf } from '../model/priority';
@@ -190,7 +190,11 @@ function DataImport() {
                     disabled={!res.tickets.length}
                     onClick={async () => {
                       try { localStorage.setItem('cwh.urlTpl.' + source, tpl); } catch { /* ignore */ }
-                      await writeSnapshot(mergeSnapshot(state.snapshot, res.tickets, source, me, 'csv'));
+                      try {
+                        await writeSnapshot(mergeSnapshot(state.snapshot, res.tickets, source, me, 'csv'));
+                      } catch (e) {
+                        return toast(`Not saved: ${(e as Error).message}. tickets.json is unchanged.`);
+                      }
                       toast(`tickets.json updated with ${res.tickets.length} ${source} items.`);
                       setRes(undefined);
                     }}
@@ -403,7 +407,7 @@ function SystemsSettings() {
               draft?.id === s.id ? (
                 <tr key={s.id}>
                   <td><input className="input" aria-label="System name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /><input className="input" style={{ marginTop: 6 }} aria-label="Runbook link" placeholder="Runbook link (optional)" value={draft.runbook ?? ''} onChange={(e) => setDraft({ ...draft, runbook: e.target.value.trim() || undefined })} /></td>
-                  <td><input className="input" aria-label="Service Desk sub-categories, comma separated" placeholder="Symitar Quest, SymXchange" value={(draft.aliases ?? []).join(', ')} onChange={(e) => setDraft({ ...draft, aliases: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></td>
+                  <td><ListInput aria-label="Service Desk sub-categories, comma separated" placeholder="Symitar Quest, SymXchange" value={draft.aliases ?? []} onChange={(l) => setDraft({ ...draft, aliases: l })} /></td>
                   <td><PersonSel label="Primary" v={draft.primary} on={(x) => setDraft({ ...draft, primary: x })} /></td>
                   <td><OwnersSel label="Secondary" v={draft.secondary} on={(x) => setDraft({ ...draft, secondary: x })} /></td>
                   <td><OwnersSel label="Third backup" v={draft.third} on={(x) => setDraft({ ...draft, third: x })} /></td>
@@ -481,7 +485,7 @@ function PeopleSettings() {
           <button className="btn" onClick={() => download('hub-config.json', JSON.stringify(cfg, null, 2) + '\n', 'application/json')}>
             <Icon name="download" /> Download current config
           </button>
-          <button className="btn" onClick={async () => { if (confirm('Write the current settings (including changes made here) into hub-config.json?')) { await store.writeConfig(cfg); toast('hub-config.json saved.'); } }}>
+          <button className="btn" onClick={async () => { if (confirm('Write the current settings (including changes made here) into hub-config.json?')) { try { await store.writeConfig(cfg); toast('hub-config.json saved.'); } catch (e) { toast(`Not saved: ${(e as Error).message}. hub-config.json is unchanged.`); } } }}>
             Save settings into hub-config.json
           </button>
         </div>

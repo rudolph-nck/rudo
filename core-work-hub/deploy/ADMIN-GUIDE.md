@@ -43,7 +43,7 @@ CoreWorkHub-v1.x/
 | Browser | Microsoft Edge (any current version) |
 | Shared folder | A folder on an internal file share the IT Core team can reach |
 | Sync PC | One always-on-during-business-hours Windows PC (Nick's) with **PowerShell 7** (`winget install Microsoft.PowerShell`) |
-| Service Desk | **Cloud:** a Zoho Self Client with scope `SDPOnDemand.requests.READ` (step 6A). **On-premises:** a read-only technician API key (step 6B). |
+| Service Desk | **Cloud:** a Zoho Self Client with scopes `SDPOnDemand.requests.READ,SDPOnDemand.changes.READ` (step 6A). **On-premises:** a read-only technician API key (step 6B). |
 | Teams (optional) | Each person's work email (Teams sign-in), and a link to the team channel |
 | Wrike (optional) | A permanent API token, if the license allows API access |
 
@@ -160,7 +160,7 @@ Zoho access tokens last only 1 hour, so the sync stores a **refresh token** inst
 2. **Choose a Client Type → Self Client → CREATE NOW → OK.** (Self Client is for a script you run yourself; none of the other types fit and none need a redirect URL.)
 3. **Client Secret tab:** keep the **Client ID** and **Client Secret** handy. Treat the secret like a password.
 4. **Generate Code tab:**
-   - **Scope:** `SDPOnDemand.requests.READ`. Read-only: requests and their notes. Don't add any write scopes.
+   - **Scope:** `SDPOnDemand.requests.READ,SDPOnDemand.changes.READ`. Read-only: requests (and the time of their latest note) and change approvals. Don't add any write scopes. Without `changes.READ` the tickets still sync, but "Waiting on your approval" stays empty and the log warns on every run (or schedule the sync with `-SkipChanges`).
    - **Time Duration:** 10 minutes
    - **Scope Description:** `Core Work Hub sync (read-only)`
    - Click **CREATE**, pick the Service Desk portal if asked, and copy the code.
@@ -381,6 +381,8 @@ Each update is one version folder, `versions\<build>\` (for example `versions\1.
 
 **To roll back:** run the same .bat and pick the earlier version, or run `app\Update-Hub.ps1 -Rollback` to undo the last switch. `-List` shows what's kept (`*` = live).
 
+If a switch is interrupted (the window is closed, the share drops), run it again: it compares the live files with the version's checksums and copies whatever is missing. A version whose checksum list is empty or doesn't match is refused.
+
 `hub-config.json`, `tickets.json` and `changes\` are never touched. Desktop icons don't need reinstalling. **Settings → About this version** shows the build each person is running.
 
 ## 13. Data, privacy and security
@@ -411,6 +413,11 @@ Each update is one version folder, `versions\<build>\` (for example `versions\1.
 | “Read-only” in the sidebar, in Edge | The Edge fallback is view only. Open the hub from the desktop icon to make changes. |
 | Auto-import shows “over 3 hours old” | The hourly export or the copy task stopped. Check `%LOCALAPPDATA%\CoreWorkHub\export-copy.log` and that OneDrive is syncing. |
 | No tickets / stale tickets | Check `%LOCALAPPDATA%\CoreWorkHub\sync.log` on the sync PC; run the sync with `-Test`. |
+| sync.log says “FAILED: Service Desk returned N tickets, down from M” | The sync refused to replace the board with a much shorter list (a renamed group or lost access looks exactly like this). Check the group name with `-ListGroups` and the sync account's access. If the drop is real, run the sync once with `-Force`. |
+| sync.log says “FAILED: the existing tickets.json can't be read” | The file is damaged or was being written. The sync leaves it alone. Run again; if it persists, run once with `-Force` to replace it. |
+| sync.log says the sync's memory file can't be read | A run was cut off while saving `sync-state.json`. With Wrike writing on, restore it from backup or run once with `-WrikeReadOnly`; otherwise it is set aside automatically and the sync carries on. |
+| A toast says “Not applied: …” | The change was saved but the hub's rules turned it down (someone else took the card first, the item already exists, not your card). The reason is in the message and in the Audit log. |
+| “Switch Core Work Hub version” says files don't match and puts them right | An earlier switch was cut off part-way. It finishes the job; nothing else to do. |
 | Cloud: “Zoho refused: invalid_code” | The grant code expired (10 min) or was used. Generate a new one and rerun `Connect-ZohoServiceDesk.ps1` straight away. |
 | Cloud: “invalid_client” | Wrong ID/secret, or wrong data centre: add `-AccountsUrl https://accounts.zoho.eu` (or `.in`, `.com.au`). |
 | Cloud: “Zoho refused the refresh token” | The Self Client was deleted or access revoked. Reconnect (step 6A). |
@@ -418,4 +425,4 @@ Each update is one version folder, `versions\<build>\` (for example `versions\1.
 | Owner shows initials only | That Service Desk technician isn’t matched to a hub person: set `sdName`, or match it in the import screen. |
 | Wrong ticket links | Fix `ticketUrls.SD` (`{num}` vs `{id}`). |
 | Clock seems off on holidays | Add the date to `commStandard.holidays`. |
-| A line in the Audit log says “Ignored” | Someone without permission tried a change (e.g. a viewer), or a change file was edited by hand. |
+| A line in the Audit log says “Ignored” | Someone without permission tried a change (e.g. a viewer), or a change file was edited by hand. “Unreadable change (skipped)” means a line that isn't a proper change (typed by hand, damaged, or from a different version): it is skipped and everything else carries on. |

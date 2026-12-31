@@ -199,11 +199,14 @@ function Invoke-WrikeSync {
   $tasks = @{}
   foreach ($k in $assigned.Keys) { $tasks[$k] = $assigned[$k] }
   foreach ($t in (W-Get "/folders/$FolderId/tasks?descendants=true&subTasks=true&status=Active&fields=$fields&pageSize=1000")) { $tasks[$t.id] = $t }
+  # On hold ("Deferred" in Wrike) is still open work: read it however long it has sat untouched, so it doesn't
+  # quietly leave the hub after a quiet stretch.
+  foreach ($t in (W-Get "/folders/$FolderId/tasks?descendants=true&subTasks=true&status=Deferred&fields=$fields&pageSize=1000")) { $tasks[$t.id] = $t }
   foreach ($t in (W-Get "/folders/$FolderId/tasks?descendants=true&subTasks=true&updatedDate=$range&fields=$fields&pageSize=1000")) { $tasks[$t.id] = $t }
   $rows = [System.Collections.Generic.List[object]]::new()
   $rowOf = @{}  # task id -> its row (to add the parent link afterwards)
   foreach ($t in $tasks.Values) {
-    $finished = $t.status -in @('Completed', 'Cancelled', 'Deferred')
+    $finished = $t.status -in @('Completed', 'Cancelled')
     $closed = if ($t.PSObject.Properties['completedDate'] -and $t.completedDate) { Iso $t.completedDate } elseif ($finished) { Iso $t.updatedDate } else { $null }
     if ($finished -and $closed -and ([DateTime]$closed) -lt $cut) { continue }
     # Assigned only to Nick (the account running the sync) or to the team's group: a request for the team, not

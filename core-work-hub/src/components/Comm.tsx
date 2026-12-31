@@ -1,8 +1,8 @@
 import { SdConnectDialog, sdRid, useSd } from './ServiceDesk';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useHub } from '../store/hub';
 import { addBusinessDays, commStatus, commTemplate, fmtBusiness, standardOf, type CommKind, type CommStatus } from '../model/comms';
-import { findPerson, todayISO } from '../model/logic';
+import { findPerson, todayISO, validDay } from '../model/logic';
 import { responseTargets } from '../model/priority';
 import type { NewEvent, WorkItem } from '../model/types';
 import { Icon, Modal, Tip, openLink, toast } from './ui';
@@ -60,6 +60,17 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
   const defaultNext = dateIso(crit ? new Date() : addBusinessDays(std, new Date(), std.updateBusinessDays));
   const [next, setNext] = useState(item.next_update_due && item.next_update_due > todayISO() ? item.next_update_due : defaultNext);
   const [text, setText] = useState(() => commTemplate(state, item, st?.kind ?? 'update', defaultNext, me));
+  // The suggested wording follows the date and the kind only while it's still the suggestion. Once you've typed
+  // your own note, changing the date leaves it alone.
+  const suggested = useRef(text);
+  const resuggest = (k: typeof kind, day: string) => {
+    if (!validDay(day)) return;
+    const t = commTemplate(state, item, k, day, me);
+    if (text === suggested.current) setText(t);
+    suggested.current = text === suggested.current ? t : suggested.current;
+  };
+  const dateOk = !!validDay(next);
+  const [posted, setPosted] = useState(false); // the note is on the ticket; only the hub's record is left to save
   const [note, setNote] = useState('');
   const attempts = st?.attempts ?? 0;
   const sd = useSd();
@@ -73,6 +84,7 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
     if (kind === 'first' && !item.owner && !item.ownerFromSource) ev.push({ type: 'item.update', item: item.id, data: { owner: me } });
     if (kind === 'first' && (item.owner === me || (!item.owner && !item.ownerFromSource)) && !item.acked) ev.push({ type: 'item.ack', item: item.id, data: {} });
     ev.push({ type: 'item.reply', item: item.id, data: { via: postedFromHub ? 'hub' : 'Service Desk', kind, nextUpdate: next, note: note.trim() || undefined } });
+    if (!dateOk) return void toast('Pick the date of the next update.');
     if (await commit(ev)) {
       toast(`${postedFromHub ? `Posted on #${item.source_id} in Service Desk as you.` : 'Logged.'} Next update due ${new Date(next + 'T12:00:00').toLocaleDateString()}.`);
       onClose();
@@ -90,6 +102,8 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
 
   const postToSd = async () => {
     if (!sd.api || !text.trim()) return;
+    if (!dateOk) return void toast('Pick the date of the next update.');
+    if (posted) return void save(true); // already on the ticket: don't post it (and email the requester) twice
     setPosting(true);
     try {
       await sd.api.note(sdRid(item)!, text.trim(), showToRequester);
@@ -99,6 +113,7 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
       return;
     }
     setPosting(false);
+    setPosted(true);
     await save(true);
   };
 
@@ -111,7 +126,7 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
         <>
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn" onClick={() => save(false)} title="You already put a note on the ticket, or called, emailed or messaged them">Already updated them</button>
-          <button className="btn primary" disabled={posting || !text.trim()} onClick={postToSd}><Icon name="check" size={16} /> {posting ? 'Posting…' : 'Post to Service Desk as you'}</button>
+          <button className="btn primary" disabled={posting || !text.trim() || !dateOk} onClick={postToSd}><Icon name="check" size={16} /> {posting ? 'Posting…' : posted ? 'Posted. Save it in the hub' : 'Post to Service Desk as you'}</button>
         </>
       ) : item.source === 'SD' && item.source_url ? (
         <>
@@ -135,7 +150,7 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
       )}
       <div className="seg" role="radiogroup" aria-label="Kind of update" style={{ alignSelf: 'flex-start' }}>
         {(['first', 'update', 'follow-up'] as const).map((k) => (
-          <button key={k} role="radio" aria-checked={kind === k} onClick={() => { setKind(k); setText(commTemplate(state, item, k, next, me)); }}>
+          <button key={k} role="radio" aria-checked={kind === k} onClick={() => { setKind(k); resuggest(k, next); }}>
             {k === 'first' ? 'First response' : k === 'follow-up' ? 'Requester follow-up' : 'Status update'}
           </button>
         ))}
@@ -149,7 +164,7 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
       )}
       <label className="field" style={{ maxWidth: 220 }}>
         <span>Next update by</span>
-        <input className="input" type="date" max="9999-12-31" min={todayISO()} value={next} onChange={(e) => { setNext(e.target.value); setText(commTemplate(state, item, kind, e.target.value, me)); }} />
+        <input className="input" type="date" max="9999-12-31" min={todayISO()} value={next} onChange={(e) => { setNext(e.target.value); resuggest(kind, e.target.value); }} />
       </label>
       <label className="field">
         <span>{direct ? 'Note for the requester' : 'Note for the requester (paste into Service Desk)'}</span>

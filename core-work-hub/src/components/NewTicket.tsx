@@ -158,8 +158,12 @@ export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTi
         { type: 'item.sdlink', item: id, data: { rid: res.rid, id: res.id } },
         ...(grade ? ([{ type: 'item.grade', item: id, data: grade }, { type: 'item.move', item: id, data: { column: 'To Do' } }] as NewEvent[]) : []),
       ];
-      await commit(events);
-      setMade({ id: res.id, url: res.url ?? '', note: res.note, graded: !!grade });
+      const saved = await commit(events);
+      // The ticket exists in Service Desk either way. If the hub's own card didn't save, say so (it arrives with the
+      // next sync) instead of claiming it's graded and in To Do.
+      setMade(saved
+        ? { id: res.id, url: res.url ?? '', note: res.note, graded: !!grade }
+        : { id: res.id, url: res.url ?? '', note: [res.note, 'the hub couldn’t save its card, so it shows up at the next sync (ungraded, in Intake)'].filter(Boolean).join('; '), graded: false });
     } catch (e) {
       // The ticket exists in Service Desk; only the hub's copy failed. Don't let them create it twice.
       setMade({ id: res.id, url: res.url ?? '', note: `created in Service Desk, but the hub couldn’t save its card (${(e as Error).message}); it shows up at the next sync`, graded: false });

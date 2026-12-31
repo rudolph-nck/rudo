@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHub } from '../store/hub';
 import { PointsGuide } from '../components/Points';
 import { KudosCard } from '../components/Wellbeing';
-import { Avatar, Icon, Modal, PriorityChip, toast } from '../components/ui';
+import { Avatar, Icon, ListInput, Modal, PriorityChip, toast } from '../components/ui';
 import { DumpsterScene } from '../components/DumpsterPlus';
 import { LootGuide, LootIcon, LOOT, lootForClose, type LootKind } from '../components/PandaLoot';
 import { findPerson } from '../model/logic';
@@ -64,7 +64,7 @@ function GoalsEditor({ fun, onClose }: { fun: FunConfig; onClose: () => void }) 
         {num('week', 'Weekly goal')}
         {num('month', 'Monthly goal')}
         {num('year', 'Yearly goal')}
-        <label className="field"><span>All-time tiers (comma separated)</span><input className="input" value={d.goals.allTime.join(', ')} onChange={(e) => setD({ ...d, goals: { ...d.goals, allTime: e.target.value.split(',').map((x) => Number(x.trim())).filter((x) => x > 0) } })} style={{ width: 200 }} /></label>
+        <label className="field"><span>All-time tiers (comma separated)</span><ListInput value={d.goals.allTime.map(String)} onChange={(l) => setD({ ...d, goals: { ...d.goals, allTime: l.map(Number).filter((x) => x > 0) } })} style={{ width: 200 }} /></label>
       </div>
       {prize('week', 'Weekly goal prize')}
       {prize('month', 'Monthly goal prize')}

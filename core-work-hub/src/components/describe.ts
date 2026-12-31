@@ -7,7 +7,17 @@ import type { HubConfig, HubEvent } from '../model/types';
 const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v));
 
 /** Human sentence for one audit event, including before → after where the event recorded it. */
+/** In words, what a change did. A change that can't be read (typed by hand, damaged, from another version) still
+ *  has to be listed in the audit log, so this never fails: it names the kind of change instead. */
 export function describeEvent(e: HubEvent, cfg: HubConfig): string {
+  try {
+    return describeRead(e, cfg);
+  } catch {
+    return `A change the hub couldn’t read (${String((e as { type?: unknown }).type ?? 'unknown kind')})`;
+  }
+}
+
+function describeRead(e: HubEvent, cfg: HubConfig): string {
   const who = (u?: unknown) => (typeof u === 'string' ? findPerson(cfg, u)?.name ?? u : '—');
   const b = (k: string) => (e.before ? e.before[k] : undefined);
   switch (e.type) {

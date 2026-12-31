@@ -249,7 +249,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       {children}
       {splitId && state.items.get(splitId) && <SplitDialog item={state.items.get(splitId)!} onClose={() => setSplitId(undefined)} />}
       {rollId && state.items.get(rollId) && <RolloverDialog item={state.items.get(rollId)!} onClose={() => setRollId(undefined)} onSplit={() => setSplitId(rollId)} />}
-      {item && <ItemDrawer item={item} initialTab={itemTab} onClose={() => setItemId(undefined)} />}
+      {item && <ItemDrawer key={item.id} item={item} initialTab={itemTab} onClose={() => setItemId(undefined)} />}
       {newOpen && <NewWorkDialog parent={newOpen.parent} onClose={() => setNewOpen(null)} />}
       <Modal
         open={!!override}

@@ -78,8 +78,17 @@ export function TeamsAutoPoster({ weeklyText }: { weeklyText: () => string }) {
     const day = now.getDay();
     if (day === 0 || day === 6 || now.getHours() < 8) return;
     const today = todayISO(now);
-    if (pref('weekly') && day === 1 && once('cwh.posted.weekly.' + today)) void store.teamsPost(weeklyText()).catch(() => {});
-    if (pref('standup') && isOn(state.config, 'standup') && once('cwh.posted.standup.' + today)) void store.teamsPost(standupText(state, standup(state, now), now)).catch(() => {});
+    // Marked as posted up front (so two refreshes can't post twice), and unmarked if Teams didn't take it, so a
+    // failed post is tried again at the next refresh and mentioned once.
+    const send = (key: string, what: string, text: string) => {
+      if (!once(key)) return;
+      void store.teamsPost!(text).catch((e: Error) => {
+        try { localStorage.removeItem(key); } catch { /* ignore */ }
+        if (!sessionStorage.getItem(key + '.told')) { try { sessionStorage.setItem(key + '.told', '1'); } catch { /* ignore */ } toast(`The ${what} didn’t post to Teams (${e.message}). The hub will try again.`); }
+      });
+    };
+    if (pref('weekly') && day === 1) send('cwh.posted.weekly.' + today, 'weekly summary', weeklyText());
+    if (pref('standup') && isOn(state.config, 'standup')) send('cwh.posted.standup.' + today, 'stand-up', standupText(state, standup(state, now), now));
   }, [ready, role, lastSync]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }

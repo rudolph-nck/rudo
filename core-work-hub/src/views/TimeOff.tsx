@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from '../components/actions';
 import { Avatar, BucketDot, Icon, Modal, PriorityChip, SourceBadge, toast } from '../components/ui';
-import { addDays, analysts, assignable, coverageGaps, currentDispatch, findPerson, fmtShortDate, offOn, schedule, todayISO } from '../model/logic';
+import { addDays, analysts, assignable, coverageGaps, currentDispatch, findPerson, fmtShortDate, offOn, schedule, todayISO, validDay } from '../model/logic';
 import { COLUMN_LABEL, TIME_OFF_KINDS, type NewEvent, type TimeOff as TO, type TimeOffKind, type WorkItem } from '../model/types';
 import { useNav } from '../nav';
 
@@ -225,7 +225,7 @@ function TimeOffDialog({ entry, onClose, onSaved }: { entry: TO; onClose: () => 
             </button>
           )}
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={!t.username || t.to < t.from} onClick={save}>Save</button>
+          <button className="btn primary" disabled={!t.username || !validDay(t.from) || !validDay(t.to) || t.to < t.from} title={!validDay(t.from) || !validDay(t.to) ? 'Pick both dates first' : undefined} onClick={save}>Save</button>
         </>
       }
     >

@@ -71,7 +71,7 @@ describe('a ticket file or settings file with wrong shapes still opens', () => {
   it('hand-edited settings: a person with no name, a rotation with no "out", a bad date', () => {
     const c = normalizeConfig({ people: [{ username: 'nick', role: 'manager' }, { username: 'newguy', role: 'analyst' }, { name: 'nobody' }], rotation: { current: { analyst: 'newguy', until: '1/10/2027' } }, timeOff: [{ id: 'x', username: 'newguy', from: 'soon', to: 'later' }], dispatch: 'none' } as never);
     expect(c.people.map((p) => p.name)).toEqual(['nick', 'newguy']);
-    expect(c.rotation.out).toEqual([]);
+    expect(c.rotation!.out).toEqual([]);
     expect(c.timeOff).toEqual([]);
     const s = replay(c, snap([{ source_owner: 'Somebody Else' }]), [good()]);
     expect(() => currentDispatch(s.config)).not.toThrow();
@@ -115,8 +115,8 @@ describe('support and sprint numbers keep running', () => {
     expect(currentDispatch(c, new Date(2027, 5, 15, 12))?.analyst).toBeTruthy();
   });
   it('sprint numbers don’t reset when the rotation is saved in a new year', () => {
-    const a = defaultConfig(); a.rotation.current = { analyst: 'wes', until: '2026-12-27' };
-    const b = defaultConfig(); b.rotation.current = { analyst: 'cathy', until: '2027-01-24' };
+    const a = defaultConfig(); a.rotation!.current = { analyst: 'wes', until: '2026-12-27' };
+    const b = defaultConfig(); b.rotation!.current = { analyst: 'cathy', until: '2027-01-24' };
     const day = new Date(2027, 0, 5, 12);
     expect(sprintAt(b, day).n).toBe(sprintAt(a, day).n);
   });

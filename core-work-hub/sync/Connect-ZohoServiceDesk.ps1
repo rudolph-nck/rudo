@@ -11,7 +11,7 @@
   Nothing is written to the shared folder, the hub page, the logs or the code.
 
   Before running: Zoho API Console (https://api-console.zoho.com) -> Self Client -> Generate Code tab:
-    Scope:        SDPOnDemand.requests.READ
+    Scope:        SDPOnDemand.requests.READ,SDPOnDemand.changes.READ
     Time duration: 10 minutes
     Description:  Core Work Hub sync (read-only)
   Copy the code, then run this script straight away (the code works once and expires).
@@ -61,7 +61,7 @@ Write-Host "Zoho accounts server: $AccountsUrl"
 Write-Host 'From the Zoho API Console -> Self Client -> Client Secret tab:'
 $clientId = (Read-Host 'Client ID').Trim()
 $clientSecret = (Read-Host 'Client Secret' -AsSecureString | ConvertFrom-SecureString -AsPlainText).Trim()
-Write-Host 'From the Generate Code tab (scope SDPOnDemand.requests.READ):'
+Write-Host 'From the Generate Code tab (scope SDPOnDemand.requests.READ,SDPOnDemand.changes.READ):'
 $code = (Read-Host 'Grant code').Trim()
 if (-not $clientId -or -not $clientSecret -or -not $code) { throw 'Client ID, Client Secret and grant code are all needed.' }
 

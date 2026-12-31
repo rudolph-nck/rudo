@@ -83,12 +83,14 @@ $creatorOwner = '*S-1-3-0'     # CREATOR OWNER: whoever creates a file in change
 $ownerRights = '*S-1-3-4'      # OWNER RIGHTS: stops owners changing their own file's permissions
 
 $plan = New-Object System.Collections.Generic.List[object]
-# 1. The folder stops inheriting from the share above it (that's usually "team can modify everything").
-$plan.Add(@($root, '/inheritance:r'))
+# 1. The new rules go on FIRST, and only then does the folder stop inheriting from the share above it (usually
+#    "team can modify everything"). In the other order there is a moment with no permissions at all, and if the
+#    next step fails nobody but the folder's owner can open the hub.
 $plan.Add(@($root, '/grant:r', "${system}:(OI)(CI)F", "${admins}:(OI)(CI)F"))
 foreach ($m in $Managers) { $plan.Add(@($root, '/grant:r', "${m}:(OI)(CI)M")) }
 foreach ($t in $Team) { $plan.Add(@($root, '/grant:r', "${t}:(OI)(CI)RX")) }
 foreach ($v in $Viewers) { $plan.Add(@($root, '/grant:r', "${v}:(OI)(CI)RX")) }
+$plan.Add(@($root, '/inheritance:r'))
 # 2. Everything inside picks up those rules (clears old one-off grants on files and subfolders).
 $plan.Add(@("$root\*", '/reset', '/t', '/c', '/q'))
 # 3. changes\: the team may create files there (this folder only), and whoever creates a file may add

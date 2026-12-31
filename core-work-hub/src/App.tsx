@@ -388,8 +388,8 @@ function Shell() {
   const meP = findPerson(state.config, me);
   useEffect(() => {
     if (meP) splash.user(meP.name, initials(meP, me), avatarColor(me, state.config), meP.avatar);
-    if (lastSync) splash.ready();
-  }, [meP, me, state.config, lastSync]);
+    if (lastSync || error) splash.ready(); // on a failed first read too: the welcome screen must not cover the error
+  }, [meP, me, state.config, lastSync, error]);
   // First time on the desktop icon with no avatar chosen: use the Windows account picture (they can change it).
   useEffect(() => {
     if (viewAs || !lastSync || readOnly || !store.windowsPicture || !meP || meP.avatar !== undefined) return;
@@ -441,10 +441,10 @@ function Shell() {
       <PresenceProvider>
       <UiProvider>
         <div className={`app ${collapsed ? 'collapsed' : ''}`}>
-          <Sidebar collapsed={collapsed} onToggle={toggle} sectionId={sectionId} />
+          <ErrorBoundary fallback={<nav className="sidebar" aria-label="Menu"><a className="btn" href="#/overview" style={{ margin: 12 }}>Overview</a></nav>}><Sidebar collapsed={collapsed} onToggle={toggle} sectionId={sectionId} /></ErrorBoundary>
           <main className="main" tabIndex={-1} style={{ outline: 'none' }}>
-            <TopBar sectionId={sectionId} />
-            <SubTabs sectionId={sectionId} />
+            <ErrorBoundary fallback={null}><TopBar sectionId={sectionId} /></ErrorBoundary>
+            <ErrorBoundary fallback={null}><SubTabs sectionId={sectionId} /></ErrorBoundary>
             {error && <div className="banner error row wrap" role="alert" style={{ margin: '16px 28px 0', gap: 12 }}><span className="grow">{error}</span><RestartButton store={store} /></div>}
             {allowed && <ErrorBoundary key={route.view}>
               {route.view === 'board' && <Board />}
@@ -490,14 +490,14 @@ function Shell() {
         <PreviewBar />
         <RestartOverlay />
         <Toaster />
-        <Celebrations />
-        <TourHost />
-        <Welcome />
-        <PriorityAlerts />
-        <CloseOutAuto />
-        <RoutineRunner />
-        <CommandPalette />
-        <WeeklyAutoPost />
+        <ErrorBoundary fallback={null}><Celebrations /></ErrorBoundary>
+        <ErrorBoundary fallback={null}><TourHost /></ErrorBoundary>
+        <ErrorBoundary fallback={null}><Welcome /></ErrorBoundary>
+        <ErrorBoundary fallback={null}><PriorityAlerts /></ErrorBoundary>
+        <ErrorBoundary fallback={null}><CloseOutAuto /></ErrorBoundary>
+        <ErrorBoundary fallback={null}><RoutineRunner /></ErrorBoundary>
+        <ErrorBoundary fallback={null}><CommandPalette /></ErrorBoundary>
+        <ErrorBoundary fallback={null}><WeeklyAutoPost /></ErrorBoundary>
       </UiProvider>
       </PresenceProvider>
     </NavCtx.Provider>
