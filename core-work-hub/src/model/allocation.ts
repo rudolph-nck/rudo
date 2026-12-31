@@ -1,7 +1,7 @@
 // Allocation: who is carrying what, across Service Desk and Wrike, against what each person should handle.
 // One row per person: their capacity split, their Service Desk load, their Wrike load, their sprint, and the flags
 // that say work isn't moving (over capacity, past target, rolled over, gone quiet, Now over its limit).
-import { capacityFor, doingFor, personWipLimit } from './logic';
+import { capacityFor, doingFor, personWipLimit, todayISO } from './logic';
 import { myRoom } from './pickup';
 import { standup } from './priority';
 import { needsRollDecision, planHours, sprintAt, sprintStats, workDone } from './sprints';
@@ -59,7 +59,7 @@ const emptyLoad = (): Load => ({ count: 0, hours: 0, past: 0, waiting: 0, quiet:
 export function allocation(state: HubState, now = new Date()): Allocation {
   const cfg = state.config;
   const n = sprintAt(cfg, now).n;
-  const today = now.toISOString().slice(0, 10);
+  const today = todayISO(now);
   let pastIds = new Set<string>();
   try { pastIds = new Set(standup(state, now).past.map((r) => r.item.id)); } catch { /* no standards configured */ }
   const open = [...state.items.values()].filter(openWork);

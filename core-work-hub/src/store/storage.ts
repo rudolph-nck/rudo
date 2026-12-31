@@ -143,6 +143,11 @@ function parseLines(text: string, file: string, startLine: number, problems: str
     try {
       const e = JSON.parse(l) as HubEvent;
       if (!e || typeof e.type !== 'string' || typeof e.ts !== 'string' || typeof e.id !== 'string') throw new Error('missing fields');
+      // The time has to be a real time: everything is ordered and dated by it. Written the standard way, so a
+      // hand-typed "12/31/2026 10:00" sorts where it belongs.
+      const when = Date.parse(e.ts);
+      if (Number.isNaN(when)) throw new Error('bad time');
+      if (!/^\d{4}-\d{2}-\d{2}T/.test(e.ts)) e.ts = new Date(when).toISOString();
       // The helper's clock wins over the page's: a PC clock set back can't backdate a change (e.g. to a day
       // someone was on support and could grade).
       if (typeof e._t === 'string' && !Number.isNaN(Date.parse(e._t))) { if (e._t !== e.ts) e.clientTs = e.ts; e.ts = e._t; }

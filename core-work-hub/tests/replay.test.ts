@@ -178,11 +178,11 @@ describe('grading helpers', () => {
   it('owner suggestion alternates primary and secondary', () => {
     const cfg = defaultConfig(); // ad: primary cathy, secondary wes
     let s = replay(cfg, snap([{}, {}]), []);
-    expect(suggestOwner(s, 'ad')!.username).toBe('cathy');
+    expect(suggestOwner(s, 'ad', undefined, { today: '2026-11-18' })!.username).toBe('cathy');
     s = replay(cfg, snap([{}, {}]), [grade('nick', 1, 'SD:100', 'Support', 'cathy')]);
-    expect(suggestOwner(s, 'ad')!.username).toBe('wes');
+    expect(suggestOwner(s, 'ad', undefined, { today: '2026-11-18' })!.username).toBe('wes');
     s = replay(cfg, snap([{}, {}]), [grade('nick', 1, 'SD:100', 'Support', 'cathy'), grade('nick', 2, 'SD:101', 'Support', 'wes')]);
-    expect(suggestOwner(s, 'ad')!.username).toBe('cathy');
+    expect(suggestOwner(s, 'ad', undefined, { today: '2026-11-18' })!.username).toBe('cathy');
   });
 });
 

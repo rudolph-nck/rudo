@@ -1,7 +1,7 @@
 // Sprints: the team's two-week cycle, one per on-call shift (it starts and ends at the 8 AM handover). Numbered from
 // when the team started (about two years back unless set), named from a theme list the manager can rename in Settings.
 // Project work is planned into a sprint and burns down; support and maintenance are measured as flow, not planned.
-import { addDays, currentDispatch, DEFAULT_CAPACITY_BY_LEVEL, findPerson, handoverHour, isWorkday, shiftStart, suggestOwner, TICKET_EFFORT_HOURS, todayISO } from './logic';
+import { addDays, currentDispatch, DEFAULT_CAPACITY_BY_LEVEL, findPerson, handoverHour, isWorkday, shiftStart, suggestOwner, TICKET_EFFORT_HOURS, todayISO, validDay } from './logic';
 import type { HubConfig, HubState, TimeBucket, WorkItem } from './types';
 
 export interface SprintSettings {
@@ -58,9 +58,11 @@ function gridStart(cfg: HubConfig): string {
 /** Day 1 of sprint 1: set in Settings, or the grid day about two years before the start of next year. */
 export function sprintEpoch(cfg: HubConfig): string {
   const s = cfg.sprints;
-  if (s?.epoch && /^\d{4}-\d{2}-\d{2}$/.test(s.epoch)) return s.epoch;
+  if (validDay(s?.epoch)) return s!.epoch!;
   const g = gridStart(cfg);
-  const target = `${Number(g.slice(0, 4)) - 1}-01-01`;
+  // A fixed starting point, not "last year": otherwise every sprint number dropped by 26 the first time the
+  // rotation was saved in a new year, and work planned into a sprint pointed at the wrong dates.
+  const target = '2025-01-01';
   const back = Math.floor((dnum(g) - dnum(target)) / LEN);
   return addDays(g, -back * LEN);
 }

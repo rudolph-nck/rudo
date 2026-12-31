@@ -1,4 +1,5 @@
 import type { HubConfig } from './types';
+import { validDay } from './logic';
 
 /**
  * Starting config. The real one lives in hub-config.json in the shared folder and is edited by Nick.
@@ -64,13 +65,57 @@ export function defaultConfig(): HubConfig {
   };
 }
 
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()) : []);
+
+/**
+ * Makes the settings safe to use, in place: anything of the wrong shape (a date that isn't a date, a person with
+ * no name, a list that isn't a list) is dropped or defaulted. Settings come from a hand-edited file and from
+ * changes saved by people, and one bad value must never stop the hub from opening for everyone.
+ */
+export function sanitizeConfig(c: HubConfig): HubConfig {
+  const d = defaultConfig();
+  c.people = (Array.isArray(c.people) ? c.people : []).filter((p) => isObj(p) && typeof p.username === 'string' && !!p.username.trim());
+  if (!c.people.length) c.people = d.people;
+  for (const p of c.people) {
+    if (typeof p.name !== 'string' || !p.name.trim()) p.name = p.username;
+    if (p.sdName !== undefined && typeof p.sdName !== 'string') delete p.sdName;
+    if (p.aliases !== undefined) p.aliases = strs(p.aliases);
+  }
+  c.systems = (Array.isArray(c.systems) ? c.systems : d.systems).filter((s) => isObj(s) && typeof s.id === 'string' && typeof s.name === 'string' && !!s.name.trim());
+  for (const s of c.systems) if (s.aliases !== undefined) s.aliases = strs(s.aliases);
+  c.dispatch = (Array.isArray(c.dispatch) ? c.dispatch : []).filter((s) => isObj(s) && typeof s.analyst === 'string' && !!validDay(s.from) && !!validDay(s.to) && s.from <= s.to);
+  c.timeOff = (Array.isArray(c.timeOff) ? c.timeOff : []).filter((t) => isObj(t) && typeof t.id === 'string' && typeof t.username === 'string' && !!validDay(t.from) && !!validDay(t.to));
+  const r: Record<string, unknown> = isObj(c.rotation) ? (c.rotation as unknown as Record<string, unknown>) : { ...d.rotation };
+  const cur = isObj(r.current) ? r.current : {};
+  c.rotation = {
+    ...(r as unknown as HubConfig['rotation']),
+    order: strs(r.order),
+    shift: r.shift === 'week' || r.shift === '2weeks' || r.shift === 'month' ? r.shift : '2weeks',
+    current: { analyst: typeof cur.analyst === 'string' ? cur.analyst : '', until: validDay(cur.until) ?? '' },
+    out: (Array.isArray(r.out) ? r.out : []).filter((o) => isObj(o) && typeof o.username === 'string').map((o) => ({ username: o.username as string, ...(validDay(o.until) ? { until: o.until as string } : {}) })),
+  };
+  if (c.routines !== undefined) c.routines = (Array.isArray(c.routines) ? c.routines : []).filter((x) => isObj(x) && typeof x.id === 'string' && typeof x.title === 'string' && typeof x.every === 'string' && !!validDay(x.first));
+  if (c.sprints && !isObj(c.sprints)) delete c.sprints;
+  if (c.sprints?.epoch !== undefined && !validDay(c.sprints.epoch)) delete c.sprints.epoch;
+  if (!isObj(c.bucketWip)) c.bucketWip = {};
+  for (const k of ['closedStatuses', 'resolvedStatuses', 'projectStatuses', 'sourceDrivenColumns'] as const) {
+    if (c[k] !== undefined) (c as unknown as Record<string, unknown>)[k] = strs(c[k]);
+  }
+  return c;
+}
+
 /** Fills anything missing from a hand-edited hub-config.json with defaults, so a partial file still works. */
 export function normalizeConfig(raw: Partial<HubConfig>): HubConfig {
+  return sanitizeConfig(fillConfig(isObj(raw) ? (raw as Partial<HubConfig>) : {}));
+}
+
+function fillConfig(raw: Partial<HubConfig>): HubConfig {
   const d = defaultConfig();
   return {
     ...d,
     ...raw,
-    people: raw.people?.length ? raw.people : d.people,
+    people: Array.isArray(raw.people) && raw.people.length ? raw.people : d.people,
     systems: raw.systems ?? d.systems,
     dispatch: raw.dispatch ?? [],
     timeOff: raw.timeOff ?? [],
@@ -79,7 +124,7 @@ export function normalizeConfig(raw: Partial<HubConfig>): HubConfig {
     bucketWip: raw.bucketWip ?? {},
     capacityModel: { ...d.capacityModel, ...(raw.capacityModel ?? {}) },
     // Statuses that always mean closed are added to an older config's own list.
-    closedStatuses: raw.closedStatuses ? [...raw.closedStatuses, ...ALWAYS_CLOSED.filter((x) => !raw.closedStatuses!.some((y) => y.toLowerCase() === x.toLowerCase()))] : d.closedStatuses,
+    closedStatuses: Array.isArray(raw.closedStatuses) ? [...strs(raw.closedStatuses), ...ALWAYS_CLOSED.filter((x) => !strs(raw.closedStatuses).some((y) => y.toLowerCase() === x.toLowerCase()))] : d.closedStatuses,
     resolvedStatuses: raw.resolvedStatuses ?? d.resolvedStatuses,
     projectStatuses: raw.projectStatuses ?? d.projectStatuses,
     ticketUrls: { ...d.ticketUrls, ...(raw.ticketUrls ?? {}) },

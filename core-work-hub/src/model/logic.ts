@@ -3,6 +3,10 @@ import { LEVEL_LABEL } from './types';
 
 // ---------------------------------------------------------------- dates
 
+/** A calendar day (YYYY-MM-DD) that really exists, else undefined: a typo like a five-digit year must not break the page. */
+export const validDay = (v: unknown): string | undefined =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T12:00:00Z')) && new Date(v + 'T12:00:00Z').toISOString().slice(0, 10) === v ? v : undefined;
+
 export const todayISO = (d = new Date()) => {
   const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
   return z.toISOString().slice(0, 10);
@@ -68,10 +72,18 @@ export function mapSourcePriority(raw?: string): Priority | undefined {
 
 export function findPerson(config: HubConfig, key?: string): Person | undefined {
   if (!key) return undefined;
-  const k = key.trim().toLowerCase();
+  const k = String(key).trim().toLowerCase();
   return config.people.find(
     (p) => p.username.toLowerCase() === k || p.name.toLowerCase() === k || (p.sdName && p.sdName.toLowerCase() === k),
   );
+}
+
+/** The person whose sign-in name this is. Roles and permissions go by this alone: a display name or a Service Desk
+ *  name that happens to match someone else must never lend their role. */
+export function personByUsername(config: HubConfig, username?: string): Person | undefined {
+  if (!username) return undefined;
+  const k = String(username).trim().toLowerCase();
+  return config.people.find((p) => p.username.toLowerCase() === k);
 }
 
 /**
@@ -164,7 +176,7 @@ export function systemForCategory(config: HubConfig, ...cats: (string | undefine
 export const analysts = (config: HubConfig) => config.people.filter((p) => p.role === 'analyst' || (p.role === 'manager' && p.works));
 export const assignable = (config: HubConfig) => config.people.filter((p) => p.role !== 'viewer');
 
-export const roleOf = (config: HubConfig, username: string): Role | undefined => findPerson(config, username)?.role;
+export const roleOf = (config: HubConfig, username: string): Role | undefined => personByUsername(config, username)?.role;
 
 /**
  * Manager always; analysts when analystsCanGrade; and whoever is on level 1 support on `date` (triage is the
@@ -358,6 +370,15 @@ export function shiftAt(config: HubConfig, shifts: DispatchShift[], at: string |
 export function currentDispatch(config: HubConfig, at: string | Date = new Date(), ahead = 2): DispatchShift | undefined {
   // A cover/swap wins over the rotation for its dates. `ahead`: how many future shifts to project (for planning).
   const covers = config.dispatch.map((s) => ({ ...s, generated: false }));
+  // The saved rotation only names the current shift; the order runs on from there. Project far enough to reach
+  // `at`, so support doesn't go unowned just because nobody re-saved the rotation for a few shifts.
+  const until = config.rotation?.current?.until;
+  const day = typeof at === 'string' ? at : todayISO(at);
+  if (until && validDay(until) && validDay(day) && day > until) {
+    const per = config.rotation?.shift === 'week' ? 7 : config.rotation?.shift === '2weeks' ? 14 : 28;
+    const gap = Math.round((Date.parse(day + 'T12:00:00Z') - Date.parse(until + 'T12:00:00Z')) / 864e5);
+    ahead = Math.max(ahead, Math.min(80, Math.ceil(gap / per) + 2));
+  }
   return shiftAt(config, [...covers, ...rotationShifts(config, ahead)], at);
 }
 export interface SupportNow {

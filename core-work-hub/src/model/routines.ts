@@ -1,7 +1,7 @@
 // Routine work and expiry dates: patching, quarterly reviews, certificate and password expiries. Each one turns
 // into a ticket by itself, a set number of days before it's due, so nothing quietly expires.
 import type { Bucket, HubConfig, HubState, WorkItem } from './types';
-import { addDays, todayISO, TICKET_EFFORT_HOURS } from './logic';
+import { addDays, todayISO, validDay, TICKET_EFFORT_HOURS } from './logic';
 import { supportOn } from './sprints';
 
 export type Every = 'once' | 'week' | 'month' | 'monthday' | 'quarter' | 'year';
@@ -67,6 +67,7 @@ function step(iso: string, every: Every, n: number) {
 
 /** Due dates of a routine between two dates (inclusive). */
 export function occurrences(r: Routine, from: string, to: string): string[] {
+  if (!validDay(r.first)) return []; // a routine saved without a real date has no due dates (and must not break the page)
   if (r.every === 'once') return r.first >= from && r.first <= to ? [r.first] : [];
   const out: string[] = [];
   for (let n = 0, d = r.first; d <= to && n < 600; n++, d = step(r.first, r.every, n)) if (d >= from) out.push(d);

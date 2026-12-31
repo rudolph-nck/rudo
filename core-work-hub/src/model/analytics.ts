@@ -260,7 +260,7 @@ export function priorityConflicts(state: HubState, now = new Date()): PriorityCo
   const open = [...state.items.values()].filter((i) => !i.stale && i.column !== 'Done' && i.column !== 'Intake');
   const out: PriorityConflict[] = [];
   const name = (u?: string) => state.config.people.find((p) => p.username === u)?.name ?? u ?? '';
-  const today = now.toISOString().slice(0, 10);
+  const today = todayISO(now);
   for (const hi of open.filter((i) => pri(i) <= 2)) {
     if (!hi.owner && !hi.source_owner && hi.column !== 'Ready') {
       out.push({ kind: 'unowned', item: hi, text: `${hi.priority} has no owner` });

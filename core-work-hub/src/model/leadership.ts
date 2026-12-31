@@ -4,7 +4,7 @@
 // Closures here never count work that only changed place: a ticket closed as "moved to project", parked in the
 // backlog, or marked a duplicate is not a close. A Wrike project made from a ticket is not a new arrival either.
 import { closes } from './fun';
-import { capacityFor, findPerson, systemForCategory, TICKET_EFFORT_HOURS } from './logic';
+import { capacityFor, findPerson, systemForCategory, TICKET_EFFORT_HOURS, todayISO } from './logic';
 import { planHours, sprintAt, sprintByNumber, sprintEntries, sprintStats, workDone, type SprintStats } from './sprints';
 import { weekStart } from './trends';
 import type { HubState, WorkItem } from './types';
@@ -206,7 +206,7 @@ export function leadership(state: HubState, now = new Date()): Leadership {
 
   // Time: where the hours went in the last 28 days, against the capacity split.
   const since = new Date(now.getTime() - 28 * DAY).toISOString().slice(0, 10);
-  const today = now.toISOString().slice(0, 10);
+  const today = todayISO(now);
   const recent = state.time.filter((e) => e.date >= since && e.date <= today);
   const total = r1(recent.reduce((t, e) => t + e.hours, 0));
   const buckets = Object.keys(BUCKET_LABEL).map((k) => ({ key: k, label: BUCKET_LABEL[k], hours: r1(recent.filter((e) => e.bucket === k).reduce((t, e) => t + e.hours, 0)) }));

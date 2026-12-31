@@ -1,19 +1,18 @@
 import { supportCommsFor } from './takeover';
 import type { CloseOutPolicy } from './closeout';
-import { computeScore, findPerson, mapSourcePriority, roleOf, canGrade, canonicalizeSystems, ownersFromSource, systemForCategory } from './logic';
+import { computeScore, findPerson, personByUsername, validDay, mapSourcePriority, roleOf, canGrade, canonicalizeSystems, ownersFromSource, systemForCategory } from './logic';
 import { fillLink, maskNumbers } from './csv';
 import { mentionsIn } from './asks';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
 import { sprintAt } from './sprints';
 import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, FeedKind, FeedPost, Feedback, HubConfig, HubEvent, HubState, Interrupt, PriorityAlert, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
-import { AWAY_LABEL, BUCKETS, DIRECTIVE_LABEL, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
+import { AWAY_LABEL, BUCKETS, COLUMNS, DIRECTIVE_LABEL, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
+import { sanitizeConfig } from './config';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
 
 
-/** A calendar day (YYYY-MM-DD) that really exists, else undefined: a typo like a five-digit year must not break the page. */
-export const validDay = (v: unknown): string | undefined =>
-  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T12:00:00Z')) ? v : undefined;
+export { validDay };
 export interface SourcedEvent {
   event: HubEvent;
   /** Username taken from the change file name. This, not event.user, decides who did it. */
@@ -177,12 +176,12 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
   if (e.type === 'ask.update') return undefined; // checked against the ask itself in replay
   if (e.type === 'feed.post' || e.type === 'feed.reply' || e.type === 'feed.react') return undefined;
   if (role === 'manager') return undefined;
-  if (e.type.startsWith('config.') && findPerson(config, file)?.settings) return undefined; // given Settings access in hub-config.json
+  if (e.type.startsWith('config.') && personByUsername(config, file)?.settings) return undefined; // given Settings access in hub-config.json
   const grader = canGrade(config, file, new Date(e.ts));
   const own = !!item && (item.owner === file || (!item.owner && e.type === 'item.move'));
   switch (e.type) {
     case 'item.create':
-      return e.data.column && e.data.column !== 'Intake' && !e.data.parent_id ? 'Analysts submit new work to Intake' : undefined;
+      return e.data.column && e.data.column !== 'Intake' ? 'Analysts submit new work to Intake' : undefined;
     case 'item.handoff':
       if (!findPerson(config, e.data.to)) return `"${e.data.to}" is not in hub-config.json`;
       if (!e.data.where?.trim() || !e.data.next?.trim()) return 'A hand-off says where it stands and the next step';
@@ -256,6 +255,7 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
     case 'backlog.order':
       return grader ? undefined : 'Only the manager (or the person on support) plans the backlog';
     case 'item.move':
+      if (!COLUMNS.includes(e.data.column)) return 'No such column';
       if (e.data.override && !grader && !item?.expedite) return 'Only the manager can override a WIP limit';
       if (grader) return undefined;
       if (item?.column === 'Intake' && !item.graded && !item.parent_id) return 'Ungraded items stay in Intake';
@@ -264,11 +264,11 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
       const d = e.data;
       if (grader) return undefined;
       if (d.priority !== undefined || d.bucket !== undefined || d.system !== undefined || d.effort !== undefined) return 'Only the manager grades';
+      if ((d.title !== undefined || d.description !== undefined) && item?.source !== 'Hub') return 'Source fields are read-only';
       if (d.owner === null && item?.owner === file) return undefined; // giving back your own card
       if (d.owner !== undefined && d.owner !== file) return 'Analysts can only take ownership themselves';
       if (d.owner === file && item?.owner && item.owner !== file) return 'Item already has an owner';
       if (d.owner === undefined && !own) return 'Analysts update their own cards';
-      if ((d.title !== undefined || d.description !== undefined) && item?.source !== 'Hub') return 'Source fields are read-only';
       return undefined;
     }
     default:
@@ -277,8 +277,28 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
 }
 
 /** Build the whole hub state from config + snapshot + every event. Pure and deterministic. */
-export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefined, sourced: SourcedEvent[]): HubState {
-  const config: HubConfig = structuredClone(baseConfig);
+const UNREADABLE = 'Unreadable change (skipped)';
+const TIME_BUCKET_OK: Record<string, true> = { projects: true, maintenance: true, owner_tickets: true, dispatch: true, documentation: true };
+/** The ticket file as the hub can safely use it: a list of rows that each say where they came from. */
+function cleanSnapshot(s: TicketsSnapshot | undefined): TicketsSnapshot | undefined {
+  if (!s || typeof s !== 'object') return undefined;
+  const text = (v: unknown) => (v === undefined || v === null ? undefined : typeof v === 'string' ? v : String(v));
+  const items = (Array.isArray(s.items) ? s.items : []).filter((t) => t && typeof t === 'object' && typeof t.source === 'string' && (typeof t.source_id === 'string' || typeof t.source_id === 'number'))
+    .map((t) => {
+      const o = { ...t } as Record<string, unknown>;
+      for (const k of ['source_id', 'title', 'source_status', 'source_owner', 'source_priority', 'requester', 'category', 'subcategory', 'group']) if (k in o) o[k] = text(o[k]);
+      o.source_id = String(o.source_id);
+      if (typeof o.title !== 'string') o.title = '(no title)';
+      if (typeof o.source_status !== 'string') o.source_status = 'Open';
+      if (typeof o.created !== 'string' || Number.isNaN(Date.parse(o.created))) o.created = typeof s.generatedAt === 'string' && !Number.isNaN(Date.parse(s.generatedAt)) ? s.generatedAt : new Date(0).toISOString();
+      return o as unknown as TicketsSnapshot['items'][number];
+    });
+  return { ...s, items };
+}
+
+export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | undefined, sourced: SourcedEvent[]): HubState {
+  const snapshot = cleanSnapshot(rawSnapshot);
+  const config: HubConfig = sanitizeConfig(structuredClone(baseConfig));
   canonicalizeSystems(config);
   const items = new Map<string, WorkItem>();
   const audit: AuditEntry[] = [];
@@ -409,6 +429,13 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
   };
 
   for (const { event: e, file } of sortEvents(sourced)) {
+   // One change that can't be read (typed by hand, damaged, from a newer or older version) is skipped and shown
+   // in the audit log. It must never stop the hub from opening for everyone.
+   try {
+    if (e.data === undefined || e.data === null || typeof e.data !== 'object' || Array.isArray(e.data) || ('item' in e && e.item !== undefined && typeof e.item !== 'string')) {
+      audit.push({ event: e, file, rejected: UNREADABLE });
+      continue;
+    }
     if (e.type === 'note.set' || e.type === 'todo.add' || e.type === 'todo.update' || e.type === 'todo.done' || e.type === 'todo.delete') {
       personal(e, file);
       continue;
@@ -485,7 +512,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           parent_id: d.parent_id,
           owner: d.owner,
           acked: !!d.owner && d.owner === file,
-          due_by: d.due_by,
+          due_by: validDay(d.due_by),
           system: d.system,
           created: e.ts,
           touched: e.ts,
@@ -645,7 +672,10 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         break;
       }
       case 'time.log':
-        time.push({ id: e.id, ts: e.ts, user: file, item: e.item, ...e.data });
+        // Built field by field: the entry is always the file owner's, with sane hours and a real day.
+        if (typeof e.data.hours === 'number' && e.data.hours > 0 && e.data.hours <= 24 && validDay(e.data.date) && e.data.bucket in TIME_BUCKET_OK) {
+          time.push({ id: e.id, ts: e.ts, user: file, item: e.item, bucket: e.data.bucket, hours: e.data.hours, date: e.data.date, ...(typeof e.data.note === 'string' && e.data.note ? { note: e.data.note.slice(0, 500) } : {}) });
+        }
         break;
       case 'item.reprioritize': {
         const w = it!;
@@ -672,7 +702,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
           a.ownerAck = { ts: e.ts };
           const mine = (e.data.paused ?? []).filter((id) => items.get(id)?.owner === file);
           if (mine.length) a.paused = mine;
-        } else if (e.data.as === 'support' && !a.supportAck) a.supportAck = { ts: e.ts, by: file };
+        } else if (e.data.as === 'support' && !a.supportAck && (roleOf(config, file) === 'manager' || canGrade(config, file, new Date(e.ts)))) a.supportAck = { ts: e.ts, by: file };
         break;
       }
       case 'priority.followup': {
@@ -756,7 +786,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
       }
       case 'item.commit': {
         const w = it!;
-        w.commitment = e.data.date ? { date: e.data.date, by: file, ts: e.ts, note: e.data.note } : undefined;
+        w.commitment = validDay(e.data.date) ? { date: e.data.date!, by: file, ts: e.ts, note: e.data.note } : undefined;
         break;
       }
       case 'config.routine': {
@@ -936,7 +966,7 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         const d = e.data;
         const c = { ...(config.sprints ?? {}), names: { ...(config.sprints?.names ?? {}) } };
         if (d.epoch === null) delete c.epoch;
-        else if (typeof d.epoch === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.epoch)) c.epoch = d.epoch;
+        else if (validDay(d.epoch)) c.epoch = d.epoch as string;
         for (const [k, v] of Object.entries(d.names ?? {})) {
           if (!/^\d{1,4}$/.test(k)) continue;
           const name = typeof v?.name === 'string' ? v.name.trim().slice(0, 60) : '';
@@ -998,7 +1028,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         if (p) {
           if (e.data.wipLimit !== undefined) p.wipLimit = e.data.wipLimit;
           if (e.data.level !== undefined) p.level = e.data.level ?? undefined;
-          if (e.data.sdName !== undefined) p.sdName = e.data.sdName || undefined;
+          // A Service Desk name can't be someone else's sign-in or display name.
+          const taken = (v: string) => config.people.some((x) => x !== p && (x.username.toLowerCase() === v.trim().toLowerCase() || x.name.toLowerCase() === v.trim().toLowerCase()));
+          if (e.data.sdName !== undefined) p.sdName = typeof e.data.sdName === 'string' && e.data.sdName.trim() && !taken(e.data.sdName) ? e.data.sdName : undefined;
           if (e.data.aliases !== undefined) p.aliases = e.data.aliases;
           if (e.data.bucketWip !== undefined) p.bucketWip = e.data.bucketWip;
         }
@@ -1034,7 +1066,9 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
     if (before && it && !it.stale && it.owner && it.priority && it.column !== 'Done') {
       const w = it;
       const pri = w.priority!;
-      const raised = !before.graded || !before.p || PRANK[pri] < PRANK[before.p];
+      // Only when this change set the priority or the owner: a note or a date on an ungraded ticket is not news.
+      const touchedGrade = e.type !== 'item.update' || e.data.priority !== undefined || e.data.owner !== undefined;
+      const raised = touchedGrade && (!before.graded || !before.p || PRANK[pri] < PRANK[before.p]);
       if (raised || w.owner !== before.o) {
         const displaced = [...items.values()].filter((x) => x.id !== w.id && !x.stale && x.owner === w.owner && x.column === 'Doing' && PRANK[x.priority ?? 'P4'] > PRANK[pri]).map((x) => x.id);
         const comms = supportCommsFor(config).includes(pri);
@@ -1045,6 +1079,13 @@ export function replay(baseConfig: HubConfig, snapshot: TicketsSnapshot | undefi
         }
       }
     }
+    if (e.type.startsWith('config.')) sanitizeConfig(config);
+   } catch {
+    const last = audit[audit.length - 1];
+    if (last && last.event === e) last.rejected = UNREADABLE;
+    else audit.push({ event: e, file, rejected: UNREADABLE });
+    sanitizeConfig(config);
+   }
   }
 
   // ---- Sync rules (source wins on conflicts; closed in source => Done).
