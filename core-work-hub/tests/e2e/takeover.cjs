@@ -35,8 +35,9 @@ const SHOTS = process.env.SHOTS;
   check(/assigned to Wes in Service Desk/.test(await p.locator('.toast').last().innerText().catch(() => '')), 'and says so');
 
   // Manager sees the takeover waiting on Wes
-  await p.evaluate(() => { location.hash = '#/overview'; }); await p.waitForSelector('.ny-row[data-key="takeover"]');
-  await p.locator('.ny-row[data-key="takeover"]').click();
+  await p.evaluate(() => { location.hash = '#/overview'; }); await p.waitForSelector('[data-testid="needs-you"]');
+  check(await p.locator('.ny-row[data-key="takeover"]').count() === 0, 'a takeover the manager raised by grading is not counted back to them as a decision');
+  await p.evaluate(() => { location.hash = '#/overview/takeovers'; });
   await p.waitForSelector('section[aria-labelledby="tko-h"]');
   const tko = p.locator('section[aria-labelledby="tko-h"]');
   check(await tko.count() === 1 && /Waiting on Wes/.test(await tko.innerText()), 'Overview: Priority takeovers shows it waiting on Wes');

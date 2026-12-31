@@ -56,7 +56,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await n2.close();
   await p.goto(file + '?demo&as=nick#/rotation'); await p.waitForSelector('.timeline-shifts');
   check(/Trey/.test(await p.locator('.big-name').innerText()), 'rotation shows who is on support');
-  check(/Out for now/.test(await p.locator('.rota-out').innerText()), 'someone out of rotation is marked');
+  check(/out for now/i.test(await p.locator('.rota-out').innerText()), 'someone out of rotation is marked');
   const w = await b.newPage({ viewport: { width: 1440, height: 900 } }); await w.goto(file + '?demo&as=wes'); await w.waitForSelector('h1');
   check(/#\/mine$/.test(w.url()) || (await w.locator('.my-work').count()) === 1, 'analysts land on My work');
   check(/Good (morning|afternoon|evening), Wes/.test(await w.locator('h1').first().innerText()), 'My work greets them by name');

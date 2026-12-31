@@ -20,7 +20,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   await p.locator('.topbar [role=tab], .topbar .tab, .topbar button').filter({ hasText: /^Intake/ }).first().click();
   await p.waitForTimeout(200);
   const subs = await p.locator('nav.sub-tabs button, nav.sub-tabs a').allInnerTexts();
-  check(subs.some((t) => /Assign/.test(t)) && subs.some((t) => /Grade/.test(t)), `Intake has Grade and Assign as sub-tabs (${subs.join(', ')})`);
+  check(subs.some((t) => /Assign/.test(t)) && subs.some((t) => /Intake/.test(t)), `Intake has Intake and Assign as sub-tabs (${subs.join(', ')})`);
 
   // Quick add from the search box
   await p.keyboard.press('Control+k');
