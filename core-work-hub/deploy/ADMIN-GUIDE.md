@@ -436,6 +436,33 @@ Each piece added in January 2027 has its own switch under Settings → Rollout �
 
 **Settings with no page.** Holidays, work hours and the go-live date for the reply and update clocks are lines in `hub-config.json` under `commStandard`, for example `"commStandard": { "enforceFrom": "2027-01-04", "holidays": ["2027-01-18"] }`. WIP limits, levels and the start date for aging are on the Settings pages.
 
+## 12b. The five switches added on January 3 (Settings → Features)
+
+All five start **off**; with all of them off the hub behaves exactly as build 38bf977.
+
+| Switch | What it turns on | Needs |
+|---|---|---|
+| Dispatcher's desk | The desk on My work for whoever is on support: catch, nudge, escalate, handoff, rest of the day | **Dispatcher basics** on (without it the switch does nothing). Works with the player on or off. |
+| Alerts that reach people | One desktop-alert switch per person, old alerts and new | Each person answers "Turn on" once per computer. Hub tab kept open; `127.0.0.1` on Edge's never-sleep list. |
+| Remember the fix | "What fixed it?" on Done, shown under Seen this before | The line is on the player's Done sheet and the desk; without the player it is added on the finished ticket. |
+| Everything inside the ticket | Steps, Get approval, Escalate, ask to lower a priority | Nothing. Works with the desk off. |
+| Manager's view | Overview plays one decision at a time for the manager | Manager only. Best with the desk and inside-the-ticket on, since those create the decisions. |
+
+- **One kind of escalation.** The desk's Escalate now, a ticket's Escalate / Get approval, and the manager's cards are the same record (an Ask for help with extra fields), so an answer given in one place shows in the others. A tab still on 38bf977 shows them as ordinary help requests.
+- **Escalation times** are the ones already in the communication standard: a P1 goes to the manager 30 business minutes after it was missed, everything else one business day after. Holidays and work hours are respected. A nudge answered with a date holds the count until that date.
+- **What is saved in the shared folder by these pieces:** nudges and escalations carry times, people and states only; the handoff note carries ticket numbers, owners, dates and the dispatcher's one line; steps are the owner's own short notes (80 characters, numbers masked); the fix is one line (200 characters, numbers of 8–19 digits masked). A fix cannot be deleted, only corrected; the earlier wording stays in the ticket's history.
+- **Alerts come from the open hub tab only.** Tab or Edge closed, or the tab asleep: no alerts until it is opened again, then one grouped alert. Windows' own Do not disturb hides alerts too, including a P1.
+- **Manager's view:** Talk first is remembered on that computer only. The sidebar badge still counts tickets to grade and with no owner, so it can differ from the number of cards.
+- **Restart:** the helper did not change from 38bf977. Coming from 38bf977 everyone only needs Ctrl+F5; coming from anything older, everyone runs Restart Core Work Hub once.
+
+**Live checks (a few minutes each)**
+1. *Desk:* switch on Dispatcher basics and Dispatcher's desk. As the person on support open My work: the desk shows. File one test ticket with its first reply. Nudge a teammate on a ticket; on their PC the nudge shows between tasks; they answer with a date; the answer comes back to the desk with a draft. Press Escalate now on a test ticket: it is the top row of your Needs you.
+2. *Handoff:* on Support rotation press "Copy handoff note" and paste it anywhere: it lists open P1s and P2s with owners, not filed or assigned, updates promised in the next 3 business days, and waiting on a vendor.
+3. *Alerts:* on two computers answer Turn on. Put the hub behind another window on A; from B mention A in a comment. Within about 20 seconds A gets "<name> mentioned you on #<number>"; clicking it opens the ticket. Start Focus on A and mention again: nothing arrives until Focus ends.
+4. *Remember the fix:* in the player press Done on a low-priority test ticket and type a fix that includes a made-up 9-digit number. After the next sync, open a ticket with a similar title: Seen this before shows the line with the number masked. Open the closed ticket and press Correct it.
+5. *Inside the ticket:* an analyst adds two steps, ticks one, and presses Get approval with one line. On your PC press Not yet with a reason. The analyst sees it on the ticket and in the player; nothing changed in Service Desk.
+6. *Manager's view:* open Overview: "Needs your call" shows one card. Press Talk first on one (a Teams chat opens, the card leaves until the next business day) and Approve on another. Open the hub as a viewer: the old "Needs you" shows and no "Too much" mark anywhere.
+
 ## 13. Data, privacy and security
 
 - **Stored:** ticket metadata only (ID, subject, status, technician, dates, SLA, department, sub-category). No descriptions or notes (they can be viewed live in a ticket's details, see below, but are never saved). Card/account-number patterns in subjects are masked.

@@ -1,6 +1,9 @@
 // What plays on the desk besides new work: a ticket that needs a push (nudge, escalate), an answer that came back
 // (with the note to the requester drafted), the manager's reply to an escalation, and a plain request for help.
 // A note reaches a requester only from a box the person has read, by the button they press.
+import { isOn } from '../../model/features';
+import { RequestAnswer } from '../InTicket';
+import { isTicketNeed } from '../../model/inticket';
 import { useState } from 'react';
 import { useHub } from '../../store/hub';
 import { useUi } from '../actions';
@@ -186,7 +189,8 @@ export function HelpCard({ ask, item }: { ask: Ask; item: WorkItem }) {
       <h2 className="pl-title" data-testid="dk-title">{item.title}</h2>
       <p className="pl-meta">{first(from)} asked you for {ask.kind === 'review' ? 'a review' : ask.kind === 'pair' ? 'a pairing session' : 'help'}.</p>
       {ask.note && <p className="pl-fact">“{ask.note}”</p>}
-      <div className="dk-paper slim"><AnswerAsk ask={ask} /></div>
+      {/* Asked from inside a ticket ("help getting an answer"): the same answer buttons as on the ticket, including passing it to the manager. */}
+      <div className="dk-paper slim">{isOn(state.config, 'inTicket') && isTicketNeed(ask.escalation?.need) ? <RequestAnswer ask={ask} item={item} /> : <AnswerAsk ask={ask} />}</div>
       <div className="pl-row end dk-acts"><button type="button" className="pl-btn quiet" onClick={() => openItem(item.id)}>Open the ticket</button></div>
     </div>
   );

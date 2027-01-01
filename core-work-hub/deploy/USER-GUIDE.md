@@ -37,6 +37,45 @@ With **Now working on** switched on (Settings → Features), My work becomes one
 - **P1 and P2 tickets:** you write one line and move on; the person on support sends the requester's message.
 - **Requester updates first** (its own switch): updates you owe play before normal work, three at most in a row, then one piece of real work. Pick one of the five ready lines or write your own, then **Send and get next**. Nothing is sent until you press Send.
 
+## The dispatcher's desk (when Nick switches it on)
+
+When you're on support, or covering, My work opens on **the desk**. It plays one thing at a time: urgent tickets first, then messages from owners to pass on, new work to file, answers that came back, tickets that need a push, and requests for help. **My own work** takes you to your own list; **Back to the desk** brings you back.
+
+- **New work:** check the priority and who it goes to, read the first reply, and press **File it and get next**. **Change owner** opens the choices. If you already fixed it, press **I fixed it myself**: you see the closing note first, then the ticket closes.
+- **Add one:** for something that didn't come through Service Desk, paste it, say where it came from and who asked. The ticket form opens filled in. If it took under 15 minutes and it's finished, press **Handled, no ticket**; it only adds to the interruption count. The hub shows tickets only. It can't see the core mailbox or Teams, so those still have to be forwarded or added.
+- **Where everything stands** shows one line per person: what they have on and On it, Paused or Stuck. Nobody is interrupted to get it, and it never shows minutes or why someone paused.
+- **Needs a push** lists tickets with an update due today or late, work nobody has said "Got it" to, and stuck tickets past their date or with none. **Nudge** asks the owner where it is. They see it between tasks, never over their work. Their answer comes back with a note to the requester already drafted; nothing is sent until you press Send.
+- **Escalate now** sends the ticket to Nick with its history. It is always there.
+- **If dispatch nudges you:** tap On it, Stuck or Done, pick the day of the next news, and press Answer. The dispatcher writes to the requester.
+- **Handoff:** on the last afternoon of your shift a bar appears at the top of the desk. The note has already listed open P1s and P2s with their owners, anything not filed or without an owner, updates promised in the next three business days, and anything waiting on a vendor. Add one line if the list can't show something, and press **Hand over**. The next dispatcher sees it first and presses **Got it**. It also shows as a post in the Team room. Only ticket numbers, owners, dates and your one line are saved; don't put member details in the line.
+- **Rest of the day:** a short list under the desk's player each workday. The hub ticks what it can see (a stand-up check-in, an aged ticket moved to Ready, updates sent). Tap the rest when done: the run sheet and the three mailbox checks. If something was missed yesterday one line says so; nothing carries over.
+
+## Desktop alerts (when Nick switches them on)
+
+The first time you open the hub it asks once. Say **Turn on**, and allow notifications if Edge asks.
+
+- You get an alert when someone mentions you, asks you for help, or hands or assigns you a ticket; when an update is late; and when a priority takes over your work. On support you also get one when a P1 comes in and when an owner answers your nudge.
+- Click the alert to open the ticket. Several at once come as one.
+- During Focus or Do not disturb they wait until you are done, except a P1.
+- Alerts show a ticket number and a few words, never the requester.
+- To turn them off or on: your picture, top right, then Desktop alerts. If it says "Blocked", allow notifications for the hub in Edge's site settings.
+- **Keep the hub tab open all day.** Minimised or behind other windows is fine. If you close it, or Edge puts it to sleep, you get no alerts until you open it again.
+
+## Remember the fix (when Nick switches it on)
+
+When you finish a ticket, Done has one more line: **What fixed it?** It is optional, one line, up to 200 characters. It is for the team: the requester never sees it. Don't put member details in it; long card and account numbers are masked when it is saved, but names and short numbers are not. On a P1 or P2 you are not asked twice: the line you write for the person on support is kept as the fix. Next time a similar ticket comes in, **Seen this before** shows that line under the old ticket, on Intake, on the desk and in the ticket beside the player. If a fix is wrong, open the finished ticket: the person who wrote it, or Nick, can press **Correct it**. The earlier wording stays on the ticket.
+
+## Inside the ticket (when Nick switches it on)
+
+Open any ticket.
+
+- **Steps:** type a step and press Enter; tick it when it's done. Steps are your own short notes. They stay in the hub, have no size or due date, and should never hold member details. The player shows how many are done. You can finish with steps open; Done tells you how many.
+- If a step needs its own owner or more than a day, it's a task: split the item into tasks. A Service Desk ticket is opened as a Wrike project first.
+- **Get approval:** pick who (Nick unless you choose someone else), write one line on what and why, Send. Keep working, or press Stuck if you can't. They answer Approve or Not yet with a reason; you see it on the ticket and in your player.
+- A yes in the hub is **not** a Service Desk change approval. If the work needs a change record, tick the box and raise it in Service Desk.
+- **Escalate:** tap what you need (a decision, a higher or lower priority, help from outside the team, help getting an answer) and add one line. Help getting an answer goes to whoever is on support first; the rest go to Nick. Only Nick changes or forces a priority from a request.
+- **If you're asked:** it's under "Waiting on your answer" in your player, under "Asked from a ticket" on My work, and at the top of the ticket.
+
 ## The priority standard
 Business hours: Mon/Tue/Wed/Fri 8:30–5:30, Thu 10:00–5:30. All times are business time.
 
