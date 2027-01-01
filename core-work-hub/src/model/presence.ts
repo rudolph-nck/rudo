@@ -18,7 +18,15 @@ export interface PresenceRecord {
   note?: string;
   /** The manual status ends at this time (ISO). */
   until?: string;
+  /** The item this person has on now (an item id, never a title). Overwritten with the rest; no history. */
+  item?: string;
+  /** On it / Paused / Stuck for that item. Nothing about minutes or why. */
+  state?: NowState;
 }
+export type NowState = 'on' | 'paused' | 'stuck';
+export const NOW_STATES: NowState[] = ['on', 'paused', 'stuck'];
+/** An item id as the change files use it (the helper checks the same). */
+const ITEM_ID = /^[A-Za-z0-9][A-Za-z0-9:._#-]{0,79}$/;
 
 export type Shown = 'available' | 'busy' | 'dnd' | 'brb' | 'away' | 'out' | 'offline';
 export const SHOWN_LABEL: Record<Shown, string> = {
@@ -76,7 +84,9 @@ export function cleanPresence(r: Partial<PresenceRecord>, seen: string): Presenc
   const manual = MANUAL_OPTIONS.includes(r.manual as ManualStatus) ? (r.manual as ManualStatus) : undefined;
   const note = typeof r.note === 'string' && r.note.trim() ? r.note.trim().slice(0, 80) : undefined;
   const until = typeof r.until === 'string' && !Number.isNaN(Date.parse(r.until)) ? new Date(r.until).toISOString() : undefined;
-  return { activity, seen, ...(manual ? { manual } : {}), ...(note ? { note } : {}), ...(until && (manual || note) ? { until } : {}) };
+  const item = typeof r.item === 'string' && ITEM_ID.test(r.item) ? r.item : undefined;
+  const state = NOW_STATES.includes(r.state as NowState) ? (r.state as NowState) : undefined;
+  return { activity, seen, ...(manual ? { manual } : {}), ...(note ? { note } : {}), ...(until && (manual || note) ? { until } : {}), ...(item ? { item } : {}), ...(state ? { state } : {}) };
 }
 
 /** Sort order for the roster: who you can reach first. */

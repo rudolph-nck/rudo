@@ -13,6 +13,8 @@ Safety:
   * It writes only: changes/<your Windows username>.jsonl (append-only), and, for the manager's screens,
     hub-config.json and tickets.json. Nothing else in the folder can be touched.
   * It stops by itself after 30 minutes with no browser activity. The icon starts it again.
+  * With "Safe on two computers" on (features.twoPc in hub-config.json): one writer at a time per change file, and a
+    second computer signed in as the same person is view-only. It also writes changes/<your username>.session.
 
 Usage (the .bat does this):  pythonw hub_server.py [--folder <shared folder>] [--browser edge|default]
 """
@@ -87,8 +89,9 @@ def line_hash(line):
     return m.group(1) if m else hashlib.sha256(line.strip().encode("utf-8")).hexdigest()
 
 
-def last_line(path):
-    """The last non-empty line of a file (reads only the tail)."""
+def last_line(path, whole=False):
+    """The last non-empty line of a file (reads only the tail). whole: only a line that is finished (ends with a
+    line break), so a file caught in the middle of someone's save gives the line before, not half a line."""
     try:
         with open(path, "rb") as f:
             f.seek(0, os.SEEK_END)
@@ -98,17 +101,22 @@ def last_line(path):
             tail = f.read().decode("utf-8", "replace")
     except FileNotFoundError:
         return ""
-    lines = [x for x in tail.split("\n") if x.strip()]
+    rows = tail.split("\n")
+    if whole and not tail.endswith("\n"):
+        rows = rows[:-1]
+    lines = [x for x in rows if x.strip()]
     return lines[-1] if lines else ""
 
 
-def stamp_lines(lines, prev, witness):
+def stamp_lines(lines, prev, witness, not_before=None):
     """Tamper-evident change lines. Each event gets the helper's clock (_t, so a PC clock set back can't backdate
     anything), the previous line's hash (_p), the latest hash of every other change file (_w: other files vouch for
     this one and the other way round), and its own hash (_h) over the exact bytes before it. Whatever the page sent
     in those fields is dropped first."""
     out = []
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    if not_before and not_before > now:  # two computers, one file: never earlier than the line before (see append_as_one_writer)
+        now = not_before
     for ln in lines:
         obj = json.loads(ln)
         if not isinstance(obj, dict):
@@ -126,7 +134,7 @@ def stamp_lines(lines, prev, witness):
     return out
 
 
-def witness_of(changes_dir, me):
+def witness_of(changes_dir, me, whole=False):
     """First 16 hex of the latest hash of every other person's change file."""
     w = {}
     try:
@@ -136,7 +144,7 @@ def witness_of(changes_dir, me):
     for fn in names:
         if not fn.endswith(".jsonl") or fn[:-6] == me or not SAFE_NAME.match(fn[:-6]):
             continue
-        ll = last_line(os.path.join(changes_dir, fn))
+        ll = last_line(os.path.join(changes_dir, fn), whole)
         if ll:
             w[fn[:-6]] = line_hash(ll)[:16]
     return w
@@ -162,6 +170,330 @@ def replace_file(tmp, dest, tries=15):
         os.remove(tmp)
     except OSError:
         pass
+
+
+# ---------------------------------------------------------------- safe on two computers (features.twoPc)
+# The same person with the hub open on two PCs means two helpers adding to one change file. Two things keep that
+# safe, both only when the team's "Safe on two computers" switch is on:
+#   1. One writer at a time. The change file is opened so that no one else can open it for writing until this helper
+#      has read its real last line, added the new lines and closed it. The file server enforces that, and lets go by
+#      itself if the PC holding it dies. Nothing is created, renamed or deleted for it: under the folder lockdown
+#      (Set-HubPermissions.ps1) people can add files to changes\ but can never delete one, so a lock FILE that is
+#      made and removed would work exactly once.
+#   2. One computer at a time. changes\<user>.session says which PC has the hub open for writing (overwritten in
+#      place, never deleted). A second PC is view-only until the first closes or stops refreshing it.
+LOCK_WAIT_SECONDS = 8.0       # how long a save waits for the other computer before saying so
+SESSION_REFRESH_SECONDS = 20  # the PC that holds the session rewrites its marker this often
+SESSION_STALE_SECONDS = 90    # a marker that hasn't changed for this long (by this PC's own clock) is abandoned
+SESSION_OLD_SECONDS = 600     # ...or whose time is this far behind this PC's clock (domain PCs agree within 5 minutes)
+SESSION_TICK_SECONDS = 5
+PAGE_QUIET_SECONDS = 120      # no request from the page for this long: the tab is closed or asleep, let go
+PAGE_CLOSED_SECONDS = 25      # the page said it was closing and nothing came after (longer than a second tab's 20s refresh)
+PAGE_STRAGGLER_SECONDS = 3    # requests already on their way when the page closed don't count as "came after"
+CLOCK_SLACK_SECONDS = 300     # two PCs' clocks may differ by this much without the audit trail's times going backwards
+if os.environ.get("CWH_TEST_TWOPC"):  # tests: "lock wait,refresh,stale,tick,page closed" in seconds
+    (LOCK_WAIT_SECONDS, SESSION_REFRESH_SECONDS, SESSION_STALE_SECONDS, SESSION_TICK_SECONDS,
+     PAGE_CLOSED_SECONDS) = (float(x) for x in os.environ["CWH_TEST_TWOPC"].split(","))
+BUSY_MESSAGE = "Another computer is saving. Try again."
+
+
+class FileBusy(Exception):
+    """Someone else has the change file open for writing right now."""
+
+
+def machine_name():
+    name = os.environ.get("CWH_MACHINE") or os.environ.get("COMPUTERNAME") or socket.gethostname() or "another computer"
+    return re.sub(r"[^A-Za-z0-9._-]", "_", name)[:40] or "another-computer"
+
+
+def view_only_message(machine):
+    return f"Core Work Hub is open on another computer ({machine}). This one is view-only until that one closes."
+
+
+def open_for_one_writer(path):
+    """Open (or create) a file for reading and writing so that nobody else can open it for writing until it is
+    closed. Readers are not blocked. Raises FileBusy when another writer has it. Returns a file descriptor."""
+    if os.name == "nt":
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = k32.CreateFileW
+        create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        create.restype = wintypes.HANDLE
+        # GENERIC_READ | GENERIC_WRITE, share: FILE_SHARE_READ only (no second writer), OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL.
+        # The share mode is checked by the file server when the file is opened, and dropped when the handle closes
+        # or the process ends.
+        h = create(path, 0x80000000 | 0x40000000, 0x00000001, None, 4, 0x00000080, None)
+        if h is None or h == ctypes.c_void_p(-1).value:
+            err = ctypes.get_last_error()
+            if err in (32, 33):  # ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+                raise FileBusy()
+            raise ctypes.WinError(err)
+        try:
+            return msvcrt.open_osfhandle(h, 0)  # a binary descriptor; what it may do was set by CreateFileW above
+        except Exception:
+            close = k32.CloseHandle
+            close.argtypes = [wintypes.HANDLE]
+            close(h)
+            raise
+    import fcntl
+
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o666)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        raise FileBusy() from None
+    return fd
+
+
+def wait_for_one_writer(path, wait=None):
+    """open_for_one_writer, retried with a growing pause for a few seconds. FileBusy if it never came free."""
+    deadline = time.monotonic() + (LOCK_WAIT_SECONDS if wait is None else wait)
+    pause = 0.004
+    while True:
+        try:
+            return open_for_one_writer(path)
+        except FileBusy:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(pause * (0.5 + secrets.randbelow(1000) / 1000.0))
+            pause = min(pause * 1.7, 0.4)
+
+
+def _tail_of(fd, size, back=65536):
+    os.lseek(fd, max(0, size - back), os.SEEK_SET)
+    want = min(size, back)
+    parts = []
+    while want > 0:
+        b = os.read(fd, want)
+        if not b:
+            break
+        parts.append(b)
+        want -= len(b)
+    return b"".join(parts)
+
+
+def append_as_one_writer(path, incoming, changes_dir, user):
+    """Add stamped lines to the change file while holding it as its only writer: the chain continues from what is
+    really on disk, and the whole addition goes out in one write. FileBusy if another computer kept hold of it."""
+    witness = witness_of(changes_dir, user, whole=True)  # read first: the file is held for as short a time as possible
+    fd = wait_for_one_writer(path)
+    try:
+        if os.environ.get("CWH_TEST_DIE_HOLDING") and _count_held() == int(os.environ["CWH_TEST_DIE_HOLDING"]):
+            os._exit(9)  # tests: this PC dies while it holds the file
+        size = os.lseek(fd, 0, os.SEEK_END)
+        back = 65536
+        tail = _tail_of(fd, size, back) if size else b""
+        while back < size and b"\n" not in tail.rstrip():  # a very long last line: read back until all of it is here
+            back *= 8
+            tail = _tail_of(fd, size, back)
+        prefix = "\n" if tail and not tail.endswith(b"\n") else ""
+        rows = [x for x in tail.decode("utf-8", "replace").split("\n") if x.strip()]
+        ll = rows[-1] if rows else ""
+        # Two PCs' clocks differ by a little. A line may not be stamped earlier than the line before it (the audit
+        # check reads that as tampering), so within the slack the later of the two times is used. A bigger gap is
+        # left alone and shows up in the check, as it always did.
+        floor = None
+        try:
+            t = json.loads(ll).get("_t") if ll else None
+            if isinstance(t, str) and re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$", t):
+                last = datetime.datetime.strptime(t, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc)
+                ahead = (last - datetime.datetime.now(datetime.timezone.utc)).total_seconds()
+                if 0 < ahead <= CLOCK_SLACK_SECONDS:
+                    floor = t
+        except (ValueError, AttributeError):
+            pass  # an older or damaged last line: nothing to go by
+        lines = "\n".join(stamp_lines(incoming, line_hash(ll) if ll else None, witness, floor)) + "\n"
+        data = (prefix + lines).encode("utf-8")
+        os.lseek(fd, 0, os.SEEK_END)
+        view = memoryview(data)
+        while view:
+            view = view[os.write(fd, view):]
+        os.fsync(fd)
+    finally:
+        os.close(fd)  # closing is what lets the next writer in
+
+
+_held = [0]
+
+
+def _count_held():
+    _held[0] += 1
+    return _held[0]
+
+
+class Session:
+    """Which of this person's computers has the hub open for writing: changes/<user>.session, rewritten in place."""
+
+    def __init__(self, hub):
+        self.hub = hub
+        self.id = secrets.token_hex(8)
+        self.machine = machine_name()
+        self.mu = threading.Lock()
+        self.holding = False
+        self.other = None      # the other computer's name while this one is view-only
+        self.wrote = 0.0       # monotonic time of this helper's last marker write
+        self.checked = 0.0
+        self.n = 0
+        self.watch = None      # (the other PC's marker as last read, when this PC first saw exactly that)
+        self.closed_mark = None
+        self.local = None      # (pid in a marker from this same PC, when looked up, is it a running helper?)
+        self.ticker = None
+        self.said = set()
+
+    def path(self):
+        return os.path.join(self.hub.path("changes"), self.hub.user + ".session")
+
+    @staticmethod
+    def _name(m):
+        return re.sub(r"[^A-Za-z0-9._-]", "_", str(m.get("machine") or ""))[:40] or "another-computer"
+
+    def say(self, code):
+        if code not in self.said:
+            self.said.add(code)
+            log(f"session: {code}")
+
+    def _read(self):
+        """(marker or None when there is none, its text). Raises OSError/ValueError when it can't be read just now."""
+        try:
+            with open(self.path(), encoding="utf-8") as f:
+                raw = f.read(2048)
+        except FileNotFoundError:
+            return None, ""
+        if not raw.strip():
+            raise ValueError("empty")  # caught mid-rewrite
+        m = json.loads(raw)
+        if not isinstance(m, dict) or not isinstance(m.get("id"), str):
+            raise ValueError("not a marker")
+        return m, raw
+
+    def _write(self, state):
+        self.n += 1
+        rec = {"id": self.id, "machine": self.machine, "pid": os.getpid(), "state": state, "n": self.n,
+               "seen": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        os.makedirs(self.hub.path("changes"), exist_ok=True)
+        # Overwritten in place, like the presence file: the folder lockdown lets people write their own file, not delete it.
+        with open(self.path(), "w", encoding="utf-8") as f:
+            json.dump(rec, f)
+        self.wrote = time.monotonic()
+
+    def _abandoned(self, m, raw, now):
+        if m.get("machine") == self.machine:
+            # Left by an earlier helper on this same PC (Restart Core Work Hub, a crash, a power cut)? Then there is
+            # nobody to wait for. Asked of Windows at most every 30 seconds.
+            pid = m.get("pid")
+            if not self.local or self.local[0] != pid or now - self.local[1] > 30:
+                try:
+                    self.local = (pid, now, isinstance(pid, int) and pid in helper_pids(self.hub.test_user or self.hub.user))
+                except Exception:  # noqa: BLE001
+                    self.local = (pid, now, True)
+            if not self.local[2]:
+                return True
+        try:
+            seen = datetime.datetime.strptime(str(m.get("seen")), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+            if (datetime.datetime.now(datetime.timezone.utc) - seen).total_seconds() > SESSION_OLD_SECONDS:
+                return True
+        except ValueError:
+            pass
+        # Otherwise go by what this PC sees, not by the other PC's clock: has the marker changed lately?
+        if not self.watch or self.watch[0] != raw:
+            self.watch = (raw, now)
+            return False
+        return now - self.watch[1] > SESSION_STALE_SECONDS
+
+    def _claim(self):
+        try:
+            self._write("open")
+        except OSError:
+            # Can't write the marker (permissions, share trouble): don't lock the person out over it. The one-writer
+            # rule still protects the change file.
+            self.say("marker not writable, carrying on without it")
+            self.holding, self.other = True, None
+            return
+        # Two PCs may have claimed in the same moment: the one whose marker is there a moment later has it.
+        time.sleep(0.2 + secrets.randbelow(200) / 1000.0)
+        try:
+            m, _ = self._read()
+        except (OSError, ValueError):
+            m = {"id": self.id}
+        if m and m.get("id") != self.id and m.get("state") == "open":
+            self.holding, self.other = False, self._name(m)
+            return
+        self.holding, self.other, self.watch = True, None, None
+
+    def check(self, fresh=False):
+        """(view-only?, the other computer's name). Claims the session when nobody else has it."""
+        with self.mu:
+            now = time.monotonic()
+            if not fresh and now - self.checked < 2:
+                return (self.other is not None, self.other)
+            self.checked = now
+            self._ensure_ticker()
+            try:
+                m, raw = self._read()
+            except (OSError, ValueError):
+                return (self.other is not None, self.other)  # unreadable just now: no change
+            if m and m.get("id") == self.id and m.get("state") == "open":
+                was = self.holding
+                self.holding, self.other, self.watch = True, None, None
+                if not was or now - self.wrote >= SESSION_REFRESH_SECONDS:
+                    try:
+                        self._write("open")
+                    except OSError:
+                        pass
+            elif m is None or m.get("state") != "open" or m.get("id") == self.id or self._abandoned(m, raw, now):
+                took = m is not None and m.get("id") != self.id
+                self._claim()
+                if took and self.holding:
+                    log("session: took over")
+            else:
+                if self.holding or self.other is None:
+                    log("session: view-only")
+                self.holding, self.other = False, self._name(m)
+            return (self.other is not None, self.other)
+
+    def release(self):
+        """This PC is done (page closed, helper stopping, switch turned off): let the other one in at once."""
+        with self.mu:
+            self.other = None
+            self.checked = 0.0  # the next request looks at the marker again
+            if not self.holding:
+                return
+            self.holding = False
+            try:
+                m, _ = self._read()
+                if m and m.get("id") == self.id:
+                    self._write("closed")
+            except (OSError, ValueError):
+                pass
+
+    def page_said(self, activity):
+        """From the page's presence note: "closed" as the window goes away, anything else while it is open."""
+        self.closed_mark = self.hub.last_seen if activity == "closed" else None
+
+    def _ensure_ticker(self):
+        if self.ticker:
+            return
+        self.ticker = threading.Thread(target=self._tick, daemon=True)
+        self.ticker.start()
+
+    def _tick(self):
+        while True:
+            time.sleep(SESSION_TICK_SECONDS)
+            try:
+                hub = self.hub
+                quiet = time.time() - hub.last_seen
+                shut = self.closed_mark
+                gone = quiet > PAGE_QUIET_SECONDS or (shut is not None and hub.last_seen - shut <= PAGE_STRAGGLER_SECONDS and time.time() - shut >= PAGE_CLOSED_SECONDS)
+                if gone or not hub.two_pc():
+                    self.release()
+                else:
+                    self.check(fresh=True)
+            except Exception as e:  # noqa: BLE001
+                self.say(f"tick failed ({type(e).__name__})")
 
 
 # ---------------------------------------------------------------- Windows account picture
@@ -236,6 +568,8 @@ def windows_picture():
 
 PRESENCE_ACTIVITY = {"active", "idle", "hidden", "closed"}
 PRESENCE_MANUAL = {"available", "busy", "dnd", "brb", "out"}
+PRESENCE_STATE = {"on", "paused", "stuck"}  # the item a person has on: On it / Paused / Stuck. No minutes, no reasons.
+PRESENCE_ITEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:._#-]{0,79}$")  # an item id as used in the change files
 
 
 def clean_presence(raw):
@@ -251,6 +585,11 @@ def clean_presence(raw):
     until = raw.get("until")
     if isinstance(until, str) and len(until) <= 40 and re.match(r"^\d{4}-\d{2}-\d{2}T[\d:.]+Z?$", until) and ("manual" in out or "note" in out):
         out["until"] = until
+    item = raw.get("item")
+    if isinstance(item, str) and PRESENCE_ITEM.match(item):
+        out["item"] = item
+    if raw.get("state") in PRESENCE_STATE:
+        out["state"] = raw["state"]
     return out
 
 
@@ -266,9 +605,33 @@ class Hub:
         self.browser = "edge"
         self.test_user = None
         self.sd = ServiceDesk(self)
+        self.session = Session(self)
+        self._two_pc = (0.0, False)
 
     def path(self, name):
         return os.path.join(self.folder, name)
+
+    def two_pc(self):
+        """The team's "Safe on two computers" switch: features.twoPc is true in hub-config.json. Re-read every few
+        seconds. Off, missing or never readable: off, and the helper works exactly as it did before the switch."""
+        at, on = self._two_pc
+        if time.monotonic() - at < 5 and at:
+            return on
+        try:
+            with open(self.path("hub-config.json"), encoding="utf-8-sig") as f:
+                cfg = json.load(f)
+            feats = cfg.get("features") if isinstance(cfg, dict) else None
+            on = isinstance(feats, dict) and feats.get("twoPc") is True
+        except Exception:  # noqa: BLE001 - mid-save or the share dropped: keep what was last read
+            pass
+        self._two_pc = (time.monotonic(), on)
+        return on
+
+    def view_only(self, fresh=False):
+        """(True, the other computer's name) when this person has the hub open for writing on another PC."""
+        if not self.two_pc() or os.environ.get("CWH_TEST_TWOPC_LOCK_ONLY"):
+            return (False, None)
+        return self.session.check(fresh)
 
 
 def make_handler(hub, port):
@@ -367,7 +730,13 @@ def make_handler(hub, port):
             try:
                 if url.path == "/api/whoami":
                     writable = os.access(hub.folder, os.W_OK)
-                    return self.json(200, {"username": hub.user, "folder": hub.folder, "label": os.path.basename(hub.folder.rstrip("\\/")) or hub.folder, "writable": writable})
+                    who = {"username": hub.user, "folder": hub.folder, "label": os.path.basename(hub.folder.rstrip("\\/")) or hub.folder, "writable": writable}
+                    if hub.two_pc():
+                        vo, other = hub.view_only()
+                        who["twoPc"] = True
+                        if vo:  # an older page only knows "writable": it shows Read-only, which is right
+                            who.update(writable=False, viewOnly=True, machine=other, message=view_only_message(other))
+                    return self.json(200, who)
                 if url.path == "/api/ping":
                     return self.json(200, {"ok": True})
                 if url.path == "/api/sd/status":
@@ -450,6 +819,10 @@ def make_handler(hub, port):
                             if fn.endswith(".jsonl") and SAFE_NAME.match(fn[:-6]):
                                 st = os.stat(os.path.join(d, fn))
                                 out.append({"user": fn[:-6], "size": st.st_size, "mtime": int(st.st_mtime * 1000)})
+                    if hub.two_pc():
+                        # The page asks for this list every few seconds: tell it here whether this PC may write.
+                        vo, other = hub.view_only()
+                        return self.send(200, json.dumps(out), extra={"X-Hub-Two-Pc": ("view-only " + other) if vo else "ok"})
                     return self.json(200, out)
                 if url.path == "/api/changes/read":
                     user = (q.get("user") or [""])[0]
@@ -538,6 +911,7 @@ def make_handler(hub, port):
                 # Only the signed-in person's own file; only known fields; the time comes from this PC's clock.
                 try:
                     rec = clean_presence(json.loads(self.body(4096).decode("utf-8")))
+                    hub.session.page_said(rec["activity"])  # only a note in memory; used when "Safe on two computers" is on
                     d = hub.path("presence")
                     os.makedirs(d, exist_ok=True)
                     # Overwritten in place (no rename): the folder lockdown lets people write their own file, not delete it.
@@ -558,6 +932,17 @@ def make_handler(hub, port):
                 d = hub.path("changes")
                 os.makedirs(d, exist_ok=True)
                 p = os.path.join(d, hub.user + ".jsonl")
+                if hub.two_pc():
+                    vo, other = hub.view_only(fresh=True)
+                    if vo:
+                        return self.json(409, {"error": view_only_message(other), "viewOnly": True, "machine": other})
+                    try:
+                        with hub.lock:
+                            append_as_one_writer(p, incoming, d, hub.user)
+                    except FileBusy:
+                        log("append: the other computer kept the file; nothing written")
+                        return self.json(423, {"error": BUSY_MESSAGE, "busy": True})
+                    return self.json(200, {"ok": True, "file": f"changes/{hub.user}.jsonl"})
                 with hub.lock:
                     prefix = ""
                     if os.path.exists(p) and os.path.getsize(p) > 0:
@@ -2045,6 +2430,10 @@ def main():
         httpd.serve_forever(poll_interval=0.5)
     finally:
         httpd.server_close()
+        try:
+            hub.session.release()  # a second computer waiting view-only can take over at once
+        except Exception:  # noqa: BLE001
+            pass
         try:
             with open(STATE_FILE, encoding="utf-8") as f:
                 if json.load(f).get("pid") == os.getpid():
