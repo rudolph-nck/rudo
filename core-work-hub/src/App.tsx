@@ -7,7 +7,7 @@ import { PandaHQ } from './views/PandaHQ';
 import { PandaHQPlus } from './views/PandaHQPlus';
 import { isOn } from './model/features';
 import { TourHost } from './training/Tour';
-import { lessonsFor } from './training/lessons';
+import { lessonsFor, setDispatchWording } from './training/lessons';
 import { ProfileDialog, toAvatarPhoto } from './components/Profile';
 import { FeedbackDialog } from './components/Feedback';
 import { OutagePill } from './components/Assist';
@@ -19,7 +19,7 @@ import { SdConnectDialog } from './components/ServiceDesk';
 import { AppearanceDialog, bootAppearance, ModeToggle, QuickThemes, useAppearanceSync } from './components/Appearance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HubProvider, useHub } from './store/hub';
-import { DemoStore, FolderStore, fsAccessSupported, LauncherStore, launcherKey, launcherMode, loadHandle, loadIdentity, saveHandle, saveIdentity, type HubStore } from './store/storage';
+import { DemoStore, FolderStore, fsAccessSupported, LauncherStore, launcherKey, launcherMode, loadHandle, loadIdentity, otherComputerMessage, saveHandle, saveIdentity, type HubStore } from './store/storage';
 import { defaultConfig } from './model/config';
 import { currentDispatch, findPerson, nextDispatch, fmtShiftEnd, fmtShiftStart, offOn, initials, supportNow } from './model/logic';
 import type { HubConfig } from './model/types';
@@ -91,6 +91,7 @@ function Sidebar({ collapsed, onToggle, sectionId }: { collapsed: boolean; onTog
   const { state, me, role, store, readOnly } = useHub();
   const { view, go } = useNav();
   const cfg = state.config;
+  setDispatchWording(cfg); // lessons word three rules by the Dispatcher basics switch
   const now = useNow();
   const intake = [...state.items.values()].filter((i) => i.column === 'Intake' && !i.stale).length;
   const disp = currentDispatch(cfg);
@@ -448,6 +449,7 @@ function Shell() {
           <main className="main" tabIndex={-1} style={{ outline: 'none' }}>
             <ErrorBoundary fallback={null}><TopBar sectionId={sectionId} /></ErrorBoundary>
             {error && <div className="banner error row wrap" role="alert" style={{ margin: '16px 28px 0', gap: 12 }}><span className="grow">{error}</span><RestartButton store={store} /></div>}
+            {store.otherComputer && <div className="banner info" role="status" data-testid="other-computer" style={{ margin: '16px 28px 0' }}>{otherComputerMessage(store.otherComputer)}</div>}
             {allowed && <ErrorBoundary key={route.view}>
               {route.view === 'board' && <Board />}
               {route.view === 'mine' && <MyWork />}

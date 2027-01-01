@@ -18,6 +18,9 @@ export interface HubStore {
   user?: string;
   label: string;
   writable: boolean;
+  /** Desktop icon, "Safe on two computers" on: the name of the other computer this person has the hub open on.
+   *  While it is set this one is view-only; the helper clears it when the other one closes. */
+  otherComputer?: string;
   readConfig(): Promise<HubConfig | undefined>;
   writeConfig(c: HubConfig): Promise<void>;
   readSnapshot(): Promise<TicketsSnapshot | undefined>;
@@ -361,7 +364,7 @@ export class DemoStore implements HubStore {
         { kind: 'change', at: h(1430), by: 'Trey', text: 'Status: Open → In Progress' },
       ] };
     },
-    setStatus: async (rid, status, resolution) => { demoSdLog.push({ action: 'status', rid, text: resolution ? `${status}: ${resolution}` : status }); },
+    setStatus: async (rid, status, resolution) => { if (demoFlag('cwh.demo.sdRefuse')) throw new Error('Service Desk would not save it: a required field on the ticket is empty'); demoSdLog.push({ action: 'status', rid, text: resolution ? `${status}: ${resolution}` : status }); },
     options: async (category) => ({
       groups: ['Core Team', 'IT Core', 'Service Desk Team'],
       modes: ['E-Mail', 'Phone Call', 'Web Form'], requestTypes: ['Incident', 'Service Request'], serviceCategories: ['Core Banking', 'General Support Request', 'IT Services'], statuses: ['Closed', 'On Hold', 'Open'],
@@ -534,6 +537,8 @@ export function launcherKey(): string | undefined {
 }
 
 /** Reads and writes the shared folder through the local Python launcher (it writes as the Windows user). */
+/** The helper's words for a second computer (the same text it refuses a save with). */
+export const otherComputerMessage = (machine: string) => `Core Work Hub is open on another computer (${machine}). This one is view-only until that one closes.`;
 export const LAUNCHER_DOWN = 'The hub helper on this PC isn’t running or isn’t answering. Double-click the Core Work Hub icon on your desktop (it replaces a stuck helper), or use Restart Core Work Hub from the Start menu.';
 
 export class LauncherStore implements HubStore {
@@ -541,6 +546,9 @@ export class LauncherStore implements HubStore {
   label = 'Shared folder';
   writable = true;
   user?: string;
+  otherComputer?: string;
+  /** What the folder itself allows, before "another computer has it" is taken into account. */
+  private folderWritable = true;
   private offsets = new Map<string, { size: number; events: SourcedEvent[]; problems: string[]; consumed: number }>();
   private snap?: { text: string; snap?: TicketsSnapshot };
 
@@ -559,11 +567,17 @@ export class LauncherStore implements HubStore {
 
   async init() {
     const r = await this.call('/api/whoami');
-    const w = (await r.json()) as { username: string; label: string; writable: boolean };
+    const w = (await r.json()) as { username: string; label: string; writable: boolean; viewOnly?: boolean; machine?: string };
     this.user = w.username;
     this.label = w.label;
-    this.writable = w.writable;
+    this.folderWritable = w.viewOnly ? true : w.writable; // view-only is about the other computer, not the folder
+    this.twoPc(w.viewOnly ? w.machine || 'another computer' : undefined);
     return this;
+  }
+  /** Safe on two computers: the helper says, on every refresh, whether another computer has this person's hub. */
+  private twoPc(other: string | undefined) {
+    this.otherComputer = other;
+    this.writable = this.folderWritable && !other;
   }
 
   async readConfig() {
@@ -678,7 +692,11 @@ export class LauncherStore implements HubStore {
     return r;
   }
   async readEvents() {
-    const got = await (await this.good('/api/changes')).json();
+    const listed = await this.good('/api/changes');
+    // Only a helper with "Safe on two computers" on sends this; without it nothing changes.
+    const two = listed.headers.get('X-Hub-Two-Pc');
+    if (two) this.twoPc(two.startsWith('view-only ') ? two.slice(10) : undefined);
+    const got = await listed.json();
     if (!Array.isArray(got)) throw new Error("The hub's helper sent back something unexpected. Use Restart Core Work Hub.");
     const list = got as { user: string; size: number }[];
     let events: SourcedEvent[] = [];
@@ -707,7 +725,15 @@ export class LauncherStore implements HubStore {
   }
   async append(user: string, evs: HubEvent[]) {
     if (user !== this.user) throw new Error('You can only save as yourself.');
-    const r = await this.call('/api/changes/append', { method: 'POST', body: evs.map((e) => JSON.stringify(e)).join('\n') + '\n' });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Could not save your change');
+    const body = evs.map((e) => JSON.stringify(e)).join('\n') + '\n';
+    let r = await this.call('/api/changes/append', { method: 'POST', body });
+    // 423: another computer had the file and the helper gave up waiting. Nothing was written, so sending the same
+    // change once more is safe; after that the person is told and the change stays theirs to send again.
+    if (r.status === 423) r = await this.call('/api/changes/append', { method: 'POST', body });
+    if (!r.ok) {
+      const j = (await r.json().catch(() => ({}))) as { error?: string; viewOnly?: boolean; machine?: string };
+      if (r.status === 409 && j.viewOnly) this.twoPc(j.machine || 'another computer');
+      throw new Error(j.error ?? 'Could not save your change');
+    }
   }
 }

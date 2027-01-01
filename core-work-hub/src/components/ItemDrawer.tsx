@@ -70,7 +70,22 @@ function Fold({ id, title, hint, attention, children }: { id: string; title: str
   );
 }
 
-export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void }) {
+/** The same ticket content without the pop-over: a plain panel that sits in the page (the player's right-hand part). */
+function InlineShell({ title, footer, children }: { title: ReactNode; footer?: ReactNode; onClose?: () => void; children: ReactNode }) {
+  return (
+    <section className="dw-inline" aria-label="The ticket" data-testid="ticket-inline">
+      <div className="dw-inline-head"><h2>{title}</h2></div>
+      <div className="dw-inline-body modal-body">{children}</div>
+      {footer && <div className="dw-inline-foot">{footer}</div>}
+    </section>
+  );
+}
+
+/**
+ * The ticket panel. By default a pop-over dialog. With `inline` the same content renders in place (no dialog, nothing
+ * to close), and the step button (Start / Mark done) is left to whatever hosts it.
+ */
+export function ItemDrawer({ item, initialTab, onClose, inline }: { item: WorkItem; initialTab?: 'grade'; onClose: () => void; inline?: boolean }) {
   const { state, me, grader, readOnly, commit, role } = useHub();
   const handoff = useProjectHandoff();
   const [forcing, setForcing] = useState(false);
@@ -177,10 +192,9 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
   );
   const shown = [...item.comments].reverse();
 
+  const Shell = inline ? InlineShell : DrawerShell;
   return (
-    <Modal
-      open
-      drawer
+    <Shell
       onClose={onClose}
       title={
         <span className="stack" style={{ gap: 6 }}>
@@ -203,7 +217,7 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
           )}
           <span className="grow" />
           {hasComm && !readOnly && <button className={`btn${step ? '' : ' primary'}`} onClick={() => setLogging(true)}>Log update</button>}
-          {step && <button className="btn primary" onClick={() => requestMove(item, step.to)}>{step.label}</button>}
+          {step && !inline && <button className="btn primary" onClick={() => requestMove(item, step.to)}>{step.label}</button>}
         </>
       }
     >
@@ -473,6 +487,10 @@ export function ItemDrawer({ item, initialTab, onClose }: { item: WorkItem; init
           </div>
         </Fold>
       </div>
-    </Modal>
+    </Shell>
   );
+}
+
+function DrawerShell({ title, footer, onClose, children }: { title: ReactNode; footer?: ReactNode; onClose: () => void; children: ReactNode }) {
+  return <Modal open drawer onClose={onClose} title={title} footer={footer}>{children}</Modal>;
 }

@@ -21,6 +21,7 @@ import { MyCloseOuts } from '../components/CloseOut';
 import { closeOutList } from '../model/closeout';
 import { MyDirectives } from '../components/Directives';
 import { isOn } from '../model/features';
+import { Player } from './Player';
 import { LogUpdateDialog } from '../components/Comm';
 import { addDays, capacityFor, findPerson, fmtShiftEnd, fmtShiftStart, fmtShortDate, schedule, shiftAt, shiftEndAt, todayISO } from '../model/logic';
 import { BUCKET_LABEL, COLUMN_LABEL, LEVEL_LABEL, TIME_BUCKETS, type Bucket, type Column, type TimeBucket, type WorkItem } from '../model/types';
@@ -223,7 +224,7 @@ export function MyWork() {
     ['ack', 'To acknowledge', w.toAck, w.toAck ? 'warn' : 'ok', w.toAck ? 'New assignments' : 'All caught up'],
   ];
 
-  return (
+  const page = (
     <div className="page my-work">
       <div className="page-head">
         <div className="grow">
@@ -477,6 +478,8 @@ export function MyWork() {
       <Modal open={howOpen} onClose={() => setHowOpen(false)} title="How points work"><PointsGuide /></Modal>
     </div>
   );
+  // The player (behind its switch) goes on top, with this page folded below it. Off: exactly this page.
+  return isOn(cfg, 'player') ? <Player rest={page} /> : page;
 }
 
 const KIND_ORDER: WorkKind[] = ['Support', 'Maintenance', 'Project', 'Ungraded'];

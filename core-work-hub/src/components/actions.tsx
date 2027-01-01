@@ -8,10 +8,12 @@ import { DEFAULT_CLOSE_STATUS, DEFAULT_REOPEN_STATUS, SdConnectDialog, SdStatusD
 import { statusColumn } from '../model/replay';
 import { NewSdTicketDialog } from './NewTicket';
 import { RolloverDialog, SplitDialog } from './Split';
+import { HoldApprovalNote } from './Dispatch';
 
 interface UiCtx {
   openItem: (id: string, tab?: 'grade') => void;
-  openNew: (parent?: WorkItem) => void;
+  /** `seed`: a title to start the form with (the player's “Make it a ticket”). */
+  openNew: (parent?: WorkItem, seed?: { title?: string }) => void;
   /** Split into tasks (Wrike items: created in Wrike as subtasks by the sync). */
   openSplit: (item: WorkItem) => void;
   /** Decide what happens to work that keeps rolling over. */
@@ -74,7 +76,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const sd = useSd();
   const [itemId, setItemId] = useState<string>();
   const [itemTab, setItemTab] = useState<'grade' | undefined>();
-  const [newOpen, setNewOpen] = useState<{ parent?: WorkItem } | null>(null);
+  const [newOpen, setNewOpen] = useState<{ parent?: WorkItem; title?: string } | null>(null);
   const [override, setOverride] = useState<PendingOverride | null>(null);
   const [blocked, setBlocked] = useState<{ item: WorkItem; messages: string[] } | null>(null);
   const [reason, setReason] = useState('');
@@ -260,12 +262,12 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [rollId, setRollId] = useState<string | undefined>();
 
   return (
-    <Ctx.Provider value={{ openItem, openNew: (parent) => setNewOpen({ parent }), openSplit: (i) => setSplitId(i.id), openRollover: (i) => setRollId(i.id), requestMove, pickUp }}>
+    <Ctx.Provider value={{ openItem, openNew: (parent, seed) => setNewOpen({ parent, title: seed?.title }), openSplit: (i) => setSplitId(i.id), openRollover: (i) => setRollId(i.id), requestMove, pickUp }}>
       {children}
       {splitId && state.items.get(splitId) && <SplitDialog item={state.items.get(splitId)!} onClose={() => setSplitId(undefined)} />}
       {rollId && state.items.get(rollId) && <RolloverDialog item={state.items.get(rollId)!} onClose={() => setRollId(undefined)} onSplit={() => setSplitId(rollId)} />}
       {item && <ItemDrawer key={item.id} item={item} initialTab={itemTab} onClose={() => setItemId(undefined)} />}
-      {newOpen && <NewWorkDialog parent={newOpen.parent} onClose={() => setNewOpen(null)} />}
+      {newOpen && <NewWorkDialog parent={newOpen.parent} initialTitle={newOpen.title} onClose={() => setNewOpen(null)} />}
       <Modal
         open={!!override}
         onClose={() => {
@@ -378,6 +380,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
             </p>
           </>
         )}
+        {holdTo === 'On Hold' && <HoldApprovalNote item={hold?.item} />}
         <label className="field">
           <span>{hold?.to === 'On Hold' ? 'Why? (required, shows on the card)' : 'Why is it coming off the plate? (required)'}</span>
           <textarea className="input" value={holdReason} onChange={(e) => setHoldReason(e.target.value)} placeholder="e.g. Reprioritized for the core upgrade; resume after Dec 5" autoFocus />
@@ -491,11 +494,11 @@ export function UiProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function NewWorkDialog({ parent, onClose }: { parent?: WorkItem; onClose: () => void }) {
+function NewWorkDialog({ parent, onClose, initialTitle }: { parent?: WorkItem; onClose: () => void; initialTitle?: string }) {
   const { commit, grader, me } = useHub();
   const sd = useSd();
   const canCreate = !parent && sd.ready && !!sd.api?.create;
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(initialTitle ?? '');
   const [description, setDescription] = useState('');
   const [requester, setRequester] = useState('');
   // A ticket is the default when this person can create one; they can still pick Hub only or Wrike.

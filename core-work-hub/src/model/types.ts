@@ -448,6 +448,10 @@ export interface Grade {
   effort: number;
   system?: string;
   owner?: string;
+  /** Dispatcher basics: why the priority differs from the suggested one (or changed on a re-grade). Kept in the priority history. */
+  reason?: string;
+  /** The priority the hub suggested when `reason` explains an override at filing. */
+  suggested?: Priority;
 }
 
 export type HubEvent = EventBase &
@@ -457,7 +461,7 @@ export type HubEvent = EventBase &
     | { type: 'item.move'; item: string; data: { column: Column; rankKey?: number; override?: string; reason?: string; release?: boolean; /** Swapped in: the item taken out of Doing to make room. */ swapOut?: string; checks?: { told?: boolean; docs?: 'done' | 'na' | 'todo' } } }
     | { type: 'item.rank'; item: string; data: { rankKey: number } }
     | { type: 'rank.normalize'; data: { bucket: Bucket; column?: Column; order: string[] } }
-    | { type: 'item.update'; item: string; data: { owner?: string | null; /** The same owner was already set in Service Desk by the hub. */ sentToSd?: boolean; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string; /** Size 1-5 (manager, e.g. from sprint planning). */ effort?: number } }
+    | { type: 'item.update'; item: string; data: { owner?: string | null; /** The same owner was already set in Service Desk by the hub. */ sentToSd?: boolean; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string; /** Size 1-5 (manager, e.g. from sprint planning). */ effort?: number; /** Stuck (the player): who it waits on, what is needed, when to look again. null = moving again. */ wait?: { on: WaitOn; what?: string; until?: string } | null } }
     | { type: 'item.ack'; item: string; data: Record<string, never> }
     | { type: 'item.comment'; item: string; data: { text: string } }
     | { type: 'item.handoff'; item: string; data: { to: string; where: string; next: string; sentToSd?: boolean } }
@@ -484,7 +488,7 @@ export type HubEvent = EventBase &
     | { type: 'interrupt.note'; data: { id: string; who?: string; dept?: string; note?: string } }
     | { type: 'focus.set'; data: { until: string | null } }
     | { type: 'kudos.add'; data: { id: string; to: string; text: string; item?: string } }
-    | { type: 'ask.add'; item: string; data: { id: string; to: string; kind: AskKind; note?: string } }
+    | { type: 'ask.add'; item: string; data: { id: string; to: string; kind: AskKind; note?: string; /** The player: a Done or Stuck on a P1/P2 that the person on support tells the requester about. */ relay?: AskRelay } }
     | { type: 'ask.update'; item: string; data: { id: string; status: AskStatus; note?: string } }
     | { type: 'feedback.resolve'; data: { id: string; resolved: boolean; reply?: string } }
     | { type: 'config.capacity'; data: { level: Level | 'support'; hours: Record<TimeBucket, number> } }
@@ -607,6 +611,8 @@ export interface WorkItem {
   sdTicket?: { rid: string; id: string };
   /** Status last saved in Service Desk from the hub (shown until the next sync catches up). */
   sdStatusSet?: { status: string; ts: string; by: string };
+  /** Stuck from the player: who it waits on, the one line on what is needed, and the day to look again. */
+  wait?: { on: WaitOn; what?: string; until?: string; ts: string; by: string };
   /** The sprint this work is planned into, and when (after the sprint started = scope added mid-sprint). */
   sprint?: { n: number; ts: string; by: string };
   /** Every sprint it has been in (from / to), so moving it on doesn't rewrite the old sprint's history. */
@@ -777,6 +783,11 @@ export interface PriorityAlert {
 }
 
 export type AskKind = 'help' | 'review' | 'pair';
+/** Who a stuck item waits on (the player's Stuck sheet). */
+export type WaitOn = 'requester' | 'vendor' | 'team' | 'teammate' | 'manager';
+export const WAIT_ONS: WaitOn[] = ['requester', 'vendor', 'team', 'teammate', 'manager'];
+/** Structured facts for the person on support to tell the requester (no message text is kept here). */
+export interface AskRelay { what: 'done' | 'stuck'; on?: WaitOn; until?: string }
 export type AskStatus = 'open' | 'on-it' | 'done' | 'declined' | 'withdrawn';
 export const ASK_LABEL: Record<AskKind, string> = { help: 'Help', review: 'Second look', pair: 'Pair on it' };
 export const ASK_STATUS_LABEL: Record<AskStatus, string> = { open: 'Waiting', 'on-it': 'On it', done: 'Done', declined: 'Can’t right now', withdrawn: 'Withdrawn' };
@@ -787,6 +798,7 @@ export interface Ask {
   to: string;
   kind: AskKind;
   note?: string;
+  relay?: AskRelay;
   ts: string;
   status: AskStatus;
   /** Latest reply from the helper (or why it was withdrawn). */

@@ -44,6 +44,23 @@ describe('the clock', () => {
     expect(elapsed(s, 'b', at(9, 30))).toBe(10 * MIN);
   });
 
+  it('switching items or pausing logs nothing: finishing one leaves the other’s minutes waiting for its own sheet', () => {
+    let s = start(emptyClock(at(9)), 'a', at(9), rules);
+    s = beat(s, at(9), at(9, 20));
+    s = start(s, 'b', at(9, 20), rules);
+    s = beat(s, at(9, 20), at(9, 30));
+    s = confirm(s, 'b', dayKey(at(9, 30)), at(9, 30)); // b's sheet was sent
+    expect(s.running).toBeUndefined();
+    expect(elapsed(s, 'b', at(9, 31))).toBe(0);
+    expect(roundMinutes(elapsed(s, 'a', at(9, 31)))).toBe(20); // a's are still there
+    s = start(s, 'a', at(10), rules);
+    s = beat(s, at(10), at(10, 10));
+    expect(roundMinutes(elapsed(s, 'a', at(10, 10)))).toBe(30); // and they add up when it plays again
+    // Never finished today: tomorrow it is asked about first, on its own day.
+    s = pause(s, at(10, 10), undefined, rules);
+    expect(unconfirmedBefore(s, dayKey(at(9, 0, 5)))).toEqual([{ day: dayKey(at(9)), item: 'a', minutes: 30 }]);
+  });
+
   it('a P1 taking over pauses the clock on the other item', () => {
     let s = start(emptyClock(at(10)), 'work', at(10), rules);
     s = start(beat(s, at(10), at(10, 15)), 'p1', at(10, 15), rules);

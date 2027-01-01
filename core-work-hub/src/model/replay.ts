@@ -6,7 +6,7 @@ import { mentionsIn } from './asks';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
 import { sprintAt } from './sprints';
 import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, FeedKind, FeedPost, Feedback, HubConfig, HubEvent, HubState, Interrupt, PriorityAlert, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
-import { AWAY_LABEL, BUCKETS, COLUMNS, DIRECTIVE_LABEL, INTERRUPT_LABEL, RANKED_COLUMNS, isRanked } from './types';
+import { AWAY_LABEL, BUCKETS, COLUMNS, DIRECTIVE_LABEL, INTERRUPT_LABEL, RANKED_COLUMNS, WAIT_ONS, isRanked } from './types';
 import { sanitizeConfig } from './config';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
@@ -51,6 +51,8 @@ export const sourceDrives = (config: HubConfig, it: { source: string; stale?: bo
 
 /** Status list match, case-insensitive; "Closed*" matches "Closed - Moved to Project" etc. */
 const PRANK: Record<string, number> = { P1: 1, P2: 2, P3: 3, P4: 4 };
+/** The one-line reason on a grade, when it has one (older grades and older tabs send none). */
+const gradeReason = (g: { reason?: unknown }) => (typeof g.reason === 'string' && g.reason.trim() ? g.reason.trim().slice(0, 300) : undefined);
 
 export function isStatus(list: string[], status: string) {
   const s = status.trim().toLowerCase();
@@ -527,8 +529,11 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
         const g = e.data;
         const w = it!;
         if (w.graded && w.priority && g.priority && PRANK[g.priority] !== PRANK[w.priority]) {
-          w.priorityLog = [...(w.priorityLog ?? []), { ts: e.ts, user: file, from: w.priority, to: g.priority }];
+          w.priorityLog = [...(w.priorityLog ?? []), { ts: e.ts, user: file, from: w.priority, to: g.priority, ...(gradeReason(g) ? { reason: gradeReason(g) } : {}) }];
           if (PRANK[g.priority] > PRANK[w.priority]) bump(w, e.ts, file, `Lowered ${w.priority} → ${g.priority}`);
+        } else if (!w.graded && gradeReason(g) && g.suggested && PRANK[g.suggested] && g.suggested !== g.priority) {
+          // Filed with a different priority than the hub suggested: the reason goes in the priority history.
+          w.priorityLog = [...(w.priorityLog ?? []), { ts: e.ts, user: file, from: g.suggested, to: g.priority, reason: gradeReason(g) }];
         }
         const bucketChanged = w.bucket !== g.bucket;
         w.bucket = g.bucket;
@@ -563,6 +568,8 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
         if (e.data.column === 'On Hold' || (e.data.reason && from === 'Doing' && isRanked(e.data.column)))
           w.hold = { reason: e.data.reason ?? '', since: e.ts, user: file, from };
         else if (e.data.column !== from) w.hold = undefined;
+        // Back in progress, or finished: it isn't waiting on anyone any more.
+        if (e.data.column === 'Doing' || e.data.column === 'Done') w.wait = undefined;
         if (e.data.release && w.owner) {
           w.owner = undefined;
           w.acked = false;
@@ -607,6 +614,12 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
           markHubSet(w.id, 'priority', e.ts, file);
         }
         if (d.next_update_due !== undefined) w.next_update_due = validDay(d.next_update_due);
+        if (d.wait !== undefined) {
+          const on = d.wait && WAIT_ONS.includes(d.wait.on) ? d.wait.on : undefined;
+          const what = d.wait && typeof d.wait.what === 'string' ? d.wait.what.trim().slice(0, 160) : '';
+          const until = d.wait ? validDay(d.wait.until) : undefined;
+          w.wait = on ? { on, ...(what ? { what } : {}), ...(until ? { until } : {}), ts: e.ts, by: file } : undefined;
+        }
         if (d.title !== undefined) w.title = d.title;
         if (d.description !== undefined) w.description = d.description;
         if (d.parent_id !== undefined) w.parent_id = d.parent_id || undefined;
@@ -754,7 +767,9 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
         const KINDS = ['help', 'review', 'pair'];
         if (asks.some((a) => a.id === e.data.id) || !KINDS.includes(e.data.kind)) break;
         const note = typeof e.data.note === 'string' ? e.data.note.trim().slice(0, 1000) : '';
-        asks.push({ id: String(e.data.id), item: e.item, from: file, to: e.data.to, kind: e.data.kind, ...(note ? { note } : {}), ts: e.ts, status: 'open' });
+        const r = e.data.relay;
+        const relay = r && (r.what === 'done' || r.what === 'stuck') ? { what: r.what, ...(r.on && WAIT_ONS.includes(r.on) ? { on: r.on } : {}), ...(validDay(r.until) ? { until: validDay(r.until)! } : {}) } : undefined;
+        asks.push({ id: String(e.data.id), item: e.item, from: file, to: e.data.to, kind: e.data.kind, ...(note ? { note } : {}), ...(relay ? { relay } : {}), ts: e.ts, status: 'open' });
         break;
       }
       case 'ask.update': {

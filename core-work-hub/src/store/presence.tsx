@@ -2,6 +2,10 @@
 // (and at once when something changes), and reads everyone else's every 30 seconds.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useHub } from './hub';
+import type { HubState } from '../model/types';
+import { isOn } from '../model/features';
+import { standardOf } from '../model/comms';
+import { beatClock, clockPublic } from '../clock/useClock';
 import { IDLE_MS, presenceOf, type Activity, type ManualStatus, type PersonPresence, type PresenceRecord } from '../model/presence';
 
 interface PresenceCtx {
@@ -30,6 +34,19 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   const mineRef = useRef(mine);
   mineRef.current = mine;
   const loaded = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const playerOn = isOn(state.config, 'player');
+  const nowPlaying = useRef<(() => { item?: string; state?: 'on' | 'paused' | 'stuck' } | undefined) | undefined>(undefined);
+  nowPlaying.current = playerOn ? () => playerNow(stateRef.current, realMe) : undefined;
+  // The player's clock keeps its heartbeat on every hub page, so time spent on the Board isn't read as a closed hub.
+  useEffect(() => {
+    if (!playerOn) return;
+    const c = standardOf(stateRef.current.config);
+    const f = () => beatClock(realMe, { hours: c.hours, holidays: c.holidays });
+    const t = setInterval(f, 30_000);
+    return () => clearInterval(t);
+  }, [playerOn, realMe]);
 
   const activity = (): Activity => (document.visibilityState === 'hidden' ? 'hidden' : Date.now() - lastInput.current > IDLE_MS ? 'idle' : 'active');
 
@@ -51,7 +68,8 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   const beat = useCallback(async (force = false, leaving = false) => {
     if (!api || !loaded.current) return;
     const a: Activity = leaving ? 'closed' : activity();
-    const m = mineRef.current;
+    // The player (when its switch is on): which item is on, and On it / Paused / Stuck. Never minutes, never why.
+    const m = { ...mineRef.current, ...(nowPlaying.current?.() ?? {}) };
     const key = JSON.stringify(m);
     if (!force && a === sent.current.activity && key === sent.current.key && Date.now() - sent.current.at < BEAT_MS - 2000) return;
     sent.current = { activity: a, at: Date.now(), key };
@@ -99,6 +117,14 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   }, [records, now, state.config]);
 
   return <Ctx.Provider value={{ people, mine, setMine, supported: !!api }}>{children}</Ctx.Provider>;
+}
+
+/** What the team may see of my player: the item that's on and one word. Read from this PC's own clock and pin. */
+function playerNow(state: HubState, me: string): { item?: string; state?: 'on' | 'paused' | 'stuck' } | undefined {
+  let pin: string | undefined;
+  try { pin = (JSON.parse(localStorage.getItem(`cwh.player.${me}`) ?? '{}') as { pin?: string }).pin; } catch { /* nothing chosen */ }
+  const open = (id?: string) => { const i = id ? state.items.get(id) : undefined; return i && i.column !== 'Done' ? i : undefined; };
+  return clockPublic(me, (id) => { const i = state.items.get(id); return !!i && (!!i.wait || i.column === 'Waiting' || i.column === 'On Hold'); }, open(pin)?.id);
 }
 
 /** The coloured dot, with a label for screen readers. */

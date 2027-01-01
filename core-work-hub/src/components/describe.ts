@@ -57,6 +57,7 @@ function describeRead(e: HubEvent, cfg: HubConfig): string {
       if (d.bucket !== undefined) bits.push(`bucket ${fmt(b('bucket'))} → ${d.bucket}`);
       if (d.system !== undefined) bits.push(`system → ${systemName(cfg.systems, d.system)}`);
       if (d.effort !== undefined) bits.push(`size ${fmt(b('effort'))} → ${d.effort}`);
+      if (d.wait !== undefined) bits.push(d.wait ? `stuck: waiting on ${d.wait.on === 'team' ? 'another team' : d.wait.on === 'manager' ? 'the manager' : d.wait.on === 'teammate' ? 'a teammate' : `the ${d.wait.on}`}${d.wait.what ? ` (${d.wait.what})` : ''}${d.wait.until ? `, look again ${d.wait.until}` : ''}` : 'moving again (no longer stuck)');
       return 'changed ' + bits.join(', ');
     }
     case 'item.ack':

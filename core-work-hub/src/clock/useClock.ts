@@ -7,7 +7,7 @@ import { standardOf } from '../model/comms';
 import {
   MIN, answerGap, away as awayClock, confirm as confirmClock, dayKey, elapsed, keep as keepClock, parseClock, pause as pauseClock,
   resume as resumeClock, roundMinutes, settle, stale as staleOf, start as startClock, sweepCrumbs, touch as touchClock, trim as trimClock,
-  unconfirmedBefore, type ClockRules, type ClockState, type InterruptKind,
+  publicState, unconfirmedBefore, type ClockRules, type ClockState, type InterruptKind,
 } from '../model/clock';
 
 const keyFor = (me: string) => `cwh.clock.${me}`;
@@ -23,7 +23,26 @@ function write(me: string, s: ClockState) {
   try { localStorage.setItem(keyFor(me), JSON.stringify(s)); } catch { /* private mode */ }
 }
 
+/**
+ * Keep the clock's heartbeat going from anywhere in the hub (not only My work), so time on another hub page is not
+ * mistaken for a closed hub. Called from the page's presence beat while the player is on. Never starts anything.
+ */
+export function beatClock(me: string, rules?: ClockRules) {
+  const s = read(me);
+  if (!s.running) return;
+  const t = nowMs();
+  write(me, sweepCrumbs(settle(s, t, rules), dayKey(t)));
+}
+/** What this person's clock may show the team: the item and one word (see publicState). Nothing else leaves this PC. */
+export function clockPublic(me: string, stuck: (item: string) => boolean, current?: string) {
+  return publicState(read(me), stuck, current);
+}
+
 export interface Clock {
+  /** Today, as the clock sees it (a day key). Time is logged on this day. */
+  day: string;
+  /** What the person paused for, when they said (for the label on the player). */
+  interrupted?: InterruptKind;
   /** Re-renders once a second while running (display only: the numbers come from saved times). */
   now: number;
   state: ClockState;
@@ -47,7 +66,7 @@ export interface Clock {
 }
 
 export function useClock(): Clock {
-  const { state: hub, me } = useHub();
+  const { state: hub, realMe: me } = useHub();
   const rules: ClockRules | undefined = useMemo(() => {
     const c = standardOf(hub.config);
     return { hours: c.hours, holidays: c.holidays };
@@ -98,6 +117,8 @@ export function useClock(): Clock {
 
   return useMemo<Clock>(() => ({
     now,
+    day: dayKey(now),
+    interrupted: s.interrupted?.kind,
     state: s,
     running,
     elapsed: (item) => elapsed(s, item, now),

@@ -16,6 +16,8 @@ import './calm/plan.css';
 import './calm/intake.css';
 import './calm/pages.css';
 import './calm/sweep.css';
+import './calm/player.css';
+import './calm/dispatch.css';
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Splash, splashEnabled } from './components/Splash';
