@@ -6,29 +6,34 @@ const file = 'file://' + require('path').resolve(__dirname, '../../dist/index.ht
 const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
 const SHOTS = process.env.PLAYER_SHOTS; // a folder: also save screenshots there
 
+const lib = require('./player-lib.cjs');
 let b;
 (async () => {
   b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 1536, height: 864 } });
-  // The clock reads its "now" through window.__cwhClockSkew, kept across reloads (and windows) in localStorage for the test.
-  await ctx.addInitScript(() => { try { window.__cwhClockSkew = Number(localStorage.getItem('test.skew') || 0); } catch { /* about:blank */ } });
   const errs = [];
-  const p = await ctx.newPage();
-  p.on('pageerror', (e) => { errs.push(e.message); console.log('     pageerror:', e.message.slice(0, 300)); });
+  let ctx, p, size = { width: 1536, height: 864 }, scheme = 'light';
+  /** A clean browser profile (its own localStorage), as a person opening the hub on their PC. */
+  const session = async () => {
+    await ctx?.close();
+    ({ ctx, p } = await lib.openHub(b, { size, scheme, onError: (e) => { errs.push(e.message); console.log('     pageerror:', e.message.slice(0, 300)); } }));
+  };
+  await session();
   const url = (who, feat = 'player') => `${file}?demo${feat ? `&feat=${feat}` : ''}&as=${who}#/mine`;
   const fresh = async (who, flags = {}) => {
+    await session();
     await p.goto(url(who));
-    await p.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('cwh.')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('test.skew'); window.__cwhClockSkew = 0; });
-    await p.reload(); await p.waitForSelector('[data-testid=player]');
-    // After the demo reset (which clears its own flags).
-    await p.evaluate((f) => Object.entries(f).forEach(([k, v]) => localStorage.setItem(k, v)), flags);
-    await p.reload();
     await p.waitForSelector('[data-testid=player]');
+    if (Object.keys(flags).length) {
+      // After the demo has seeded itself (which clears its own flags).
+      await p.evaluate((f) => Object.entries(f).forEach(([k, v]) => localStorage.setItem(k, v)), flags);
+      await p.reload();
+      await p.waitForSelector('[data-testid=player]');
+    }
     await p.evaluate(() => { window.__cwhDemoSd.length = 0; });
   };
   const events = (who) => p.evaluate((u) => (localStorage.getItem('cwh.demo.changes.' + u) ?? '').split('\n').filter(Boolean).map((l) => JSON.parse(l)), who);
   const sdLog = () => p.evaluate(() => window.__cwhDemoSd.map((x) => ({ ...x })));
-  const stage = p.locator('[data-testid=pl-stage]');
+  const stage = { getAttribute: (a) => p.locator('[data-testid=pl-stage]').getAttribute(a), innerText: () => p.locator('[data-testid=pl-stage]').innerText() };
   const title = () => p.locator('[data-testid=pl-title]').innerText();
   const label = () => p.locator('[data-testid=pl-label]').innerText();
   const current = () => stage.getAttribute('data-item');
@@ -45,17 +50,7 @@ let b;
     }
     await p.waitForFunction((t) => document.querySelector('[data-testid=pl-title]')?.textContent.includes(t), text);
   };
-  /** Time passes: in steps a heartbeat apart (a hub that is open and awake), unless `asleep` (nobody was watching). */
-  const advance = async (minutes, asleep = false, page = p) => {
-    for (let left = minutes; left > 0; left -= asleep ? left : Math.min(4, left)) {
-      await page.evaluate((m) => {
-        const v = (Number(localStorage.getItem('test.skew')) || 0) + m * 60000;
-        localStorage.setItem('test.skew', String(v)); window.__cwhClockSkew = v;
-        window.dispatchEvent(new Event('focus')); // a heartbeat
-      }, asleep ? left : Math.min(4, left));
-    }
-    await page.waitForTimeout(1100); // the display ticks once a second
-  };
+  const advance = (minutes, asleep = false, page = p) => lib.advance(page, minutes, asleep);
   const clockText = (page = p) => page.locator('[data-testid=pl-clock]').innerText();
   const clockState = () => p.evaluate(() => JSON.parse(localStorage.getItem('cwh.clock.wes') || '{}'));
   const timeLogs = async (who) => (await events(who)).filter((e) => e.type === 'time.log' && !String(e.id).startsWith('demo-'));
@@ -64,8 +59,7 @@ let b;
 
   // ------------------------------------------------------------ switch off: the page is the old one
   await p.goto(url('wes', ''));
-  await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.')).forEach((k) => localStorage.removeItem(k)));
-  await p.reload(); await p.waitForSelector('h1');
+  await p.waitForSelector('h1');
   check((await p.locator('[data-testid=player]').count()) === 0 && (await p.locator('.page.my-work').count()) === 1, 'switch off: My work is the page it was, no player');
 
   // ------------------------------------------------------------ the three-part screen
@@ -91,8 +85,8 @@ let b;
   await advance(15);
   check(/^15:0\d$/.test(await clockText()), 'fifteen minutes later the clock says 15:0x (worked out from the saved start, not counted)');
   // A second window on the same computer reads the same clock; a refresh keeps it.
-  const p2 = await ctx.newPage();
-  await p2.goto(url('wes')); await p2.waitForSelector('[data-testid=pl-clock]'); await p2.waitForTimeout(1100);
+  const p2 = await lib.secondWindow(ctx, p);
+  await p2.waitForSelector('[data-testid=pl-clock]'); await p2.waitForTimeout(1100);
   check(/^15:0\d$/.test(await clockText(p2)) && (await p2.locator('[data-testid=pl-stage]').getAttribute('data-item')) === 'SD:48149', 'a second window shows the same item and the same clock');
   await p2.close();
   await p.reload(); await p.waitForSelector('[data-testid=pl-clock]'); await p.waitForTimeout(1100);
@@ -136,7 +130,6 @@ let b;
   check(/^12:0\d$/.test(await clockText()), 'paused time is not counted');
   check((await timeLogs('wes')).length === 1, 'pausing logs nothing: the minutes wait for the sheet');
   await p.reload(); await p.waitForSelector('[data-testid=pl-resume]');
-  if (!/Paused · Phone call/i.test(await label())) console.log('   dbg', await label(), JSON.stringify(await clockState()), new Date().toString(), await p.evaluate(() => window.__cwhClockSkew));
   check(/Paused · Phone call/i.test(await label()), 'still paused after a reload');
   await p.click('[data-testid=pl-resume]');
   check(/took 20 min\. Over 15 minutes\? Make it a ticket/.test(await p.locator('[data-testid=pl-offer]').innerText()), 'back after 20 minutes: it offers to make it a ticket');
@@ -170,15 +163,12 @@ let b;
   check((await sdLog()).length === before, 'nothing went to Service Desk for a project');
   tl = await timeLogs('wes');
   check(tl.length === 2 && tl[1].item === 'hub-sp-migration' && tl[1].data.hours === 0.5 && tl[1].data.bucket === 'projects', 'logged what the person confirmed (30 minutes), as project time');
-  await p.reload(); await p.waitForSelector('[data-testid=player]');
-  if ((await current()) !== 'hub-sp-migration') await p.locator('[data-testid=pl-also-row], [data-testid=pl-next-row]', { hasText: 'SharePoint' }).first().click();
-  if (await p.locator('[data-testid=pl-play-now]').count()) await p.click('[data-testid=pl-play-now]');
-  await p.waitForFunction(() => document.querySelector('[data-testid=pl-stage]')?.getAttribute('data-item') === 'hub-sp-migration');
-  check(/30 min logged on it today/.test(await p.locator('[data-testid=pl-today]').innerText()), 'the player shows the time logged on it today');
 
   // ------------------------------------------------------------ 3. Stuck on a Service Desk ticket
-  await playFromNext('Veeam copy job', 'SharePoint');
-  check((await current()) === 'SD:48088', 'with Now full, the hub’s own swap decides what comes out; then it plays');
+  // Get next: the closed ticket no longer counts against the limit, so there is room and the next one starts by itself.
+  await p.waitForFunction(() => document.querySelector('[data-testid=pl-stage]')?.getAttribute('data-item') === 'SD:48088');
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem('cwh.clock.wes') || '{}').running?.item === 'SD:48088');
+  check(/Now working on/i.test(await label()) && /Veeam copy job/.test(await title()), 'get next: there is room in Now, so the next one comes up and its clock starts');
   await advance(8);
   await p.click('[data-testid=pl-stuck-btn]');
   check((await p.locator('[data-testid=pl-minutes]').innerText()) === '10 min', 'Stuck starts from the clock too (8 minutes rounds to 10)');
@@ -200,6 +190,11 @@ let b;
   tl = await timeLogs('wes');
   check(tl.length === 3 && tl[2].item === 'SD:48088' && tl[2].data.hours === 0.17, 'logged 10 minutes on it');
   check(tl.map((t) => Math.round(t.data.hours * 60)).join(',') === '15,30,10', 'logged minutes match what was confirmed on each sheet: 15, 30, 10');
+  await p.locator('[data-testid=pl-also-row], [data-testid=pl-next-row]', { hasText: 'SharePoint' }).first().click();
+  await p.waitForTimeout(150);
+  if (await p.locator('[data-testid=pl-play-now]').count()) await p.click('[data-testid=pl-play-now]');
+  await p.waitForFunction(() => document.querySelector('[data-testid=pl-stage]')?.getAttribute('data-item') === 'hub-sp-migration');
+  check(/30 min logged on it today/.test(await p.locator('[data-testid=pl-today]').innerText()), 'back on the project, the player shows the time logged on it today');
   await p.locator('[data-testid=pl-waiting] summary').click();
   check(/Veeam copy job/.test(await p.locator('[data-testid=pl-waiting]').innerText()), 'it is listed under Waiting on others');
 
@@ -256,6 +251,7 @@ let b;
   check(!(await p.locator('.pl-side').innerText()).includes('Patch Tuesday') || /Finished today/.test(await p.locator('.pl-side').innerText()), 'the owner’s screen has moved on');
   // Support sees it first and sends.
   await p.goto(url('trey')); await p.reload(); await p.waitForSelector('[data-testid=pl-relay]');
+  await p.waitForFunction(() => !document.querySelector('[data-testid=pl-reason]')).catch(() => {}); // the Service Desk connection has been read
   await p.evaluate(() => { window.__cwhDemoSd.length = 0; });
   check((await stage.getAttribute('data-card')) === 'relay', 'the person on support sees the message to send first');
   const relayMsg = await p.locator('[data-testid=pl-message]').inputValue();
@@ -316,6 +312,72 @@ let b;
   await p.waitForTimeout(300);
   check((await current()) === 'hub-sp-migration' && (await stage.getAttribute('data-card')) === 'item', 'switching back on purpose stands: it does not grab the player again');
 
+  // ------------------------------------------------------------ the clock: sleep, a forgotten pause, yesterday, and what others may see
+  await fresh('wes');
+  await p.click('[data-testid=pl-resume]');
+  await advance(10);
+  await advance(40, true); // the computer slept, or the hub was closed
+  await p.waitForSelector('[data-testid=pl-gap]');
+  check(/Away 40 minutes\. Count it\?/.test(await p.locator('[data-testid=pl-gap]').innerText()), 'back after a sleep: one line, "Away 40 minutes. Count it?"');
+  check(/^10:0\d$/.test(await clockText()) && !(await clockState()).running && (await p.locator('dialog[open]').count()) === 0, 'it kept what it saw (10 minutes), stopped, and asks in the player, not a pop-up');
+  await p.click('[data-testid=pl-gap-no]');
+  check(/^10:0\d$/.test(await clockText()) && /hub was closed or the computer slept/.test(await p.locator('[data-testid=pl-stopped]').innerText()), '"Don’t" leaves it at 10 minutes, with one quiet line on why it paused');
+  await p.click('[data-testid=pl-resume]');
+  check((await p.locator('[data-testid=pl-stopped]').count()) === 0, 'the line goes on resume');
+  // Two hours with no touch of the player (the hub open and awake the whole time).
+  await advance(125);
+  await p.waitForSelector('[data-testid=pl-stale]');
+  check(/Still on this\? 2h 05m/.test(await p.locator('[data-testid=pl-stale]').innerText()) && (await p.locator('dialog[open]').count()) === 0, 'after two hours without a touch: one soft line, "Still on this? 2h 05m", with Keep and Trim');
+  check(/^2:15:0\d$/.test(await clockText()), 'it kept running behind other windows (2h15 on it today)');
+  await p.click('[data-testid=pl-trim]');
+  await p.waitForFunction(() => !document.querySelector('[data-testid=pl-stale]'));
+  check(/^10:0\d$/.test(await clockText()) && !(await clockState()).running, 'Trim drops the time since the last touch and stops');
+  // Yesterday's unconfirmed time is asked about first, and logged on its own day.
+  const yday = await p.evaluate(() => {
+    const k = 'cwh.clock.wes'; const c = JSON.parse(localStorage.getItem(k));
+    const now = Date.now() + (window.__cwhClockSkew || 0);
+    const d = new Date(now - 864e5); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    c.pending = { [day]: { 'SD:48088': 37 * 60000, 'SD:48149': 2 * 60000 } };
+    localStorage.setItem(k, JSON.stringify(c)); return day;
+  });
+  await p.reload(); await p.waitForSelector('[data-testid=pl-earlier]');
+  check(/Yesterday: 35 minutes on Veeam copy job failing for the file server\. Log it\?/.test(await p.locator('[data-testid=pl-earlier]').innerText()), 'yesterday’s unconfirmed time is asked about in one line');
+  await p.evaluate(() => { const bt = document.querySelector('[data-testid=pl-earlier-log]'); bt.click(); bt.click(); });
+  await settled('wes', 1);
+  await p.waitForFunction(() => !document.querySelector('[data-testid=pl-earlier]'));
+  tl = await timeLogs('wes');
+  check(tl.length === 1 && tl[0].item === 'SD:48088' && tl[0].data.date === yday && tl[0].data.hours === 0.58, 'Log it: once, on yesterday’s date, 35 minutes');
+  check(!Object.keys((await clockState()).pending).includes(yday), 'and the 2-minute crumb from yesterday is forgotten, not offered');
+  // Minutes on something that left the list another way (closed in Service Desk directly, handed on): same quiet line.
+  await p.evaluate(() => {
+    const k = 'cwh.clock.wes'; const c = JSON.parse(localStorage.getItem(k));
+    const d = new Date(Date.now() + (window.__cwhClockSkew || 0)); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    c.pending[day] = { ...(c.pending[day] || {}), 'SD:48118': 22 * 60000 };
+    localStorage.setItem(k, JSON.stringify(c));
+  });
+  await p.reload(); await p.waitForSelector('[data-testid=pl-earlier]');
+  check(/Today: 20 minutes on Expand SAN volume for document imaging\. Log it\?/.test(await p.locator('[data-testid=pl-earlier]').innerText()), 'minutes on an item that is no longer in the list are asked about the same way');
+  await p.click('[data-testid=pl-earlier-drop]');
+  await p.waitForFunction(() => !document.querySelector('[data-testid=pl-earlier]'));
+  check((await timeLogs('wes')).length === 1 && !JSON.stringify((await clockState()).pending).includes('48118'), 'Drop logs nothing and forgets them');
+  // What the team may see: the item and one word.
+  await p.click('[data-testid=pl-resume]');
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem('cwh.demo.presence.wes') || '{}').state === 'on');
+  const pres = await p.evaluate(() => JSON.parse(localStorage.getItem('cwh.demo.presence.wes')));
+  check(pres.item === 'hub-sp-migration' && pres.state === 'on', 'presence says which item is on and "on"');
+  check(Object.keys(pres).every((k) => ['activity', 'seen', 'item', 'state', 'manual', 'note', 'until', 'ts', 'at'].includes(k)) && !/minute|pending|start|phone|break/i.test(JSON.stringify(pres)), 'and nothing else: no minutes, no start time, no reason (' + Object.keys(pres).join(',') + ')');
+  await p.click('[data-testid=pl-pause-btn]'); await p.click('[data-testid=pl-why-break]');
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.waitForFunction(() => JSON.parse(localStorage.getItem('cwh.demo.presence.wes') || '{}').state === 'paused');
+  check(!/break/i.test(await p.evaluate(() => localStorage.getItem('cwh.demo.presence.wes'))), 'a pause shows as "paused", never why');
+  await session();
+  await p.goto(url('wes', '')); await p.waitForSelector('h1');
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.waitForFunction(() => !!localStorage.getItem('cwh.demo.presence.wes'));
+  const off = await p.evaluate(() => JSON.parse(localStorage.getItem('cwh.demo.presence.wes')));
+  check(!!off.activity && !('item' in off) && !('state' in off), 'with the player switched off, presence is what it was: no item, no state');
+
   // ------------------------------------------------------------ the rest of My work, folded below
   await fresh('wes');
   check((await p.locator('.page.my-work').count()) === 0, 'the rest of My work is folded away');
@@ -329,8 +391,7 @@ let b;
     const shot = async (name) => p.screenshot({ path: `${SHOTS}/${name}.png` });
     for (const theme of ['light', 'dark']) {
       for (const [w3, h3] of [[1366, 768], [1536, 864], [1920, 1080]]) {
-        await p.setViewportSize({ width: w3, height: h3 });
-        await p.emulateMedia({ colorScheme: theme });
+        size = { width: w3, height: h3 }; scheme = theme;
         await fresh('wes', { 'cwh.demo.sdConnected': '1' });
         await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
         await p.waitForTimeout(250);
@@ -342,15 +403,20 @@ let b;
           await p.click('[data-testid=pl-done-btn]'); await shot(`1366x768-${theme}-done`);
           await p.click('[data-testid=pl-done] .pl-x'); await p.click('[data-testid=pl-stuck-btn]'); await p.click('[data-testid=pl-on-vendor]'); await shot(`1366x768-${theme}-stuck`);
           await p.click('[data-testid=pl-stuck] .pl-x'); await p.click('[data-testid=pl-pause-btn]'); await shot(`1366x768-${theme}-pause`);
+          // The clock: running, paused, back after a sleep, and two hours without a touch.
+          await p.click('[data-testid=pl-why-phone]'); await advance(3); await shot(`1366x768-${theme}-clock-paused`);
+          await p.click('[data-testid=pl-resume]'); await advance(12); await shot(`1366x768-${theme}-clock-running`);
+          await advance(40, true); await p.waitForSelector('[data-testid=pl-gap]'); await shot(`1366x768-${theme}-clock-away`);
+          await p.click('[data-testid=pl-gap-no]'); await p.click('[data-testid=pl-resume]');
+          await advance(125); await p.waitForSelector('[data-testid=pl-stale]'); await shot(`1366x768-${theme}-clock-still`);
         }
       }
     }
-    await p.emulateMedia({ colorScheme: 'light' });
-    await p.setViewportSize({ width: 1000, height: 760 });
+    scheme = 'light'; size = { width: 1000, height: 760 };
     await fresh('wes', { 'cwh.demo.sdConnected': '1' });
     check(!(await p.locator('.pl-ticket').isVisible()) && await p.locator('[data-testid=pl-open-ticket]').isVisible(), 'narrower: the ticket is behind "Open the ticket"');
     await shot('1000x760-light');
-    await p.setViewportSize({ width: 420, height: 820 });
+    size = { width: 420, height: 820 };
     await fresh('wes', { 'cwh.demo.sdConnected': '1' });
     const order = await p.evaluate(() => document.querySelector('.pl-stage').getBoundingClientRect().top < document.querySelector('.pl-side').getBoundingClientRect().top);
     check(order && await p.locator('[data-testid=pl-open-ticket]').isVisible(), 'narrow: the player alone, Up next under it');
@@ -362,4 +428,4 @@ let b;
 
   check(errs.length === 0, `no page errors${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
   await b.close();
-})().catch(async (e) => { console.log('FAIL', e.message.split('\n')[0], e.stack.split('\n').filter((l) => /cjs:\d+/.test(l)).slice(-1)[0]); process.exitCode = 1; await b?.close(); });
+})().catch(async (e) => { try { const pg = b.contexts().slice(-1)[0].pages()[0]; console.log('   at failure:', (await pg.locator('[data-testid=pl-stage]').innerText()).replace(/\n+/g, ' / ').slice(0, 400), '|', await pg.evaluate(() => [localStorage.getItem('cwh.clock.wes'), localStorage.getItem('cwh.player.wes'), localStorage.getItem('cwh.demo.sdConnected'), document.querySelector('dialog[open]')?.innerText?.slice(0, 200)].join(' || '))); } catch { /* no page */ } console.log('FAIL', e.message.split('\n')[0], e.stack.split('\n').filter((l) => /cjs:\d+/.test(l)).slice(-1)[0]); process.exitCode = 1; await b?.close(); });

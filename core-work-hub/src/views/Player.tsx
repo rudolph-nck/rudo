@@ -13,6 +13,9 @@ import {
   artFor, canAutoStart, closedInSd, dayLine, doneKind, fmtDay, fmtMinutes, kindWords, lookAgainDue, minutesToday, offerTicket, panelKind, pauseLabel, playerView,
   relayedDone, requesterLine, tallyKind, waitPhrase, TICKET_AFTER_MINUTES, type PauseReason,
 } from '../model/player';
+import { isOn } from '../model/features';
+import { UpdateCard } from '../components/player/UpdateCard';
+import { MiniPlayer, useMini } from '../components/player/Mini';
 import { Art } from '../components/player/Art';
 import { usePlayerClock } from '../components/player/clock';
 import { usePlayerPrefs } from '../components/player/prefs';
@@ -47,7 +50,8 @@ export function Player({ rest }: { rest: ReactNode }) {
   const now = useNow(60_000);
   const clock = usePlayerClock();
   const [prefs, setPrefs] = usePlayerPrefs(me);
-  const view = useMemo(() => playerView(state, me, now, prefs), [state, me, now, prefs]);
+  const updatesOn = isOn(state.config, 'updatesFirst');
+  const view = useMemo(() => playerView(state, me, now, prefs, { updates: updatesOn }), [state, me, now, prefs, updatesOn]);
   const [sheet, setSheet] = useState<'done' | 'stuck' | 'pause' | 'urgent' | null>(null);
   const [ask, setAsk] = useState<MyItem | null>(null); // "Play this one now?"
   const [offer, setOffer] = useState<{ why: PauseReason; minutes: number } | null>(null);
@@ -55,6 +59,10 @@ export function Player({ rest }: { rest: ReactNode }) {
   const [restOpen, setRestOpen] = useState(false);
   const after = useRef<string | null>(null);
   const [pickedRelay, setPickedRelay] = useState<string | null>(null);
+  // The mini player (a small always-on-top window), where the browser offers it.
+  const mini = useMini();
+  const [miniSheet, setMiniSheet] = useState<'done' | 'stuck' | 'urgent' | null>(null); // a sheet shown in the small window
+  const [miniPause, setMiniPause] = useState(false); // "What came up?" shown in the small window
   const cfg = state.config;
   const today = todayISO(now);
   const cur = view.current;
@@ -87,18 +95,27 @@ export function Player({ rest }: { rest: ReactNode }) {
   const getNext = (fromId: string) => {
     setSheet(null);
     after.current = fromId;
-    setPrefs((p) => ({ pin: undefined, passed: [...new Set([...(p.passed ?? []), fromId])] }));
+    // A piece of real work is finished or parked: owed updates may play again (at most three in a row).
+    setPrefs((p) => ({ pin: undefined, passed: [...new Set([...(p.passed ?? []), fromId])], updRun: 0 }));
+  };
+  /** An owed update went out (or was already told): the next one comes up, or real work after three in a row. */
+  const updateSent = (id: string) => {
+    after.current = `upd:${id}`;
+    setPrefs((p) => ({ updRun: (p.updRun ?? 0) + 1, updLater: (p.updLater ?? []).filter((x) => x !== id) }));
   };
   useEffect(() => {
     const from = after.current;
     if (!from) return;
     if (prefs.pin === from) return; // the change hasn't landed yet
+    if (from.startsWith('upd:') && (view.updates?.batch ?? []).some((u) => `upd:${u.item.id}` === from)) return; // nor has this one
     after.current = null;
     // Get next starts the clock on what comes up: the other item in progress, or the next one when nothing needs asking.
     if (view.card === 'item' && cur && cur.item.id !== from && (view.started || canAutoStart(state, cur, me))) void start(cur);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, prefs.pin]);
 
+  /** Real use of the player counts as a touch. Answering "Still on this?" doesn't: Trim needs the time of the touch before it. */
+  const used = (e: { target: EventTarget }) => { if (!(e.target as Element).closest?.('[data-testid=pl-stale]')) clock.touch(); };
   const pause = (why?: PauseReason) => {
     if (!item) return;
     if (why === 'urgent') { setSheet('urgent'); return; }
@@ -107,6 +124,18 @@ export function Player({ rest }: { rest: ReactNode }) {
     if (k) void commit([{ type: 'interrupt.log', data: { kind: k, id: `i-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` } }]);
     clock.pause(why);
   };
+  // From the small window, Done and Stuck bring the hub forward with the sheet open. If the browser won't bring it
+  // forward, the same sheet shows in the small window instead (in one place only, so it can't be sent twice).
+  const inMini = !!mini.win && !!miniSheet && sheet === miniSheet;
+  const fromMini = (s: 'done' | 'stuck' | 'urgent') => {
+    setAsk(null);
+    setMiniPause(false);
+    setSheet(s);
+    void mini.focusHub().then((ok) => setMiniSheet(ok ? null : s));
+  };
+  useEffect(() => { if (!sheet) setMiniSheet(null); }, [sheet]);
+  useEffect(() => { if (mini.win) mini.resize(inMini || miniPause); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [inMini, miniPause, mini.win]);
+  useEffect(() => { if (!mini.win) { setMiniPause(false); setMiniSheet(null); } }, [mini.win]);
   /** Back from an interruption: `minutes` is how long it took, from the clock. Past 15 (and not a break) it offers to make it a ticket. */
   const onResume = (why: PauseReason | undefined, minutes: number) => {
     if (why && offerTicket(why, minutes)) setOffer({ why, minutes });
@@ -160,12 +189,19 @@ export function Player({ rest }: { rest: ReactNode }) {
   const relay = view.relays.find((r) => r.ask.id === pickedRelay) ?? (view.card === 'relay' ? view.relays.find((r) => !(prefs.relayLater ?? []).includes(r.ask.id)) : undefined);
   const card = relay ? 'relay' : view.card;
   const handed = card === 'handed' ? view.handed[0] : undefined;
-  const shown = relay?.item ?? handed?.item ?? (card === 'intake' ? undefined : item);
-  const kind = relay ? 'update' : card === 'intake' ? 'calm' : handed ? panelKind(handed.item) : item ? panelKind(item) : 'calm';
+  const upd = card === 'update' ? view.updates?.now : undefined;
+  const shown = relay?.item ?? upd?.item ?? handed?.item ?? (card === 'intake' ? undefined : item);
+  const kind = relay || upd ? 'update' : card === 'intake' ? 'calm' : handed ? panelKind(handed.item) : item ? panelKind(item) : 'calm';
   const logged = item ? minutesToday(state, me, item.id, today) : 0;
   const dk = item && view.started ? doneKind(state, item, me) : undefined;
   const label = card === 'takeover' ? 'This can’t wait' : paused ? `Paused${pausedFor ? ` · ${pauseLabel(pausedFor)}` : ''}` : view.started ? 'Now working on' : 'Here’s your next one';
   const nextThree = more ? view.upNext : view.upNext.slice(0, 3);
+
+  const sheetNode = !cur ? null
+    : sheet === 'done' ? <DoneSheet x={cur} onSupport={view.onSupport} clock={clock} onClose={() => setSheet(null)} onNext={getNext} />
+      : sheet === 'stuck' ? <StuckSheet x={cur} onSupport={view.onSupport} clock={clock} onClose={() => setSheet(null)} onNext={getNext} />
+        : sheet === 'urgent' ? <UrgentSheet options={view.upNext} onPlay={(x) => void playNow(x)} onNew={() => { setSheet(null); ui.openNew(); }} onClose={() => setSheet(null)} />
+          : null;
 
   const lines = gap ? (
                 <div className="pl-line" role="status" data-testid="pl-gap">
@@ -190,7 +226,7 @@ export function Player({ rest }: { rest: ReactNode }) {
               ) : null;
 
   return (
-    <div className={`page player-page${restOpen ? ' rest-open' : ''}`} data-testid="player" onPointerDown={() => clock.touch()} onKeyDown={() => clock.touch()}>
+    <div className={`page player-page${restOpen ? ' rest-open' : ''}`} data-testid="player" onPointerDown={used} onKeyDown={used}>
       <div className="pl-head">
         <h1>My work</h1>
         <span className="pl-quiet">{view.onSupport ? 'You’re on support. ' : ''}{view.limit ? `${view.limit - view.free} of ${view.limit} in progress` : ''}</span>
@@ -214,6 +250,27 @@ export function Player({ rest }: { rest: ReactNode }) {
           )}
           {view.onSupport && view.intake > 0 && (
             <button type="button" className="pl-intake-link" onClick={() => go('triage')} data-testid="pl-intake-link">New tickets to file <span className="n">{view.intake}</span></button>
+          )}
+          {view.updates && view.updates.total > 0 && (
+            <>
+              <h2>Updates owed <span className="n">{view.updates.total}</span></h2>
+              {view.updates.batch.length > 0 && (
+                <ul className="pl-list" data-testid="pl-updates">
+                  {view.updates.batch.map((u) => (
+                    <li key={u.item.id} className="pl-item k-update">
+                      <div aria-current={upd?.item.id === u.item.id ? 'true' : undefined}>
+                        <span className="pl-row-text"><span className="t">{u.item.department || u.item.requester || 'Requester'} · #{u.item.source_id}</span><span className="m">{u.item.title}</span></span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="pl-quiet" data-testid="pl-updates-rest">
+                {view.updates.workFirst ? `Three sent in a row. ${view.updates.total} more after this piece of work.`
+                  : view.updates.batch.length === 0 ? `${view.updates.total} put off for now.`
+                    : view.updates.rest > 0 ? `and ${view.updates.rest} more, after one piece of work` : 'Then back to your work.'}
+              </p>
+            </>
           )}
           <h2>Up next</h2>
           {view.upNext.length === 0 ? <p className="pl-quiet">{cur ? 'Nothing is waiting behind this one.' : 'Nothing is waiting.'}</p> : (
@@ -259,6 +316,10 @@ export function Player({ rest }: { rest: ReactNode }) {
         {/* ------------------------------------------------ middle: the player */}
         <section className={`pl-stage k-${card === 'takeover' ? 'p1' : kind}`} aria-label="Now" data-testid="pl-stage" data-card={card} data-item={shown?.id ?? ''}>
           {relay && <RelayCard key={relay.ask.id} relay={relay} onLater={() => { setPickedRelay(null); setPrefs((p) => ({ relayLater: [...new Set([...(p.relayLater ?? []), relay.ask.id])] })); }} />}
+
+          {upd && view.updates && (
+            <UpdateCard key={upd.item.id} u={upd} plan={view.updates} onSent={() => updateSent(upd.item.id)} onLater={() => setPrefs((p) => ({ updLater: [...new Set([...(p.updLater ?? []), upd.item.id])] }))} />
+          )}
 
           {card === 'intake' && (
             <div className="pl-between" data-testid="pl-intake">
@@ -306,8 +367,13 @@ export function Player({ rest }: { rest: ReactNode }) {
 
               <div className="pl-clock-row">
                 <span className={`pl-clock${paused || !view.started ? ' off' : ''}`} data-testid="pl-clock" role="timer" aria-label="Time on it today, not logged yet">{fmtClock(clock.elapsed(item.id))}</span>
+                {mini.supported && view.started && (
+                  <button type="button" className="pl-x pl-popout" onClick={() => (mini.win ? mini.close() : void mini.open())} aria-pressed={!!mini.win} data-testid="pl-popout"
+                    title="A small window that stays on top of your other apps, with the clock, Pause, Done and Stuck. It closes when this hub tab closes.">
+                    {mini.win ? 'Close the small window' : 'Pop out'}
+                  </button>
+                )}
                 <span className="pl-quiet">{!view.started ? 'The clock starts when you do.' : paused ? 'Paused. Nothing is logged until you’ve seen the minutes.' : 'On this PC only. Nothing is logged until you’ve seen the minutes.'}</span>
-                {/* Pop out (the mini player) goes here. */}
               </div>
 
               {lines}
@@ -331,10 +397,9 @@ export function Player({ rest }: { rest: ReactNode }) {
                 </div>
               )}
 
-              {!ask && sheet === 'done' && <DoneSheet x={cur} onSupport={view.onSupport} clock={clock} onClose={() => setSheet(null)} onNext={getNext} />}
-              {!ask && sheet === 'stuck' && <StuckSheet x={cur} onSupport={view.onSupport} clock={clock} onClose={() => setSheet(null)} onNext={getNext} />}
+              {!ask && !inMini && sheetNode}
+              {!ask && inMini && <p className="pl-line quiet" role="status" data-testid="pl-in-mini">It’s open in the small window.</p>}
               {!ask && sheet === 'pause' && <PauseSheet onPick={pause} onClose={() => setSheet(null)} />}
-              {!ask && sheet === 'urgent' && <UrgentSheet options={view.upNext} onPlay={(x) => void playNow(x)} onNew={() => { setSheet(null); ui.openNew(); }} onClose={() => setSheet(null)} />}
 
               {!ask && !sheet && !readOnly && (
                 <div className="pl-controls" data-testid="pl-controls">
@@ -394,6 +459,28 @@ export function Player({ rest }: { rest: ReactNode }) {
         <summary>The rest of My work</summary>
         {restOpen && <div className="pl-rest-body">{rest}</div>}
       </details>
+
+      {mini.win && (
+        <MiniPlayer
+          win={mini.win}
+          kind={card === 'takeover' ? 'p1' : kind}
+          on={(card === 'item' || card === 'takeover') && item && view.started ? { id: item.id, title: item.title, label, paused } : undefined}
+          idle={card === 'update' || card === 'relay' ? 'A requester is waiting on a message. It’s up in the hub.'
+            : card === 'intake' ? 'New tickets to file come first. They’re in the hub.'
+              : card === 'handed' ? 'Something new was handed to you. It’s in the hub.'
+                : item ? `Next: ${item.title}. Start it in the hub.` : 'Your list is clear.'}
+          clock={clock.state}
+          line={lines}
+          sheet={inMini ? sheetNode : undefined}
+          pausing={miniPause && !paused ? <PauseSheet onPick={(why) => { setMiniPause(false); if (why === 'urgent') fromMini('urgent'); else pause(why); }} onClose={() => setMiniPause(false)} /> : undefined}
+          readOnly={readOnly}
+          onPause={() => setMiniPause(true)}
+          onResume={resume}
+          onDone={() => fromMini('done')}
+          onStuck={() => fromMini('stuck')}
+          onHub={() => void mini.focusHub()}
+        />
+      )}
     </div>
   );
 }

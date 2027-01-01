@@ -29,6 +29,7 @@ import { DUE_GROUPS, dueGroup, focusPlan, isEscalated, KIND_LABEL, myWork, type 
 import { BADGES, leaderboard } from '../model/fun';
 import { useNow } from './Notifications';
 import { noticesFor } from '../model/comms';
+import { owedUpdates } from '../model/updates';
 import { useNav } from '../nav';
 import { SprintChip } from './Sprint';
 
@@ -107,8 +108,10 @@ export function MyWork() {
   const waiting = useMemo(() => {
     const shown = new Set([...plan.now, ...plan.next, ...plan.parked].map((x) => x.item.id));
     for (const r of closeOutList(state, now)) if (r.ready && r.item.owner === me) shown.add(r.item.id);
-    return noticesFor(state, me, now).filter((n) => (n.role !== 'manager' || n.status.level === 'manager') && !shown.has(n.item.id));
-  }, [state, me, now, plan]);
+    // While the player's queue is showing the updates this person owes, they aren't listed here as well.
+    const queued = isOn(cfg, 'player') && isOn(cfg, 'updatesFirst') ? new Set(owedUpdates(state, me, now).map((u) => u.item.id)) : undefined;
+    return noticesFor(state, me, now).filter((n) => (n.role !== 'manager' || n.status.level === 'manager') && !shown.has(n.item.id) && !queued?.has(n.item.id));
+  }, [state, me, now, plan, cfg]);
   // Needs attention but folded away under "Everything else you own": said on the fold so the count adds up.
   const foldedFocus = plan.later.filter((x) => x.focus).length;
   // Picking a tile (or opening the fold) brings the list it changes into view.

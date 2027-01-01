@@ -165,3 +165,32 @@ textarea.pl-input { resize: vertical; line-height: 1.45; }
 @media (prefers-reduced-motion: no-preference) {
   .pl-ctl, .pl-btn, .pl-chip { transition: background-color 0.12s ease; }
 }
+
+/* Requester updates play first: the update card and its quiet count. */
+.pl-update .pl-title { font-size: clamp(20px, 2.2cqi, 28px); }
+.pl-update .pl-chips { gap: 6px; }
+.pl-update .pl-chip { min-height: 34px; padding: 0 12px; font-size: 13.5px; }
+.pl-field.pl-inline { flex-direction: row; align-items: center; gap: 10px; }
+.pl-input.pl-date { width: auto; min-height: 36px; padding: 4px 10px; }
+.pl-count { margin: 0; color: var(--pl-ink-2); font-size: 13px; text-align: right; }
+.pl-update .pl-row.end { flex-wrap: nowrap; }
+.pl-side h2 .n { font-weight: 600; color: var(--text-3); margin-left: 4px; }
+.pl-item.k-update > div[aria-current='true'] { outline: 2px solid var(--pl-accent, var(--accent)); outline-offset: -2px; }
+@container (max-height: 640px) {
+  .pl-update { gap: 8px; }
+  .pl-update textarea.pl-input { min-height: 76px; }
+}
+
+/* The mini player: a small window that stays on top. Same colours and buttons, sized for 340 by 210. */
+.pl-popout { min-height: 0; }
+body.pl-mini-body { margin: 0; min-width: 0; background: #273046; }
+.pl-stage.pl-mini { position: fixed; inset: 0; border-radius: 0; padding: 12px 14px; gap: 8px; overflow-y: auto; }
+.pl-mini .pl-eyebrow { font-size: 11px; }
+.pl-mini .pl-title { margin: 0; font-size: 16px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pl-mini .pl-clock { font-size: 28px; }
+.pl-mini-row { display: flex; align-items: center; gap: 8px; }
+.pl-mini-row .pl-x { margin-left: auto; }
+.pl-mini-row .pl-btn { flex: 1 1 0; min-height: 40px; padding: 0 10px; justify-content: center; }
+.pl-mini .pl-line { padding: 6px 10px; font-size: 13px; flex-wrap: wrap; }
+.pl-mini .pl-sheet { padding: 10px 12px; gap: 10px; }
+.pl-mini .pl-chips.big .pl-chip { min-height: 38px; padding: 0 12px; font-size: 14px; }

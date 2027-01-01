@@ -1,5 +1,6 @@
 // The player: My work as one item at a time. Which item is current, what comes next, what else is in progress,
 // and what Done / Stuck should do for each kind of work. Pure, so it's unit-tested. The order is focusPlan()'s own.
+import { owedUpdates, planUpdates, type UpdatePlan } from './updates';
 import { focusPlan, isEscalated, type MyItem } from './mywork';
 import { hasHardDeadline } from './dispatch';
 import { checkWip, currentDispatch, findPerson, offOn, supportNow, systemName, todayISO } from './logic';
@@ -236,9 +237,13 @@ export interface PlayerPrefs {
   passed?: string[];
   /** Requester messages put off for now (ask ids). */
   relayLater?: string[];
+  /** Requester updates sent in a row since the last piece of real work (at most three, then work). */
+  updRun?: number;
+  /** Requester updates put off for now (ticket ids). */
+  updLater?: string[];
 }
 
-export type PlayerCard = 'takeover' | 'relay' | 'intake' | 'handed' | 'item' | 'empty';
+export type PlayerCard = 'takeover' | 'relay' | 'intake' | 'update' | 'handed' | 'item' | 'empty';
 
 export interface PlayerView {
   /** What the middle part shows. Between tasks: a message to send for the team, new tickets to file (on support), then handed-over work, then the item. */
@@ -269,6 +274,8 @@ export interface PlayerView {
   empty?: 'waiting' | 'clear';
   /** The top card in Ready that nobody owns, offered when my queue is empty. */
   ready?: WorkItem;
+  /** Requester updates this person owes, when they play first (the updatesFirst switch). */
+  updates?: UpdatePlan;
 }
 
 const PRI: Record<string, number> = { P1: 0, P2: 1, P3: 2, P4: 3 };
@@ -280,7 +287,7 @@ export function topReady(state: HubState, onSupport = false): WorkItem | undefin
     .sort((a, b) => (PRI[a.priority ?? 'P4'] ?? 3) - (PRI[b.priority ?? 'P4'] ?? 3) || (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.created.localeCompare(b.created))[0];
 }
 
-export function playerView(state: HubState, me: string, now = new Date(), prefs: PlayerPrefs = {}): PlayerView {
+export function playerView(state: HubState, me: string, now = new Date(), prefs: PlayerPrefs = {}, opts: { updates?: boolean } = {}): PlayerView {
   const plan = focusPlan(state, me, now);
   const today = todayISO(now);
   const onSupport = currentDispatch(state.config, now)?.analyst === me || supportNow(state, now).analyst === me;
@@ -288,11 +295,22 @@ export function playerView(state: HubState, me: string, now = new Date(), prefs:
   const stuck = (x: MyItem) => isStuck(x.item, today);
   const heldBack = (x: MyItem) => onSupport && isProject(x.item) && !hasHardDeadline(x.item) && !x.item.expedite;
   const line = [...plan.now, ...plan.next, ...plan.later].filter((x) => !gone(x));
-  const playable = line.filter((x) => !stuck(x) && !heldBack(x));
+  const canPlay = line.filter((x) => !stuck(x) && !heldBack(x));
   const held = line.filter((x) => !stuck(x) && heldBack(x));
   const waiting = [...line.filter(stuck), ...plan.parked.filter((x) => !gone(x))];
-  const doing = playable.filter((x) => x.item.column === 'Doing');
   const relays = relaysFor(state, me);
+  // Requester updates play first: after P1s and forced work, before normal work, at most three in a row. A ticket
+  // whose update is in this run waits out of the work queue until it's sent, so it never shows twice. The one that
+  // is on, a P1 and a forced priority stay as work (their update goes out from the ticket), and a message the owner
+  // already handed over for sending is that ticket's update.
+  let updates: UpdatePlan | undefined;
+  if (opts.updates) {
+    const owed = owedUpdates(state, me, now).filter((u) => !relays.some((r) => r.item.id === u.item.id));
+    const keep = canPlay.filter((x) => isEscalated(x) || x.item.id === prefs.pin).map((x) => x.item.id);
+    updates = planUpdates(owed, { run: prefs.updRun, later: prefs.updLater, work: canPlay.map((x) => x.item.id), keep });
+  }
+  const playable = updates ? canPlay.filter((x) => !updates!.hide.has(x.item.id)) : canPlay;
+  const doing = playable.filter((x) => x.item.column === 'Doing');
   const intake = onSupport ? [...state.items.values()].filter((i) => i.column === 'Intake' && !i.stale).length : 0;
   const handed = playable.filter((x) => x.item.owner === me && !x.item.acked && x.item.column !== 'Doing');
 
@@ -316,6 +334,7 @@ export function playerView(state: HubState, me: string, now = new Date(), prefs:
   if (!pinned && relayNow.length) card = 'relay';
   else if (!pinned && intake > 0 && intake > (prefs.intakeSeen ?? 0)) card = 'intake';
   else if (urgent && current === urgent) card = takeover ? 'takeover' : 'item';
+  else if (!pinned && updates?.now) card = 'update';
   else if (!pinned && handed.length) card = 'handed';
 
   const also = doing.filter((x) => x !== current);
@@ -324,6 +343,7 @@ export function playerView(state: HubState, me: string, now = new Date(), prefs:
   return {
     card, current, started: current?.item.column === 'Doing', takeover, also, upNext, waiting, held, handed, relays, onSupport, intake,
     limit: plan.limit, free: plan.free, empty, ready: current ? undefined : topReady(state, onSupport),
+    ...(updates ? { updates } : {}),
   };
 }
 

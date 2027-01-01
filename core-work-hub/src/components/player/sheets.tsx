@@ -19,7 +19,7 @@ const newId = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().to
 const first = (n?: string) => (n ?? '').split(' ')[0];
 
 /** One press, one send: a second press while the first is still going does nothing. */
-function useOnce() {
+export function useOnce() {
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
   const run = async (f: () => Promise<void>) => {
@@ -36,7 +36,7 @@ async function copyText(text: string) {
 }
 
 /** Copy the words and open the ticket where it lives: the way out when the hub can't send it for you. */
-function CopyOpen({ text, item, label }: { text: string; item: WorkItem; label?: string }) {
+export function CopyOpen({ text, item, label }: { text: string; item: WorkItem; label?: string }) {
   return (
     <div className="pl-row">
       {!!text.trim() && <button type="button" className="pl-btn" onClick={() => void copyText(text)} data-testid="pl-copy"><Icon name="link" size={15} /> Copy message</button>}
