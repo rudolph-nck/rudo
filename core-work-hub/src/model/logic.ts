@@ -649,6 +649,25 @@ export const personWipLimit = (config: HubConfig, username: string) =>
 export const doingFor = (state: HubState, username: string) =>
   [...state.items.values()].filter((i) => i.column === 'Doing' && i.owner === username && !i.stale);
 
+/**
+ * With the player on: a ticket the person just closed, or parked as waiting, in Service Desk from the hub has left
+ * their hands, but its card stays in Doing until the next sync moves it. It doesn't count against a limit meanwhile.
+ * With the player off this is never true, so limits count exactly as before.
+ */
+export function leftInServiceDesk(state: HubState, i: WorkItem): boolean {
+  if (state.config.features?.player !== true) return false;
+  const p = i.sdStatusSet;
+  if (!p || i.source !== 'SD' || i.column !== 'Doing') return false;
+  if ((state.snapshot?.generatedAt ?? '') >= p.ts) return false;
+  const set = p.status.trim().toLowerCase();
+  if ((i.source_status ?? '').trim().toLowerCase() === set) return false;
+  const c = state.config;
+  const inList = (l?: string[]) => (l ?? []).some((x) => { const k = x.trim().toLowerCase(); return k.endsWith('*') ? set.startsWith(k.slice(0, -1)) : k === set; });
+  return inList(c.closedStatuses) || inList(c.resolvedStatuses) || inList(c.projectStatuses) || !!i.wait;
+}
+/** What counts against a person's limit right now. */
+export const countedDoingFor = (state: HubState, username: string) => doingFor(state, username).filter((i) => !leftInServiceDesk(state, i));
+
 /** Would moving `item` into Doing (owned by `owner`) break a limit? */
 /** Weekly hours per bucket (about 40 h), by level; "support" applies to whoever is on their support shift. */
 export const DEFAULT_CAPACITY_BY_LEVEL: Record<Level | 'support', Record<TimeBucket, number>> = {
@@ -681,7 +700,7 @@ export function checkWip(state: HubState, item: WorkItem, owner: string | undefi
   // WIP limits switched off during rollout (Settings → Rollout).
   if (state.config.features?.wip === false) return { ok: true, messages: [] };
   const cfg = state.config;
-  const others = [...state.items.values()].filter((i) => i.column === 'Doing' && i.id !== item.id && !i.stale);
+  const others = [...state.items.values()].filter((i) => i.column === 'Doing' && i.id !== item.id && !i.stale && !leftInServiceDesk(state, i));
   if (owner) {
     const p = findPerson(cfg, owner);
     const mine = others.filter((i) => i.owner === owner);

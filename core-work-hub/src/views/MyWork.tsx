@@ -242,7 +242,7 @@ export function MyWork() {
             )}
             {role !== 'manager' && !viewAs && freeHours >= 2 && <button className="chip ok" data-testid="pickup-nudge" onClick={() => go('sprint')}>{Math.floor(freeHours)}h of project time free this sprint · Pick up work →</button>}
             {onNow && (viewAs
-              ? <span className="chip warn"><Icon name="clock" size={14} /> On support until {fmtShiftEnd(cfg, onNow)}: projects pause</span>
+              ? <span className="chip warn"><Icon name="clock" size={14} /> On support until {fmtShiftEnd(cfg, onNow)}: {isOn(cfg, 'dispatch') ? 'projects without a hard deadline pause' : 'projects pause'}</span>
               : <button className="chip warn" data-testid="on-support" title="New requests come to you first, and your projects wait. Open Intake." onClick={() => go('triage')}><Icon name="clock" size={14} /> You’re on support until {fmtShiftEnd(cfg, onNow)} · Open Intake →</button>)}
             {myOff[0] && <span className="chip src"><Icon name="calendar" size={14} /> Off {fmtShortDate(myOff[0].from)}{myOff[0].to !== myOff[0].from ? `–${fmtShortDate(myOff[0].to)}` : ''}</span>}
             {meP?.level && <span className="chip src">{LEVEL_LABEL[meP.level]} · {cap.label === LEVEL_LABEL[meP.level] ? 'normal week' : cap.label}</span>}

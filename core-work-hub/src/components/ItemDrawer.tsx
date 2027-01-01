@@ -1,3 +1,4 @@
+import { isOn } from '../model/features';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useHub } from '../store/hub';
 import { useUi } from './actions';
@@ -131,7 +132,7 @@ export function ItemDrawer({ item, initialTab, onClose, inline }: { item: WorkIt
     r === 'done' ? ` Closed #${item.source_id} in Service Desk as moved to project; the next sync makes it a Wrike project in ${wrikeHome(state)}.` : r !== 'skipped' ? ` Service Desk didn’t take the move to project: ${r}` : '';
   const saveGrade = async () => {
     const g = effectiveGrade(draft);
-    if (!g) return toast('Pick a bucket and all three scores first.');
+    if (!g) return toast(isOn(state.config, 'dispatch') ? 'Pick a bucket and all three scores first, and say why if the priority changes.' : 'Pick a bucket and all three scores first.');
     if (await commit([{ type: 'item.grade', item: item.id, data: g }])) {
       toast(`Grade saved.${handoffNote(await handoff(item, g.bucket))}`);
       setGradeOpen(false);
@@ -176,7 +177,7 @@ export function ItemDrawer({ item, initialTab, onClose, inline }: { item: WorkIt
                 className="btn"
                 onClick={async () => {
                   const g = effectiveGrade(draft);
-                  if (!g) return toast('Pick a bucket and all three scores first.');
+                  if (!g) return toast(isOn(state.config, 'dispatch') ? 'Pick a bucket and all three scores first, and say why if the priority changes.' : 'Pick a bucket and all three scores first.');
                   if (!(await commit([{ type: 'item.grade', item: item.id, data: g }, { type: 'item.move', item: item.id, data: { column: 'To Do' } }]))) return;
                   toast(`Graded and sent to To Do.${handoffNote(await handoff(item, g.bucket))}`);
                   onClose();

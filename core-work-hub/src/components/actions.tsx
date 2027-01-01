@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { useHub } from '../store/hub';
-import { addDays, checkWip, doingFor, personWipLimit, rankKeyAt, rankedList, todayISO, findPerson } from '../model/logic';
+import { dispatchOn } from '../model/dispatch';
+import { nextUpdateDate } from '../model/dispatchComms';
+import { addDays, checkWip, countedDoingFor, personWipLimit, rankKeyAt, rankedList, todayISO, findPerson } from '../model/logic';
 import { BUCKETS, BUCKET_LABEL, COLUMN_LABEL, isRanked, type Bucket, type Column, type NewEvent, type Source, type WorkItem } from '../model/types';
 import { Icon, Modal, toast } from './ui';
 import { ItemDrawer } from './ItemDrawer';
@@ -176,7 +178,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
         rankKey = r.key;
       }
       if ((to === 'Doing' || to === 'Waiting') && !item.next_update_due)
-        events.push({ type: 'item.update', item: item.id, data: { next_update_due: addDays(todayISO(), state.config.defaultUpdateDays) } });
+        events.push({ type: 'item.update', item: item.id, data: { next_update_due: dispatchOn(state.config) ? nextUpdateDate(state.config, item.priority) : addDays(todayISO(), state.config.defaultUpdateDays) } });
       const mv = (ov?: string): NewEvent => ({
         type: 'item.move',
         item: item.id,
@@ -193,7 +195,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       if (!wip.ok) {
         // A full Now: something comes out to make room, with a reason (the manager pushing work in, or the person
         // swapping their own). Other limits (team bucket, support shift) are a manager override as before.
-        const full = owner ? doingFor(state, owner).filter((i) => i.id !== item.id) : [];
+        const full = owner ? countedDoingFor(state, owner).filter((i) => i.id !== item.id) : [];
         const personFull = !!owner && full.length + 1 > personWipLimit(state.config, owner);
         const onlyPerson = personFull && wip.messages.length === 1;
         if (!grader && !(onlyPerson && owner === me)) {

@@ -307,3 +307,26 @@ describe('minutes and interruptions', () => {
     expect(offerTicket(undefined, 40)).toBe(false);
   });
 });
+
+describe('the limit after closing or parking in Service Desk from the hub', () => {
+  it('does not count the card while the sync catches up, and only with the player on', async () => {
+    const { checkWip, countedDoingFor, doingFor } = await import('../src/model/logic');
+    const a = t({ title: 'Closed from the hub' }), b = t({ title: 'Still going' }), c = t({ title: 'Next one' });
+    const ids = [a, b, c].map((x) => `SD:${x.source_id}`);
+    const base = [...ids.map((id) => grade(id, 'P3')), move('wes', ids[0], 'Doing'), move('wes', ids[1], 'Doing')];
+    const closed = ev('wes', { type: 'item.sdstatus', item: ids[0], data: { status: 'Closed' } });
+    const on = cfgWith(); on.features = { ...(on.features ?? {}), player: true };
+    on.people.forEach((p) => { if (p.username === 'wes') p.wipLimit = 2; });
+    const off = { ...on, features: { ...on.features, player: false } };
+    const sOn = replay(on, snapOf([a, b, c]), [...base, closed]);
+    expect(doingFor(sOn, 'wes').length).toBe(2);
+    expect(countedDoingFor(sOn, 'wes').length).toBe(1);
+    expect(checkWip(sOn, sOn.items.get(ids[2])!, 'wes', 'Doing').ok).toBe(true);
+    const sOff = replay(off, snapOf([a, b, c]), [...base, closed]);
+    expect(countedDoingFor(sOff, 'wes').length).toBe(2);
+    expect(checkWip(sOff, sOff.items.get(ids[2])!, 'wes', 'Doing').ok).toBe(false);
+    // Before the close it counts, player on or not.
+    const before = replay(on, snapOf([a, b, c]), base);
+    expect(checkWip(before, before.items.get(ids[2])!, 'wes', 'Doing').ok).toBe(false);
+  });
+});
