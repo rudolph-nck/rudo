@@ -11,7 +11,7 @@ export const PIECES: { key: PieceKey; label: string; what: string }[] = [
   { key: 'twoPc', label: 'Safe on two computers', what: 'A second computer signed in as the same person opens view-only until the first one closes' },
   { key: 'desk', label: 'Dispatcher’s desk', what: 'Whoever is on support gets one screen on My work: catch new work, see where everyone stands, nudge, escalate and hand over. Needs Dispatcher basics: with that off, this does nothing. Works with the player on or off' },
   { key: 'alerts', label: 'Alerts that reach people', what: 'One desktop-alert switch per person for mentions, requests for help, hand-offs, late updates, nudges and escalations' },
-  { key: 'fixes', label: 'Remember the fix', what: 'Done asks “What fixed it?” in one line for the team, and Seen this before shows it on similar tickets' },
+  { key: 'fixes', label: 'Remember the fix', what: 'Done asks “What fixed it?” in one line for the team, and Seen this before shows it on similar tickets. Without the player, the line is added on the finished ticket' },
   { key: 'inTicket', label: 'Everything inside the ticket', what: 'Steps, Get approval, Escalate and Ask to lower a priority, in the ticket beside the player' },
   { key: 'myView', label: 'Manager’s view', what: 'Overview plays one decision at a time for the manager, with the team right now and communication today' },
 ];

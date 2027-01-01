@@ -3,6 +3,7 @@
 // Nothing goes to a requester unless the person has read the words and pressed the button.
 import { useMemo, useState } from 'react';
 import { useHub } from '../../store/hub';
+import { isOn } from '../../model/features';
 import { rankEvents, useUi } from '../actions';
 import { GradeForm, draftPriority, effectiveGrade, seededDraft, type Draft } from '../GradeForm';
 import { FirstReplyBox, keepReply, useSendFirstReply } from '../Dispatch';
@@ -10,6 +11,9 @@ import { DEFAULT_CLOSE_STATUS, useProjectHandoff, useSd, useSdAssign, useSdStatu
 import { NewSdTicketDialog } from '../NewTicket';
 import { CopyOpen, useOnce } from '../player/sheets';
 import { Modal, PriorityChip, toast } from '../ui';
+import { SeenBefore } from '../Assist';
+import { FixLine } from '../Fixes';
+import { doneFixEvents } from '../../model/fixes';
 import { firstReplyText } from '../../model/dispatch';
 import { nextUpdateDate, owesFirstReply } from '../../model/dispatchComms';
 import { computeScore, findPerson, fmtAge, fmtShortDate, rankedList, suggestOwner, suggestPriority, suggestedRankIndex } from '../../model/logic';
@@ -38,6 +42,7 @@ export function NewCard({ item, onMine }: { item: WorkItem; onMine?: (pin: strin
   const [reply, setReply] = useState<string>();
   const [fixing, setFixing] = useState(false);
   const [fixText, setFixText] = useState(() => doneMessage(state, item, me));
+  const [fixLine, setFixLine] = useState('');
   const [problem, setProblem] = useState('');
   const { busy, run } = useOnce();
 
@@ -92,13 +97,19 @@ export function NewCard({ item, onMine }: { item: WorkItem; onMine?: (pin: strin
   const fix = () => run(async () => {
     setProblem('');
     if (item.source !== 'SD') {
-      if (await commit([{ type: 'item.move', item: item.id, data: { column: 'Done', reason: 'Fixed by the dispatcher' } }])) toast('Closed by you. Nobody else was interrupted.');
+      if (await commit([{ type: 'item.move', item: item.id, data: { column: 'Done', reason: 'Fixed by the dispatcher' } }, ...doneFixEvents(state.config, item.id, { line: fixLine })])) toast('Closed by you. Nobody else was interrupted.');
       else setProblem('The hub couldn’t save that. Try again.');
       return;
     }
     if (!fixText.trim()) { setProblem('The closing note is empty.'); return; }
     const r = await setSdStatus(item, DEFAULT_CLOSE_STATUS, fixText);
-    if (r === 'done') { toast(`Closed #${item.source_id} with your note. Nobody else was interrupted.`); return; }
+    if (r === 'done') {
+      // The team's own line on what fixed it (Remember the fix): saved only once the close went through.
+      const fx = doneFixEvents(state.config, item.id, { line: fixLine });
+      if (fx.length) await commit(fx);
+      toast(`Closed #${item.source_id} with your note. Nobody else was interrupted.`);
+      return;
+    }
     setProblem(r === 'skipped' ? 'You’re not connected to Service Desk on this PC, so the ticket is still open. Copy the note and close it on the ticket.' : `Service Desk didn’t close it: ${r}. The ticket is still here.`);
   });
 
@@ -125,6 +136,7 @@ export function NewCard({ item, onMine }: { item: WorkItem; onMine?: (pin: strin
             {change && (
               <GradeForm item={item} draft={draft} onChange={setDraft} disabled={!canAct} compact fallbackOwner={sug?.owner} suggestFor={suggestFor} />
             )}
+            {isOn(state.config, 'fixes') && <SeenBefore item={item} compact />}
             {wantsReply && <FirstReplyBox item={item} text={replyText} onChange={setReply} next={nextIso} connected={sd.canWrite(item)} disabled={!canAct || busy} />}
           </>
         )}
@@ -134,6 +146,7 @@ export function NewCard({ item, onMine }: { item: WorkItem; onMine?: (pin: strin
               <span><strong>The closing note</strong> <span className="small muted">{item.source === 'SD' ? `goes on #${item.source_id} as you, then the ticket closes` : 'this one isn’t in Service Desk, so nothing is sent'}</span></span>
               {item.source === 'SD' && <textarea className="input" rows={3} value={fixText} onChange={(e) => setFixText(e.target.value)} aria-label="Closing note" data-testid="dk-fix-note" />}
             </label>
+            <FixLine value={fixLine} onChange={setFixLine} />
           </div>
         )}
         {problem && <p className="dk-problem" role="alert" data-testid="dk-reason">{problem}</p>}
