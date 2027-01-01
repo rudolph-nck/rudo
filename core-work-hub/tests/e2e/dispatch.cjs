@@ -165,6 +165,8 @@ const TICKETS = [
   await p.waitForTimeout(1500);
   check((await notes()).length === before, 'Grade all as suggested sends nothing to requesters');
   check(/Nothing was sent to requesters\./.test(await toastText()), 'and says so');
+  // The list keeps to one row so the Intake card stays on screen; Show all opens the rest.
+  await owed.getByRole('button', { name: /^Show all/ }).click();
   check(/Printer on 2nd floor/.test(await owed.innerText()) && /Scanner in the mail room/.test(await owed.innerText()), 'First replies owed lists the ones that still owe a first reply');
   evs = await events();
   const graded = evs.filter((e) => e.type === 'item.grade' && new Date(e.ts) > new Date(Date.now() - 60000));

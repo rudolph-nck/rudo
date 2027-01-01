@@ -136,7 +136,8 @@ export function FirstRepliesOwed() {
   if (!owed.length) return null;
   // Anything that failed to send comes first.
   const rows = [...owed].sort((a, b) => Number(!!keptReply(b.id)) - Number(!!keptReply(a.id)));
-  const shown = all ? rows : rows.slice(0, 3);
+  // One row by default so the Intake card below stays on a laptop screen; anything that failed always shows.
+  const shown = all ? rows : rows.filter((i, k) => k === 0 || !!keptReply(i.id)?.error);
   const name = (u?: string) => findPerson(state.config, u)?.name ?? u ?? 'No owner';
   const doSend = async (item: WorkItem, r: KeptReply) => {
     setSending(item.id);
@@ -158,7 +159,7 @@ export function FirstRepliesOwed() {
         <h2 id="dq-owed-h">First replies owed</h2>
         <span className="chip">{owed.length}</span>
         <span className="small muted grow">Filed, and the requester hasn’t heard from us yet. Nothing is sent until you press Send.</span>
-        {rows.length > 3 && <button className="btn sm ghost" onClick={() => setAll(!all)} aria-expanded={all}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
+        {rows.length > shown.length || all ? <button className="btn sm ghost" onClick={() => setAll(!all)} aria-expanded={all}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button> : null}
       </div>
       <ul className="dq-owed-list">
         {shown.map((item) => {
