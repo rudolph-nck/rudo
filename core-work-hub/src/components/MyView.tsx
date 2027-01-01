@@ -2,7 +2,7 @@
 // "Needs your call" plays one decision at a time with its facts and buttons; under it, one line each for what the
 // dispatcher has, Service Desk changes to approve and communication today, then quiet counts. Beside it, "Your team
 // right now". Rules and words live in model/myview; this file only shows them and commits the answer.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import '../calm/myview.css';
 import { useHub } from '../store/hub';
 import { useNav } from '../nav';
@@ -54,7 +54,8 @@ const backDay = (iso: string, now: Date) => {
   return days <= 1 ? 'tomorrow' : `on ${d.toLocaleDateString(undefined, { weekday: 'long' })}`;
 };
 
-function CallCard({ call, more, onNext, onTalk }: { call: Call; more: number; onNext: () => void; onTalk: (c: Call) => void }) {
+/** `moved`: set when the manager's own press brought this card up, so the keyboard and a screen reader land on it. */
+function CallCard({ call, more, onNext, onTalk, moved }: { call: Call; more: number; onNext: () => void; onTalk: (c: Call) => void; moved: MutableRefObject<boolean> }) {
   const { state, commit, readOnly } = useHub();
   const { openItem } = useUi();
   const { go } = useNav();
@@ -62,6 +63,8 @@ function CallCard({ call, more, onNext, onTalk }: { call: Call; more: number; on
   const [line, setLine] = useState('');
   const [missing, setMissing] = useState<string>();
   const { busy, run } = useOnce();
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (moved.current) { moved.current = false; title.current?.focus({ preventScroll: true }); } }, [moved]);
   const t = callText(state, call, now);
   const who = first(findPerson(state.config, call.person)?.name) || 'them';
   const press = (v: Verdict) => run(async () => {
@@ -69,20 +72,21 @@ function CallCard({ call, more, onNext, onTalk }: { call: Call; more: number; on
     if (problem) { setMissing(problem); document.getElementById('mv-line')?.focus(); return; }
     const a = answerCall(state, call, v, line, now);
     if (!a) return;
+    moved.current = true;
     if (await commit(a.events)) {
       toast(a.said);
       if (a.review) go('review', a.review);
-    }
+    } else moved.current = false;
   });
   const needed = t.line.neededFor;
   return (
-    <div className={`mv-stage ${call.item.priority === 'P1' ? 'k-p1' : ''}`} data-testid="mv-card" data-kind={call.kind} data-key={call.key} data-item={call.item.id}>
+    <div className={`mv-stage ${call.kind === 'push' && call.item.priority === 'P1' ? 'k-p1' : ''}`} data-testid="mv-card" data-kind={call.kind} data-key={call.key} data-item={call.item.id} data-person={call.person ?? ''}>
       <div className="mv-head">
         <span className="mv-eyebrow" data-testid="mv-eyebrow">{t.eyebrow}{call.talked ? ' · you wanted to talk first' : ''}</span>
         <span className="mv-more" data-testid="mv-more">{more > 0 ? `${more} more after this` : 'Last one'}</span>
         {more > 0 && <button type="button" className="mv-x" onClick={onNext} data-testid="mv-next">Show the next one</button>}
       </div>
-      <h3 className="mv-title" data-testid="mv-title">{t.title}</h3>
+      <h3 className="mv-title" tabIndex={-1} ref={title} data-testid="mv-title">{t.title}</h3>
       <p className="mv-from" data-testid="mv-from">{t.from}</p>
       {t.quote && <p className="mv-quote" data-testid="mv-quote">“{t.quote}”</p>}
       <dl className="mv-facts" data-testid="mv-facts">
@@ -142,6 +146,7 @@ export function MyView() {
   const [later, saveLater] = useLater(me);
   // "Show the next one": this sitting only. The card keeps its place in the order the next time the page opens.
   const [skipped, setSkipped] = useState<string[]>([]);
+  const moved = useRef(false);
   const manager = role === 'manager';
   const all = useMemo(() => (manager ? callsFor(state, me, now, later) : []), [state, me, now, later, manager]);
   const calls = useMemo(() => [...all.filter((c) => !skipped.includes(c.key)), ...skipped.map((k) => all.find((c) => c.key === k)).filter((c): c is Call => !!c)], [all, skipped]);
@@ -156,6 +161,7 @@ export function MyView() {
   const own = ownWork(state, me);
 
   const talk = (c: Call) => {
+    moved.current = true;
     const p = findPerson(state.config, c.person);
     const until = nextBusinessMorning(state.config, now);
     saveLater({ ...pruneLater(later, callsFor(state, me, now, {}).map((x) => x.key)), [c.key]: until.toISOString() });
@@ -174,7 +180,7 @@ export function MyView() {
           <button type="button" className="btn sm" onClick={() => go('mine')} title="Your own work, with your own limit" data-testid="mv-own"><Icon name="list" size={14} /> My own work · {own.doing} of {own.limit} in progress</button>
         </div>
         {card ? (
-          <CallCard key={card.key} call={card} more={calls.length - 1} onNext={() => setSkipped((s) => [...s.filter((k) => k !== card.key), card.key])} onTalk={talk} />
+          <CallCard key={card.key} call={card} more={calls.length - 1} onNext={() => { moved.current = true; setSkipped((s) => [...s.filter((k) => k !== card.key), card.key]); }} onTalk={talk} moved={moved} />
         ) : (
           <div className="mv-stage mv-clear" data-testid="mv-clear">
             <h3 className="mv-title">No one is waiting on you</h3>
@@ -191,6 +197,7 @@ export function MyView() {
             <li data-testid="mv-changes">
               <Icon name="check" size={15} />
               <span>{changes.length === 1 ? 'One Service Desk change waits' : `${changes.length} Service Desk changes wait`} for your approval. <span className="muted">The approval happens in Service Desk.</span></span>
+              {changes[0].change.url && <a className="linkish" href={changes[0].change.url} target="_blank" rel="noreferrer" data-testid="mv-changes-sd">Open {changes.length === 1 ? 'it' : 'the oldest'} in Service Desk</a>}
               <button type="button" className="linkish" onClick={() => go('mine', 'approvals')} data-testid="mv-changes-link">See {changes.length === 1 ? 'it' : 'them'}</button>
             </li>
           )}
@@ -202,7 +209,7 @@ export function MyView() {
         {quiet.length > 0 && (
           <ul className="mv-quiet" aria-label="Also open" data-testid="mv-quiet">
             {quiet.map((d) => (
-              <li key={d.key}><button type="button" className="mv-count" onClick={() => go(d.view, d.param)} title={d.hint} data-key={d.key}><strong>{d.count}</strong> {d.label}</button></li>
+              <li key={d.key}><button type="button" className={`mv-count ${d.urgent ? 'urgent' : ''}`} onClick={() => go(d.view, d.param)} title={d.hint} data-key={d.key}><strong>{d.count}</strong> {d.label}</button></li>
             ))}
           </ul>
         )}

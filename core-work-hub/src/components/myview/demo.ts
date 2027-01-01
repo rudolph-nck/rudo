@@ -45,7 +45,7 @@ export function myViewDemo(config: HubConfig, total: number, current: number): {
     events.push(ev(from, { type: 'ask.add', item, data: { id: `mv-ask-${seq + 1}`, to: boss, kind: 'help', note, escalation } }, iso(hoursAgo * H)));
   ask('trey', 'SD:48149', 'From dispatch: the requester is owed an update, and Wes has it. Two nudges, no answer. Can you step in?', { need: 'push', why: 'update', missed: iso(26 * H), owner: 'wes', nudges: [{ ts: iso(22 * H), by: 'trey' }, { ts: iso(3 * H), by: 'trey' }], told: { ts: iso(3 * D), by: 'wes' } }, 1);
   ask('wes', 'SD:48088', 'Do we fix the copy job ourselves or wait for the vendor’s patch next month?', { need: 'decision' }, 2);
-  ask('tabitha', 'SD:48166', 'The fix is staged and the laptops still work. It can wait behind the restore test.', { need: 'lower', priority: 'P3' }, 3);
+  ask('tabitha', 'SD:48180', 'The patches are staged and nothing is waiting on them. It can go behind the restore test.', { need: 'lower', priority: 'P3' }, 3);
   ask('michael', 'SD:48118', 'The volume is at 94% and imaging stops when it fills.', { need: 'priority', priority: 'P1' }, 4);
   ask('noelle', 'SD:48160', 'Run the restore test during office hours on Thursday', { need: 'approval' }, 5);
   for (let k = 6; k < Math.min(n, 18); k++) ask(OWNERS[k % OWNERS.length], id(k), 'Can this wait until the room is free next week, or do we book it now?', { need: 'decision' }, 6 + k);

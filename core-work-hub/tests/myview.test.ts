@@ -242,13 +242,19 @@ describe('the lines under the card', () => {
   });
   it('tickets to file and tickets with no owner are not the manager’s cards or counts', () => {
     const keys = quietCounts(s0, 'nick', 'manager', now).map((q) => q.key);
-    for (const gone of ['intake', 'unowned', 'approve', 'rolled', 'desk-esc']) expect(keys).not.toContain(gone);
+    for (const gone of ['intake', 'unowned', 'approve', 'rolled', 'desk-esc', 'ticket-ask']) expect(keys).not.toContain(gone);
     expect(cards(s0).every((c) => c.item.column !== 'Intake' || !!c.ask)).toBe(true);
   });
   it('ready to close, duplicates and clashes stay as quiet counts, with the numbers Needs you had', () => {
     const old = decisionsFor(s0, 'nick', 'manager', now);
     const quiet = quietCounts(s0, 'nick', 'manager', now);
-    for (const key of ['close', 'dupes', 'conflicts', 'escalated', 'asks', 'standup']) expect(quiet.find((q) => q.key === key)?.count, key).toBe(old.find((o) => o.key === key)?.count);
+    for (const key of ['close', 'dupes', 'conflicts', 'escalated', 'standup']) expect(quiet.find((q) => q.key === key)?.count, key).toBe(old.find((o) => o.key === key)?.count);
+  });
+  it('an escalation is a card and never also a quiet count, with the desk on or off', () => {
+    const offDesk = replay({ ...cfg, features: { ...cfg.features, desk: false, inTicket: false } }, snapshot, base);
+    expect(callsFor(offDesk, 'nick', now).length).toBe(cards(s0).length);
+    const plain = (s: HubState) => (s.asks ?? []).filter((a) => a.to === 'nick' && a.status === 'open' && !a.escalation && !a.nudge).length;
+    for (const s of [s0, offDesk]) expect(quietCounts(s, 'nick', 'manager', now).find((q) => q.key === 'asks')?.count ?? 0).toBe(plain(s));
   });
   it('a takeover nobody acknowledged is a quiet count, not a card', () => {
     const all = decisionsFor(s0, 'nick', 'manager', now).find((o) => o.key === 'takeover')?.count ?? 0;

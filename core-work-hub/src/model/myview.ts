@@ -9,7 +9,8 @@
 import { isOn } from './features';
 import { addBusinessMinutes, businessMinutesBetween, commStatus, standardOf, workdayMinutes } from './comms';
 import { firstRepliesOwed } from './dispatchComms';
-import { answerEscalation, escalationsFor, historyLines, teamNow, type Standing } from './desk';
+import { answerEscalation, escalationsFor, historyLines, isDeskAsk, teamNow, type Standing } from './desk';
+import { asksForMe } from './asks';
 import { NEEDS_CHANGE_RECORD, NOT_A_CHANGE_APPROVAL, answerChoices, answerEvents, type AnswerKey } from './inticket';
 import { decisionsFor, intakeItems, unowned, type Decision } from './decisions';
 import { approvalsFor } from './approvals';
@@ -381,14 +382,20 @@ export const changesToApprove = (state: HubState, me: string) => approvalsFor(st
 
 /**
  * Everything else the old Needs you list counted, as quiet counts: nothing that waited there is dropped.
- * Left out because they have their own place above: the cards (escalations, takeovers with paused work, rolled-over
- * work), the dispatcher's line (to grade, no owner) and the Service Desk changes.
+ * Left out because they have their own place above: the cards (escalations and requests from a ticket, takeovers
+ * with paused work, rolled-over work), the dispatcher's line (to grade, no owner) and the Service Desk changes.
  */
 export function quietCounts(state: HubState, me: string, role: Role | undefined, now = new Date()): Decision[] {
   const cards = new Set(callsFor(state, me, now, {}).filter((c) => c.kind === 'takeover').map((c) => c.alert!.id));
   const out: Decision[] = [];
   for (const d of decisionsFor(state, me, role, now)) {
-    if (['desk-esc', 'rolled', 'intake', 'unowned', 'approve'].includes(d.key)) continue;
+    if (['desk-esc', 'ticket-ask', 'rolled', 'intake', 'unowned', 'approve'].includes(d.key)) continue;
+    if (d.key === 'asks') {
+      // Plain requests for help only: an escalation is a card above, whichever switches are on.
+      const plain = asksForMe(state, me).filter((a) => a.status === 'open' && !a.escalation && !isDeskAsk(state.config, a)).length;
+      if (plain) out.push({ ...d, count: plain });
+      continue;
+    }
     if (d.key === 'takeover') {
       const rest = takeoverReport(state, now).filter((r) => (r.needsFollowUp || (r.waiting && r.alert.by !== me)) && !cards.has(r.alert.id));
       if (rest.length) out.push({ ...d, label: 'Takeovers not acknowledged yet', hint: 'the owner or support still has to acknowledge', count: rest.length, urgent: false, ids: rest.map((r) => r.alert.item) });
