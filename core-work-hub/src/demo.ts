@@ -3,6 +3,7 @@ import { PIECES, type PieceKey } from './model/features';
 import { addDays, todayISO } from './model/logic';
 import type { Bucket, Column, HubConfig, HubEvent, Priority, SourceChange, SourceTicket, TicketsSnapshot } from './model/types';
 import { sprintAt } from './model/sprints';
+import { myViewDemo } from './components/myview/demo';
 
 /** Sample board so the hub can be tried without the shared folder. Clearly labelled as demo data in the UI. */
 export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; events: HubEvent[] } {
@@ -55,7 +56,11 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
     ({ id: `demo-${String(++seq).padStart(4, '0')}`, ts: new Date(now - daysAgo * 86400000 - 3600000 + seq * 10000).toISOString(), user, ...e }) as HubEvent;
 
   type Row = [id: string, title: string, requester: string, status: string, pri: string, tech: string, ageDays: number];
+  // Opt-in, for trying the dispatcher's desk: ?demo&desk=morning adds an urgent ticket that has just come in.
+  let deskMorning = false;
+  try { deskMorning = new URLSearchParams(location.search).get('desk') === 'morning'; } catch { /* no page (unit tests) */ }
   const sd: Row[] = [
+    ...(deskMorning ? [['48230', 'Online banking sign-in is down for all members', 'Member Services', 'Open', 'Urgent', '', 0] as Row] : []),
     ['48211', 'VPN disconnects every 20 minutes for remote staff', 'Dana Ortiz', 'Open', 'High', '', 1],
     ['48207', 'New hire setup: 3 branch tellers starting Monday', 'HR Operations', 'Open', 'Medium', '', 2],
     ['48199', 'Shared mailbox permissions for Lending team', 'Priya Shah', 'Open', 'Low', '', 3],
@@ -256,6 +261,32 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
   ];
   logs.forEach(([user, bucket, hours, d]) => events.push(ev(user, d, { type: 'time.log', data: { bucket, hours, date: addDays(today, -d) } } as never)));
 
+  // Opt-in, for trying the desk's handoff: ?demo&handoff=out puts Trey on the last afternoon of his shift (open it
+  // after noon); ?demo&handoff=in starts his shift this morning with a note handed over by the dispatcher before him.
+  try {
+    const want = new URLSearchParams(location.search).get('handoff');
+    if (want === 'out' || want === 'in') {
+      const here = new Date(Date.now() + (Number((globalThis as { __cwhClockSkew?: number }).__cwhClockSkew) || 0));
+      const day = todayISO(here);
+      const workday = (d: string) => { const w = new Date(d + 'T12:00:00').getDay(); return w !== 0 && w !== 6; };
+      if (want === 'out') {
+        // The handoff is at 8:00 AM on the next workday.
+        let until = addDays(day, 1);
+        while (!workday(until)) until = addDays(until, 1);
+        config.rotation = { ...config.rotation!, shift: 'week', current: { analyst: 'trey', until } };
+      } else {
+        // The handoff was at 8:00 AM on the last workday (today, on a workday).
+        let handed = day;
+        while (!workday(handed)) handed = addDays(handed, -1);
+        config.rotation = { ...config.rotation!, shift: 'week', current: { analyst: 'trey', until: addDays(handed, 7) } };
+        let next = addDays(day, 1);
+        while (!workday(next)) next = addDays(next, 1);
+        const note = { day: handed, to: 'trey', open: [{ id: 'SD:48211', pri: 'P2', owner: 'wes' }], unfiled: ['SD:48190'], unassigned: [], promised: [{ id: 'SD:48207', date: next, owner: 'trey' }], vendor: [{ id: 'SD:48188', owner: 'trey' }], line: 'The certificate authority calls back about the CSR tomorrow morning.' };
+        events.push(ev('noelle', 0, { type: 'feed.post', data: { id: 'ho-demo', kind: 'headsup', text: 'Support handoff to Trey. 1 open P1 or P2, 1 not filed or assigned, 1 update promised, 1 waiting on a vendor. The certificate authority calls back about the CSR tomorrow morning.', handoff: note } } as never));
+      }
+    }
+  } catch { /* no page (unit tests) */ }
+
   // Change approvals (CAB) waiting on the manager, as the Service Desk sync writes them.
   const hrs = (h: number) => new Date(Date.now() + h * 36e5).toISOString();
   const cab = 'https://servicedesk.example.com/app/itdesk/ui/changes/';
@@ -283,6 +314,17 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
       requester: 'Cathy', created: hrs(-200), approvers: [{ name: 'Nick', email: 'nick@example.com', status: 'Approved', level: 'CAB', acted: hrs(-150) }],
     },
   ];
+
+  // Opt-in, for trying the manager's view: ?demo&myview=400 fills the demo up to 400 items (invented titles) and puts
+  // one of each kind of decision in front of the manager.
+  try {
+    const want = Number(new URLSearchParams(location.search).get('myview'));
+    if (want > 0) {
+      const more = myViewDemo(config, want, tickets.length + events.filter((e) => e.type === 'item.create').length);
+      tickets.push(...more.tickets);
+      events.push(...more.events);
+    }
+  } catch { /* no page (unit tests) */ }
 
   return {
     config,

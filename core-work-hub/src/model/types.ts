@@ -461,9 +461,9 @@ export type HubEvent = EventBase &
     | { type: 'item.move'; item: string; data: { column: Column; rankKey?: number; override?: string; reason?: string; release?: boolean; /** Swapped in: the item taken out of Doing to make room. */ swapOut?: string; checks?: { told?: boolean; docs?: 'done' | 'na' | 'todo' } } }
     | { type: 'item.rank'; item: string; data: { rankKey: number } }
     | { type: 'rank.normalize'; data: { bucket: Bucket; column?: Column; order: string[] } }
-    | { type: 'item.update'; item: string; data: { owner?: string | null; /** The same owner was already set in Service Desk by the hub. */ sentToSd?: boolean; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string; /** Size 1-5 (manager, e.g. from sprint planning). */ effort?: number; /** Stuck (the player): who it waits on, what is needed, when to look again. null = moving again. */ wait?: { on: WaitOn; what?: string; until?: string } | null } }
+    | { type: 'item.update'; item: string; data: { owner?: string | null; /** The same owner was already set in Service Desk by the hub. */ sentToSd?: boolean; priority?: Priority; next_update_due?: string | null; title?: string; description?: string; parent_id?: string | null; bucket?: Bucket; system?: string; /** Size 1-5 (manager, e.g. from sprint planning). */ effort?: number; /** Stuck (the player): who it waits on, what is needed, when to look again. null = moving again. */ wait?: { on: WaitOn; what?: string; until?: string } | null; /** Inside the ticket: one change to the owner's checklist (add, tick, untick or remove one step by its id). An older tab ignores it. */ step?: StepChange } }
     | { type: 'item.ack'; item: string; data: Record<string, never> }
-    | { type: 'item.comment'; item: string; data: { text: string } }
+    | { type: 'item.comment'; item: string; data: { text: string; /** Remember the fix: this comment is the one line on what fixed it (an older tab shows it as a plain comment). */ fix?: boolean } }
     | { type: 'item.handoff'; item: string; data: { to: string; where: string; next: string; sentToSd?: boolean } }
     | { type: 'item.sdstatus'; item: string; data: { status: string } }
     | { type: 'item.reply'; item: string; data: { via: string; kind?: 'first' | 'update' | 'follow-up' | 'internal'; nextUpdate?: string; note?: string } }
@@ -488,8 +488,8 @@ export type HubEvent = EventBase &
     | { type: 'interrupt.note'; data: { id: string; who?: string; dept?: string; note?: string } }
     | { type: 'focus.set'; data: { until: string | null } }
     | { type: 'kudos.add'; data: { id: string; to: string; text: string; item?: string } }
-    | { type: 'ask.add'; item: string; data: { id: string; to: string; kind: AskKind; note?: string; /** The player: a Done or Stuck on a P1/P2 that the person on support tells the requester about. */ relay?: AskRelay } }
-    | { type: 'ask.update'; item: string; data: { id: string; status: AskStatus; note?: string } }
+    | { type: 'ask.add'; item: string; data: { id: string; to: string; kind: AskKind; note?: string; /** The player: a Done or Stuck on a P1/P2 that the person on support tells the requester about. */ relay?: AskRelay; /** The dispatcher's desk: "where is this?" to the owner. */ nudge?: AskNudge; /** The dispatcher's desk: sent to the manager, with the history in structured form only. */ escalation?: AskEscalation } }
+    | { type: 'ask.update'; item: string; data: { id: string; status: AskStatus; note?: string; /** The owner's answer to a nudge: On it / Stuck / Done and the date of the next news. */ answer?: { state: NudgeState; until?: string }; /** The answer to an escalation: yes / no / I'll take it / done, and a priority or a date when that is the answer. */ decision?: { verdict: EscalationVerdict; priority?: Priority; until?: string } } }
     | { type: 'feedback.resolve'; data: { id: string; resolved: boolean; reply?: string } }
     | { type: 'config.capacity'; data: { level: Level | 'support'; hours: Record<TimeBucket, number> } }
     | { type: 'config.person'; data: { username: string; level?: Level | null; wipLimit?: number; bucketWip?: Partial<Record<Bucket, number>>; sdName?: string; aliases?: string[] } }
@@ -518,10 +518,12 @@ export type HubEvent = EventBase &
     /** An analyst confirms their plan for a sprint. */
     | { type: 'sprint.commit'; item?: undefined; data: { n: number } }
     /** Team room: a post, a reply, a reaction, or taking your own post down (the audit log keeps it). */
-    | { type: 'feed.post'; item?: undefined; data: { id: string; text: string; kind?: FeedKind; item?: string } }
+    | { type: 'feed.post'; item?: undefined; data: { id: string; text: string; kind?: FeedKind; item?: string; /** The dispatcher's desk: the handoff note at the end of a support shift (ids, owners and dates only). */ handoff?: HandoffNote } }
     | { type: 'feed.reply'; item?: undefined; data: { post: string; id: string; text: string } }
     | { type: 'feed.react'; item?: undefined; data: { post: string; emoji: string; on: boolean } }
     | { type: 'feed.remove'; item?: undefined; data: { post: string } }
+    /** The dispatcher's desk: one thing on the rest-of-the-day list ticked off by hand (or unticked). */
+    | { type: 'desk.tick'; item?: undefined; data: { day: string; key: DeskTickKey; off?: boolean } }
     /** An analyst takes project work into their own sprint (n), or hands it back (n null). Reaching past the pick window needs a reason; the items passed over are recorded. */
     | { type: 'sprint.pick'; item: string; data: { n: number | null; reason?: string; skipped?: string[]; /** Size set by the picker for unsized work (1-4). */ effort?: number } }
     | { type: 'item.dup'; item: string; data: { of?: string | null; notDupOf?: string } }
@@ -613,6 +615,8 @@ export interface WorkItem {
   sdStatusSet?: { status: string; ts: string; by: string };
   /** Stuck from the player: who it waits on, the one line on what is needed, and the day to look again. */
   wait?: { on: WaitOn; what?: string; until?: string; ts: string; by: string };
+  /** Inside the ticket: the owner's short checklist. Hub-only work notes: no size, no due date, never sent to Service Desk or Wrike. */
+  steps?: ItemStep[];
   /** The sprint this work is planned into, and when (after the sprint started = scope added mid-sprint). */
   sprint?: { n: number; ts: string; by: string };
   /** Every sprint it has been in (from / to), so moving it on doesn't rewrite the old sprint's history. */
@@ -641,6 +645,9 @@ export interface WorkItem {
   /** Last time anything happened to the item (any event or source change). */
   touched: string;
   comments: Comment[];
+  /** Remember the fix: one line for the team on what fixed it (numbers masked), and the earlier versions when it was corrected. */
+  fix?: FixLine;
+  fixLog?: FixLine[];
   /** The last hand-off: who passed it on, where it stood and the next step, so the new owner can pick it up cold. */
   handoff?: { from: string; to: string; where: string; next: string; ts: string };
   /** Snapshot no longer lists the item (e.g. aged out after 90 days closed). */
@@ -754,6 +761,8 @@ export interface HubState {
   sprintCommits?: Record<string, Record<string, string>>;
   /** Team room posts, newest last. */
   feed?: FeedPost[];
+  /** The dispatcher's desk, rest of the day: day -> thing -> who ticked it and when. Only the last few weeks are kept. */
+  deskTicks?: Record<string, Partial<Record<DeskTickKey, { by: string; ts: string }>>>;
   /** Priority takeovers: a newly graded or raised priority that the owner (and support) must acknowledge. */
   alerts?: PriorityAlert[];
 }
@@ -788,6 +797,47 @@ export type WaitOn = 'requester' | 'vendor' | 'team' | 'teammate' | 'manager';
 export const WAIT_ONS: WaitOn[] = ['requester', 'vendor', 'team', 'teammate', 'manager'];
 /** Structured facts for the person on support to tell the requester (no message text is kept here). */
 export interface AskRelay { what: 'done' | 'stuck'; on?: WaitOn; until?: string }
+/** The dispatcher's desk. Why the owner is being asked: an update is due or late, no "Got it", or stuck. Structured only. */
+export type NudgeWhy = 'update' | 'gotit' | 'stuck';
+export interface AskNudge { why: NudgeWhy; /** When it was missed (ISO). */ missed?: string }
+export type NudgeState = 'on' | 'stuck' | 'done';
+/** The owner's answer to a nudge. `until` is the day the requester hears next (YYYY-MM-DD); `ts` is when they answered. */
+export interface NudgeAnswer { state: NudgeState; until?: string; ts: string }
+/**
+ * What goes to the manager with an escalation: times, people and states only. Never requester text or ticket notes.
+ * nudges: each nudge with its answer, oldest first. told: when the requester last heard from us, and from whom.
+ */
+export interface AskEscalation {
+  /**
+   * What is needed. 'push': the desk's Escalate now (an update, a Got it or a stuck ticket that didn't move).
+   * 'decision', 'priority' (a higher priority) and 'outside' (help from outside the team) are asked from inside a
+   * ticket; 'answer' (help getting an answer) goes to the dispatcher first. Missing means 'push'.
+   */
+  need?: EscalationNeed;
+  /** For a push: what was missed. */
+  why?: NudgeWhy;
+  missed?: string;
+  owner?: string;
+  /** Sent with "Escalate now", before the time in the table was up. */
+  early?: boolean;
+  nudges?: { ts: string; by: string; answer?: NudgeAnswer }[];
+  told?: { ts: string; by?: string };
+  /** For 'priority': the priority asked for. */
+  priority?: Priority;
+  /** For 'approval': the asker said the work also needs a change record. That approval happens in Service Desk, never here. */
+  change?: boolean;
+}
+/**
+ * Inside the ticket adds two more, on the same path: 'approval' (a yes from the person picked, the manager by default;
+ * the asker's one line is the ask's note) and 'lower' (ask to lower the priority; `priority` is the one asked for).
+ */
+export type EscalationNeed = 'push' | 'decision' | 'priority' | 'outside' | 'answer' | 'approval' | 'lower';
+/** Inside the ticket: one line of a checklist, and one change to it. Each change is its own event, so two people saving at once both keep theirs. */
+export interface ItemStep { id: string; text: string; done: boolean; by: string; ts: string; doneBy?: string; doneTs?: string }
+export interface StepChange { id: string; op: 'add' | 'tick' | 'untick' | 'remove'; text?: string }
+/** The answer to an escalation, in a shape the asker's player can show. The answerer's own line is the ask's reply. */
+export type EscalationVerdict = 'yes' | 'no' | 'taken' | 'done';
+export interface EscalationAnswer { verdict: EscalationVerdict; priority?: Priority; until?: string; ts: string; by: string }
 export type AskStatus = 'open' | 'on-it' | 'done' | 'declined' | 'withdrawn';
 export const ASK_LABEL: Record<AskKind, string> = { help: 'Help', review: 'Second look', pair: 'Pair on it' };
 export const ASK_STATUS_LABEL: Record<AskStatus, string> = { open: 'Waiting', 'on-it': 'On it', done: 'Done', declined: 'Can’t right now', withdrawn: 'Withdrawn' };
@@ -799,6 +849,11 @@ export interface Ask {
   kind: AskKind;
   note?: string;
   relay?: AskRelay;
+  nudge?: AskNudge;
+  answer?: NudgeAnswer;
+  escalation?: AskEscalation;
+  /** The answer to an escalation, for the asker's player. */
+  decision?: EscalationAnswer;
   ts: string;
   status: AskStatus;
   /** Latest reply from the helper (or why it was withdrawn). */
@@ -878,4 +933,33 @@ export interface FeedPost {
   /** emoji → usernames */
   reactions: Record<string, string[]>;
   removed?: { by: string; ts: string };
+  /** The dispatcher's desk: this post is a handoff note. */
+  handoff?: HandoffNote;
 }
+
+/** What a handoff note keeps in the shared folder: ticket ids, owners and dates, and the one line the dispatcher added. Never titles or descriptions. */
+export interface HandoffNote {
+  /** The day the shift hands over (the outgoing shift's last day), YYYY-MM-DD. */
+  day: string;
+  /** Who takes over. */
+  to?: string;
+  /** Open P1s and P2s. */
+  open: { id: string; pri: 'P1' | 'P2'; owner?: string }[];
+  /** Still in Intake. */
+  unfiled: string[];
+  /** Filed, but nobody has it. */
+  unassigned: string[];
+  /** Updates and dates promised in the next three business days. */
+  promised: { id: string; date: string; owner?: string }[];
+  /** Waiting on a vendor. */
+  vendor: { id: string; owner?: string; until?: string }[];
+  /** The one line the outgoing dispatcher added. */
+  line?: string;
+}
+
+/** The rest-of-the-day list: the things a person ticks by hand. */
+export type DeskTickKey = 'standup' | 'runsheet' | 'mail1' | 'mail2' | 'mail3' | 'aged';
+export const DESK_TICK_KEYS: DeskTickKey[] = ['standup', 'runsheet', 'mail1', 'mail2', 'mail3', 'aged'];
+
+/** Remember the fix: the line, who wrote it and when. */
+export interface FixLine { text: string; by: string; ts: string }

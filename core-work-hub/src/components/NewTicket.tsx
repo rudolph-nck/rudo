@@ -46,18 +46,18 @@ function SdPick({ label, value, list, onChange, req }: { label: string; value: s
   );
 }
 
-export function NewSdTicketDialog({ initialTitle, onClose, onBack }: { initialTitle?: string; onClose: () => void; onBack?: () => void }) {
+export function NewSdTicketDialog({ initialTitle, seed, onClose, onBack }: { initialTitle?: string; /** The dispatcher's desk (Add one): what was pasted and who asked, to start the form with. */ seed?: { requester?: string; description?: string }; onClose: () => void; onBack?: () => void }) {
   const { state, commit, grader, me } = useHub();
   const sd = useSd();
   const snap = state.snapshot?.items ?? [];
-  const [requester, setRequester] = useState('');
+  const [requester, setRequester] = useState(seed?.requester ?? '');
   const [category, setCategory] = useState('');
   const [subcategory, setSubcategory] = useState('');
   const [sdItem, setSdItem] = useState('');
   const [vendorId, setVendorId] = useState('');
   const [subject, setSubject] = useState(initialTitle ?? '');
   // Starts empty, with the incident template as the hint: the untouched template used to pass as a description.
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(seed?.description ?? '');
   const [group, setGroup] = useState(teamGroup(state) ?? '');
   // Service Desk's own required fields. The last choices are remembered on this PC.
   const [sdf, setSdf] = useState<{ mode: string; request_type: string; service_category: string; status: string }>(() => {

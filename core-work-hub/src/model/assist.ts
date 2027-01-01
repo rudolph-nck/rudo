@@ -6,6 +6,9 @@ import { ageOf, isOpen } from './priority';
 import { commStatus } from './comms';
 import { closedAtOf, isClosedItem } from './trends';
 import { businessMinutesBetween, standardOf, workdayMinutes } from './comms';
+import { isOn } from './features';
+import { fixWeight } from './fixes';
+import { deskHandoffText } from './deskhandoff';
 
 const STOP = new Set('a an and are as at be by for from has have i in is it its not of on or our please the this to we with you your can cant cannot need needs new re fw fwd hi hello help issue issues request'.split(' '));
 export const words = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
@@ -33,7 +36,9 @@ export function similarClosed(state: HubState, item: WorkItem, limit = 3): Simil
     const done = closedAtOf(o);
     out.push({ item: o, score, days: done ? Math.round((Math.max(0, businessMinutesBetween(std, new Date(o.created), done)) / wd) * 10) / 10 : undefined, by: o.owner ?? o.source_owner });
   }
-  return out.sort((a, b) => b.score - a.score || (b.item.done ?? '').localeCompare(a.item.done ?? '')).slice(0, limit);
+  // Remember the fix: when the match is about equal, a ticket with a saved fix comes first (0 with the switch off).
+  const rank = (s: Similar) => s.score + fixWeight(state.config, s.item);
+  return out.sort((a, b) => rank(b) - rank(a) || (b.item.done ?? '').localeCompare(a.item.done ?? '')).slice(0, limit);
 }
 
 /** Open tickets that look like the same request: same requester and similar words, or the same title, within 7 days. */
@@ -90,6 +95,8 @@ export function departmentUpdate(state: HubState, department: string, now = new 
 
 /** The dispatcher's handoff note (the Working Guide asks for one at every handoff). */
 export function handoffNote(state: HubState, from: string | undefined, to: string | undefined, now = new Date()): string {
+  // The dispatcher's desk: the fuller note (P1s and P2s with owners, not filed or assigned, promised, on a vendor).
+  if (isOn(state.config, 'desk')) return deskHandoffText(state, from, to, now);
   const name = (u?: string) => (u ? findPerson(state.config, u)?.name ?? u : 'the next dispatcher');
   const open = [...state.items.values()].filter((i) => !i.stale && isOpen(state.config, i));
   const p1 = open.filter((i) => i.priority === 'P1');

@@ -10,6 +10,8 @@ import { GradeForm, draftFrom, effectiveGrade, type Draft } from './GradeForm';
 import { describeEvent } from './describe';
 import { CommNext, CommSection, LogUpdateDialog, useHasComm } from './Comm';
 import { SeenBefore } from './Assist';
+import { FixNote } from './Fixes';
+import { TicketNeeds, TicketRequests, TicketSteps } from './InTicket';
 import { ExpediteBanner, ExpediteDialog } from './Expedite';
 import { CommitDialog, ReprioritizeDialog } from './PriorityActions';
 import { ageOf, dayNo } from '../model/priority';
@@ -228,6 +230,7 @@ export function ItemDrawer({ item, initialTab, onClose, inline }: { item: WorkIt
         </div>
       )}
       <ExpediteBanner item={item} />
+      <TicketRequests item={item} />
       {item.source === 'SD' && <SdStatusDialog item={item} open={statusOpen} onClose={() => setStatusOpen(false)} />}
       {item.source === 'SD' && <SdStatusDialog item={item} open={closeOpen} onClose={() => setCloseOpen(false)} initial={DEFAULT_CLOSE_STATUS} title={`Close #${item.source_id ?? ''}`} />}
       {handing && <HandoffDialog item={item} onClose={() => setHanding(false)} />}
@@ -266,6 +269,7 @@ export function ItemDrawer({ item, initialTab, onClose, inline }: { item: WorkIt
         </div>
       )}
 
+      <TicketSteps item={item} />
       <div className="dw-now">
         {sdWrite && (
           <div className="dw-now-row">
@@ -323,6 +327,7 @@ export function ItemDrawer({ item, initialTab, onClose, inline }: { item: WorkIt
         {!allComments && shown.length > 3 && <button className="linkish small" style={{ alignSelf: 'flex-start' }} onClick={() => setAllComments(true)}>Show {shown.length - 3} older</button>}
       </section>
 
+      <FixNote item={item} />
       <SeenBefore item={item} />
 
       <div className="dw-folds">
@@ -488,6 +493,7 @@ export function ItemDrawer({ item, initialTab, onClose, inline }: { item: WorkIt
           </div>
         </Fold>
       </div>
+      <TicketNeeds item={item} onHandoff={canEdit && item.column !== 'Done' ? () => setHanding(true) : undefined} />
     </Shell>
   );
 }

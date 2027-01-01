@@ -3,6 +3,8 @@
 import type { View } from '../nav';
 import { approvalsFor } from './approvals';
 import { asksForMe } from './asks';
+import { deskOn, escalationsFor, escalationsOn, isDeskAsk } from './desk';
+import { isOn } from './features';
 import { noticesFor } from './comms';
 import { duplicateScan } from './dupes';
 import { priorityConflicts } from './analytics';
@@ -40,6 +42,16 @@ export const unowned = (state: HubState): WorkItem[] => noOwner(state);
 export function decisionsFor(state: HubState, me: string, role: Role | undefined, now = new Date()): Decision[] {
   const out: Decision[] = [];
   const add = (d: Decision) => { if (d.count > 0) out.push(d); };
+  // The dispatcher's desk: what the desk sent up comes first, with its history, and is answered where it opens.
+  // Inside the ticket: an approval, a decision or a priority someone asked for from a ticket rides the same path and
+  // is answered in the same place. With that switch off nothing of the kind exists and this is the desk's row alone.
+  if (escalationsOn(state.config)) {
+    const all = escalationsFor(state, me);
+    const asked = isOn(state.config, 'inTicket') ? all.filter((e) => (e.escalation.need ?? 'push') !== 'push') : [];
+    const esc = all.filter((e) => !asked.includes(e));
+    if (deskOn(state.config) || esc.length) add({ key: 'desk-esc', label: 'Escalated from the desk', hint: 'a requester is waiting and the desk needs you; the history is attached', count: esc.length, urgent: true, view: 'mine', param: 'escalations', ids: esc.map((e) => e.item.id) });
+    add({ key: 'ticket-ask', label: 'Asked from a ticket', hint: 'an approval, a decision or a priority to answer', count: asked.length, urgent: asked.some((e) => e.item.priority === 'P1'), view: 'mine', param: 'escalations', ids: asked.map((e) => e.item.id) });
+  }
   const notices = noticesFor(state, me, now).filter((n) => n.role === 'manager' && n.status.level === 'manager');
   add({ key: 'escalated', label: 'Escalated to you', hint: 'requesters owed an update, past the support step', count: notices.length, urgent: true, view: 'notifications', ids: notices.map((n) => n.item.id) });
   // Not the ones this person raised themselves by grading or assigning and that are simply waiting to be seen:
@@ -47,7 +59,7 @@ export function decisionsFor(state: HubState, me: string, role: Role | undefined
   const tk = takeoverReport(state, now).filter((r) => r.needsFollowUp || (r.waiting && r.alert.by !== me));
   add({ key: 'takeover', label: 'Priority takeovers', hint: 'not acknowledged yet, or paused work to sort out', count: tk.length, urgent: true, view: 'overview', param: 'takeovers', ids: tk.map((r) => r.alert.item) });
   add({ key: 'approve', label: 'Changes to approve', hint: 'CAB approvals waiting on you', count: approvalsFor(state, me).length, view: 'mine', param: 'approvals' });
-  add({ key: 'asks', label: 'Teammates asking you', hint: 'help requests', count: asksForMe(state, me).filter((a) => a.status === 'open').length, view: 'mine', param: 'asks' });
+  add({ key: 'asks', label: 'Teammates asking you', hint: 'help requests', count: asksForMe(state, me).filter((a) => a.status === 'open' && !isDeskAsk(state.config, a)).length, view: 'mine', param: 'asks' });
   let su = 0;
   try { su = standup(state, now).mustDiscuss; } catch { su = 0; }
   add({ key: 'standup', label: 'Stand-up agenda', hint: 'past target, last day today, or P1', count: su, view: 'standup', agenda: true });

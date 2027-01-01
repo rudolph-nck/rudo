@@ -4,6 +4,8 @@ import { useHub } from '../store/hub';
 import { useUi } from './actions';
 import { Avatar, Icon, toast } from './ui';
 import { MentionTextarea } from './MentionInput';
+import { isDeskAsk } from '../model/desk';
+import { isOn } from '../model/features';
 import { asksForMe, asksOn, isOpenAsk, mentionsIn, mentionsOf, myAsks, suggestHelpers } from '../model/asks';
 import { findPerson } from '../model/logic';
 import { ASK_LABEL, ASK_STATUS_LABEL, type Ask, type AskKind, type AskStatus, type WorkItem } from '../model/types';
@@ -58,7 +60,7 @@ export function AskSection({ item }: { item: WorkItem }) {
   const { state, me, readOnly, commit } = useHub();
   const cfg = state.config;
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '';
-  const asks = asksOn(state, item.id);
+  const asks = asksOn(state, item.id).filter((a) => !(isOn(cfg, 'inTicket') && a.escalation && a.escalation.need && a.escalation.need !== 'push')); // asked with Get approval or Escalate: shown and answered at the top of the ticket
   const helpers = useMemo(() => suggestHelpers(state, item, me), [state, item, me]);
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState('');
@@ -138,7 +140,7 @@ export function AsksPanel() {
   const { openItem } = useUi();
   const cfg = state.config;
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '';
-  const incoming = asksForMe(state, me);
+  const incoming = asksForMe(state, me).filter((a) => !isDeskAsk(cfg, a)); // the desk's nudges and escalations have their own place on My work
   const mentions = mentionsOf(state, me);
   const mine = myAsks(state, me);
   const [seen, setSeen] = useState(() => { try { return localStorage.getItem(seenKey(me)) ?? ''; } catch { return ''; } });

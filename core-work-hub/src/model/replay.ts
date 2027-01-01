@@ -2,11 +2,13 @@ import { supportCommsFor } from './takeover';
 import type { CloseOutPolicy } from './closeout';
 import { computeScore, findPerson, personByUsername, validDay, mapSourcePriority, roleOf, canGrade, canonicalizeSystems, ownersFromSource, systemForCategory } from './logic';
 import { fillLink, maskNumbers } from './csv';
+import { recordFix } from './fixes';
+import { cleanHandoff } from './deskhandoff';
 import { mentionsIn } from './asks';
 import { computeTeamScore, criteriaOf, isProject } from './teamscore';
 import { sprintAt } from './sprints';
 import type { Ask, AuditEntry, AvatarStyle, Bucket, Conflict, FeedKind, FeedPost, Feedback, HubConfig, HubEvent, HubState, Interrupt, PriorityAlert, SourceTicket, TicketsSnapshot, TimeEntry, Todo, WorkItem } from './types';
-import { AWAY_LABEL, BUCKETS, COLUMNS, DIRECTIVE_LABEL, INTERRUPT_LABEL, RANKED_COLUMNS, WAIT_ONS, isRanked } from './types';
+import { AWAY_LABEL, BUCKETS, COLUMNS, DESK_TICK_KEYS, DIRECTIVE_LABEL, INTERRUPT_LABEL, RANKED_COLUMNS, WAIT_ONS, isRanked } from './types';
 import { sanitizeConfig } from './config';
 import { validColor, validEmoji, validPhoto } from './avatar';
 import { cleanAppearance } from './appearance';
@@ -177,6 +179,7 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
   if (e.type === 'ask.add') return e.data.to === file ? 'You can’t ask yourself' : findPerson(config, e.data.to) ? undefined : `"${e.data.to}" is not in hub-config.json`;
   if (e.type === 'ask.update') return undefined; // checked against the ask itself in replay
   if (e.type === 'feed.post' || e.type === 'feed.reply' || e.type === 'feed.react') return undefined;
+  if (e.type === 'desk.tick') return undefined; // a tick on the desk's rest-of-the-day list: anyone who can work can tick
   if (role === 'manager') return undefined;
   if (e.type.startsWith('config.') && personByUsername(config, file)?.settings) return undefined; // given Settings access in hub-config.json
   const grader = canGrade(config, file, new Date(e.ts));
@@ -265,6 +268,7 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
     case 'item.update': {
       const d = e.data;
       if (grader) return undefined;
+      if (d.step !== undefined && !own) return 'Steps belong to the ticket’s owner';
       if (d.priority !== undefined || d.bucket !== undefined || d.system !== undefined || d.effort !== undefined) return 'Only the manager grades';
       if ((d.title !== undefined || d.description !== undefined) && item?.source !== 'Hub') return 'Source fields are read-only';
       if (d.owner === null && item?.owner === file) return undefined; // giving back your own card
@@ -275,6 +279,80 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
     }
     default:
       return 'Only the manager changes settings';
+  }
+}
+
+// The dispatcher's desk: optional fields on ask.add / ask.update. Anything that doesn't read cleanly is dropped and
+// the ask stays an ordinary help request.
+const NUDGE_WHYS = ['update', 'gotit', 'stuck'];
+const NUDGE_STATES = ['on', 'stuck', 'done'];
+const isoTime = (v: unknown) => (typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : undefined);
+function cleanNudge(v: unknown): import('./types').AskNudge | undefined {
+  const n = v as { why?: unknown; missed?: unknown } | null | undefined;
+  if (!n || typeof n !== 'object' || !NUDGE_WHYS.includes(n.why as string)) return undefined;
+  const missed = isoTime(n.missed);
+  return { why: n.why as import('./types').NudgeWhy, ...(missed ? { missed } : {}) };
+}
+function cleanAnswer(v: unknown, ts: string): import('./types').NudgeAnswer | undefined {
+  const a = v as { state?: unknown; until?: unknown; ts?: unknown } | null | undefined;
+  if (!a || typeof a !== 'object' || !NUDGE_STATES.includes(a.state as string)) return undefined;
+  const until = validDay(typeof a.until === 'string' ? a.until : undefined);
+  return { state: a.state as import('./types').NudgeState, ...(until ? { until } : {}), ts: isoTime(a.ts) ?? ts };
+}
+const ESC_NEEDS = ['push', 'decision', 'priority', 'outside', 'answer', 'approval', 'lower'];
+const ESC_VERDICTS = ['yes', 'no', 'taken', 'done'];
+const PRIORITIES = ['P1', 'P2', 'P3', 'P4'];
+function cleanDecision(v: unknown, ts: string, by: string): import('./types').EscalationAnswer | undefined {
+  const d = v as { verdict?: unknown; priority?: unknown; until?: unknown } | null | undefined;
+  if (!d || typeof d !== 'object' || !ESC_VERDICTS.includes(d.verdict as string)) return undefined;
+  const until = validDay(typeof d.until === 'string' ? d.until : undefined);
+  return { verdict: d.verdict as import('./types').EscalationVerdict, ...(PRIORITIES.includes(d.priority as string) ? { priority: d.priority as import('./types').Priority } : {}), ...(until ? { until } : {}), ts, by };
+}
+function cleanEscalation(v: unknown): import('./types').AskEscalation | undefined {
+  const x = v as Record<string, unknown> | null | undefined;
+  if (!x || typeof x !== 'object') return undefined;
+  const need = ESC_NEEDS.includes(x.need as string) ? (x.need as import('./types').EscalationNeed) : undefined;
+  const why = NUDGE_WHYS.includes(x.why as string) ? (x.why as import('./types').NudgeWhy) : undefined;
+  if (!need && !why) return undefined;
+  const pri = PRIORITIES.includes(x.priority as string) ? (x.priority as import('./types').Priority) : undefined;
+  const user = (u: unknown) => (typeof u === 'string' && /^[\w.-]{1,40}$/.test(u) ? u : undefined);
+  const missed = isoTime(x.missed);
+  const owner = user(x.owner);
+  const nudges = (Array.isArray(x.nudges) ? x.nudges : []).slice(-12).map((n: { ts?: unknown; by?: unknown; answer?: unknown }) => {
+    const ts = isoTime(n?.ts), by = user(n?.by);
+    if (!ts || !by) return undefined;
+    const answer = cleanAnswer(n.answer, ts);
+    return { ts, by, ...(answer ? { answer } : {}) };
+  }).filter((n): n is NonNullable<typeof n> => !!n);
+  const t = x.told as { ts?: unknown; by?: unknown } | undefined;
+  const toldTs = isoTime(t?.ts);
+  const toldBy = user(t?.by);
+  return { ...(need ? { need } : {}), ...(why ? { why } : {}), ...(pri ? { priority: pri } : {}), ...(missed ? { missed } : {}), ...(owner ? { owner } : {}), ...(x.early === true ? { early: true } : {}), ...(x.change === true ? { change: true } : {}), ...(nudges.length ? { nudges } : {}), ...(toldTs ? { told: { ts: toldTs, ...(toldBy ? { by: toldBy } : {}) } } : {}) };
+}
+
+// Inside the ticket: the owner's checklist. Every change is one small event (add, tick, untick or remove one step by
+// its id), so two people saving at the same moment both keep theirs. The text is a short hub-only work note: cut to
+// length and with anything that looks like an account or card number masked.
+export const STEP_MAX = 80;
+export const STEPS_MAX = 20;
+export const cleanStepText = (t: unknown): string => (typeof t === 'string' ? maskNumbers(t.replace(/\s+/g, ' ').trim()).slice(0, STEP_MAX).trim() : '');
+function applyStep(w: WorkItem, v: unknown, file: string, ts: string) {
+  const c = v as { id?: unknown; op?: unknown; text?: unknown } | null;
+  if (!c || typeof c !== 'object' || typeof c.id !== 'string' || !/^[\w-]{1,40}$/.test(c.id)) return;
+  const steps = w.steps ?? [];
+  const at = steps.findIndex((x) => x.id === c.id);
+  if (c.op === 'add') {
+    const text = cleanStepText(c.text);
+    if (!text || at >= 0 || steps.length >= STEPS_MAX) return;
+    w.steps = [...steps, { id: c.id, text, done: false, by: file, ts }];
+  } else if (c.op === 'tick' || c.op === 'untick') {
+    if (at < 0) return;
+    const x = steps[at];
+    const base = { id: x.id, text: x.text, by: x.by, ts: x.ts };
+    w.steps = steps.map((y, n) => (n !== at ? y : c.op === 'tick' ? { ...base, done: true, doneBy: file, doneTs: ts } : { ...base, done: false }));
+  } else if (c.op === 'remove' && at >= 0) {
+    const left = steps.filter((_, n) => n !== at);
+    w.steps = left.length ? left : undefined;
   }
 }
 
@@ -320,6 +398,7 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
   const asks: Ask[] = [];
   const sprintCommits: Record<string, Record<string, string>> = {};
   const feed: FeedPost[] = [];
+  const deskTicks: NonNullable<HubState['deskTicks']> = {};
   /** When/by whom the hub last set owner / priority, for sync conflict detection. */
   /** Service Desk ticket -> Wrike item, linked by hand in the hub (the sync's moved_to wins when both exist). */
   const links = new Map<string, string>();
@@ -620,6 +699,7 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
           const until = d.wait ? validDay(d.wait.until) : undefined;
           w.wait = on ? { on, ...(what ? { what } : {}), ...(until ? { until } : {}), ts: e.ts, by: file } : undefined;
         }
+        if (d.step !== undefined) applyStep(w, d.step, file, e.ts);
         if (d.title !== undefined) w.title = d.title;
         if (d.description !== undefined) w.description = d.description;
         if (d.parent_id !== undefined) w.parent_id = d.parent_id || undefined;
@@ -634,9 +714,12 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
         it!.acked = true;
         ackers.set(it!.id, (ackers.get(it!.id) ?? new Set()).add(file));
         break;
-      case 'item.comment':
-        it!.comments.push({ id: e.id, ts: e.ts, user: file, text: e.data.text });
+      case 'item.comment': {
+        // Remember the fix: a comment marked as the fix also becomes the ticket's "what fixed it" line.
+        const fixed = e.data.fix === true ? recordFix(it!, e.data.text, file, e.ts, roleOf(config, file) === 'manager') : undefined;
+        it!.comments.push({ id: e.id, ts: e.ts, user: file, text: fixed ?? e.data.text });
         break;
+      }
       case 'item.handoff': {
         const w = it!;
         const d = e.data;
@@ -769,7 +852,9 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
         const note = typeof e.data.note === 'string' ? e.data.note.trim().slice(0, 1000) : '';
         const r = e.data.relay;
         const relay = r && (r.what === 'done' || r.what === 'stuck') ? { what: r.what, ...(r.on && WAIT_ONS.includes(r.on) ? { on: r.on } : {}), ...(validDay(r.until) ? { until: validDay(r.until)! } : {}) } : undefined;
-        asks.push({ id: String(e.data.id), item: e.item, from: file, to: e.data.to, kind: e.data.kind, ...(note ? { note } : {}), ...(relay ? { relay } : {}), ts: e.ts, status: 'open' });
+        const nudge = cleanNudge(e.data.nudge);
+        const escalation = cleanEscalation(e.data.escalation);
+        asks.push({ id: String(e.data.id), item: e.item, from: file, to: e.data.to, kind: e.data.kind, ...(note ? { note } : {}), ...(relay ? { relay } : {}), ...(nudge ? { nudge } : {}), ...(escalation ? { escalation } : {}), ts: e.ts, status: 'open' });
         break;
       }
       case 'ask.update': {
@@ -779,6 +864,11 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
         a.updated = e.ts;
         const note = typeof e.data.note === 'string' ? e.data.note.trim().slice(0, 1000) : '';
         if (note) a.reply = note;
+        const ans = a.nudge ? cleanAnswer(e.data.answer, e.ts) : undefined;
+        if (ans) a.answer = ans;
+        // Only the person asked can give the answer: never the one who asked (an approval can't be one's own).
+        const dec = a.escalation && file === a.to && file !== a.from ? cleanDecision(e.data.decision, e.ts, file) : undefined;
+        if (dec) a.decision = dec;
         break;
       }
       case 'feedback.add': {
@@ -933,6 +1023,9 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
       }
       case 'feed.post': {
         feed.push({ id: e.data.id, by: file, text: cleanFeedText(e.data.text), kind: FEED_KINDS.includes(e.data.kind as FeedKind) ? (e.data.kind as FeedKind) : 'post', ts: e.ts, ...(e.data.item && items.has(e.data.item) ? { item: e.data.item } : {}), mentions: mentionsIn(config, e.data.text).filter((u) => u !== file), replies: [], reactions: {} });
+        // The dispatcher's desk: a handoff note rides on the post as ids, owners and dates (older tabs see the post only).
+        const handoff = e.data.handoff === undefined ? undefined : cleanHandoff(e.data.handoff, maskNumbers);
+        if (handoff) feed[feed.length - 1].handoff = handoff;
         break;
       }
       case 'feed.reply': {
@@ -948,6 +1041,17 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
       }
       case 'feed.remove': {
         feed.find((x) => x.id === e.data.post)!.removed = { by: file, ts: e.ts };
+        break;
+      }
+      case 'desk.tick': {
+        // The dispatcher's desk: one thing on the rest-of-the-day list, ticked (or unticked) by hand.
+        const day = validDay(e.data.day);
+        if (!day || !DESK_TICK_KEYS.includes(e.data.key)) break;
+        const d = { ...(deskTicks[day] ?? {}) };
+        if (e.data.off) delete d[e.data.key]; else d[e.data.key] = { by: file, ts: e.ts };
+        deskTicks[day] = d;
+        const days = Object.keys(deskTicks).sort();
+        for (const old of days.slice(0, Math.max(0, days.length - 45))) delete deskTicks[old];
         break;
       }
       case 'sprint.commit': {
@@ -1272,7 +1376,7 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
   }
 
   canonicalizeSystems(config);
-  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, away, kudos, asks, alerts, sprintCommits, feed };
+  return { config, items, audit, conflicts, time, snapshot, training, todos, notes, feedback, interrupts, focus, away, kudos, asks, alerts, sprintCommits, feed, deskTicks };
 }
 
 /** Who / which department / a short note, cleaned: who must be someone on the hub; text is kept short. */

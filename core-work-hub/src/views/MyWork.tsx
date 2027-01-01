@@ -22,6 +22,10 @@ import { closeOutList } from '../model/closeout';
 import { MyDirectives } from '../components/Directives';
 import { isOn } from '../model/features';
 import { Player } from './Player';
+import { Desk } from './Desk';
+import { deskFor } from '../model/desk';
+import { DeskEscalations, DeskNudges } from '../components/desk/Nudge';
+import { useDeskMode } from '../components/desk/useDesk';
 import { LogUpdateDialog } from '../components/Comm';
 import { addDays, capacityFor, findPerson, fmtShiftEnd, fmtShiftStart, fmtShortDate, schedule, shiftAt, shiftEndAt, todayISO } from '../model/logic';
 import { BUCKET_LABEL, COLUMN_LABEL, LEVEL_LABEL, TIME_BUCKETS, type Bucket, type Column, type TimeBucket, type WorkItem } from '../model/types';
@@ -98,6 +102,9 @@ export function MyWork() {
   const [handing, setHanding] = useState<WorkItem | null>(null);
   const [howOpen, setHowOpen] = useState(false);
   const { go, param } = useNav();
+  // The dispatcher's desk (the "desk" switch): whoever is on support or covering gets the desk here, their own work one tap away.
+  const [deskMode, setDeskMode] = useDeskMode(me);
+  const onDesk = useMemo(() => deskFor(hubState, me, now).on, [hubState, me, now]);
   // Arriving from a "Needs you" tile: go straight to that section.
   useEffect(() => {
     const id = param === 'approvals' ? 'mw-appr-h' : param === 'asks' ? 'mw-asks-h' : undefined;
@@ -266,6 +273,9 @@ export function MyWork() {
 
       <div className="mw-grid">
         <div className="mw-col-main">
+          {/* The dispatcher's desk: what the desk is asking comes first. Both render nothing unless there is something. */}
+          <DeskEscalations />
+          {!isOn(cfg, 'player') && <DeskNudges />}
           <section className="panel mw-panel mw-focus" aria-labelledby="mw-focus-h" data-testid="focus-plan">
             <div className="mw-panel-head wrap">
               <h2 id="mw-focus-h"><Icon name="target" size={18} /> {viewAs ? 'Their focus' : 'Your focus'}</h2>
@@ -308,6 +318,7 @@ export function MyWork() {
             </div>
           </div>
           <div className="mw-needs">
+          {onDesk && <p className="dk-back-line" data-testid="dk-back-line">You’re on support. <button type="button" className="btn sm" onClick={() => setDeskMode('desk')} data-testid="dk-to-desk">Back to the desk</button></p>}
           {!readOnly && <SdConnectNudge />}
           <PausedToTell />
           <MyDirectives />
@@ -482,7 +493,10 @@ export function MyWork() {
     </div>
   );
   // The player (behind its switch) goes on top, with this page folded below it. Off: exactly this page.
-  return isOn(cfg, 'player') ? <Player rest={page} /> : page;
+  const escDialog = param === 'escalations' ? <DeskEscalations dialog onClose={() => go('mine')} /> : null;
+  if (onDesk && deskMode === 'desk') return <>{<Desk rest={page} onMine={() => setDeskMode('mine')} />}{escDialog}</>;
+  const toDesk = onDesk ? <button type="button" className="btn sm" onClick={() => setDeskMode('desk')} data-testid="dk-to-desk">Back to the desk</button> : undefined;
+  return <>{isOn(cfg, 'player') ? <Player rest={page} head={toDesk} /> : page}{escDialog}</>;
 }
 
 const KIND_ORDER: WorkKind[] = ['Support', 'Maintenance', 'Project', 'Ungraded'];

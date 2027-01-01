@@ -1,0 +1,66 @@
+/* Dispatcher's desk (Settings → Features → Dispatcher's desk): the rest of the day, and the handoff note.
+   Only classes these two parts add. */
+
+/* ---- Rest of the day: a short list under the desk's player. */
+.dd { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 14px 10px; display: grid; gap: 4px; min-width: 0; }
+.dd h2 { margin: 0; font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.dd-n { font-weight: 500; font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.dd-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.dd-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 3px 0; font-size: 14px; min-width: 0; }
+.dd-row + .dd-row { border-top: 1px solid var(--border); }
+.dd-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-strong); flex: none; display: grid; place-items: center; color: #fff; }
+.dd-dot.on { background: var(--success); border-color: var(--success); color: var(--surface); }
+.dd-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 2px; line-height: 1.35; }
+.dd-label { font-weight: 600; }
+.dd-row.done .dd-label { color: var(--text-2); font-weight: 500; }
+.dd-text small { font-size: 13px; color: var(--text-3); }
+.dd-done { flex: none; border: 0; font: inherit; font-size: 13px; font-weight: 700; border-radius: 8px; padding: 2px 8px; background: var(--success-soft); color: var(--success); }
+button.dd-done { cursor: pointer; min-height: 28px; }
+button.dd-done:hover { text-decoration: underline; }
+.dd-row .btn.sm { flex: none; }
+.dd-slots { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.dd-slot { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.dd-slot:hover:not(:disabled) { background: var(--surface-2); }
+.dd-slot.on { background: var(--success-soft); border-color: transparent; color: var(--success); }
+.dd-slot:disabled { opacity: 0.55; cursor: not-allowed; }
+.dd-offer { flex-basis: 100%; display: grid; gap: 4px; padding: 4px 0 6px; }
+.dd-offer .linkish { font-weight: 600; overflow-wrap: anywhere; }
+.dd-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.dd-missed { margin: 2px 0 0; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-3); line-height: 1.4; }
+
+/* ---- Handoff: a slim bar at the top of the desk; the incoming note opens out until Got it. */
+.dh { display: grid; gap: 8px; min-width: 0; }
+.dh:empty { display: none; }
+.dh-bar { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); font-size: 14px; min-width: 0; }
+.dh-bar.dh-due { background: var(--accent-soft); border-color: transparent; }
+.dh-bar p { margin: 0; flex: 1; min-width: 0; line-height: 1.4; display: flex; flex-wrap: wrap; column-gap: 10px; }
+.dh-bar p span { color: var(--text-2); }
+.dh-bar .btn { flex: none; }
+.dh-card { background: var(--accent-soft); border-radius: var(--radius); padding: 12px 14px 14px; display: grid; gap: 10px; min-width: 0; }
+.dh-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dh-head h2 { margin: 0; font-size: 17px; line-height: 1.3; }
+.dh-sub { margin: 0; font-size: 13px; color: var(--text-2); line-height: 1.4; }
+.dh-line { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--surface); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.dh-modal .dh-line { background: var(--surface-2); }
+.dh-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 14px; }
+.dh-card .dh-sec { background: var(--surface); border-radius: 10px; padding: 8px 12px; }
+.dh-sec { min-width: 0; }
+.dh-sec h3 { margin: 0 0 2px; font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.dh-n { font-weight: 500; color: var(--text-3); }
+.dh-sec ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.dh-sec li { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; padding: 3px 0; font-size: 13.5px; line-height: 1.35; min-width: 0; }
+.dh-sec li + li { border-top: 1px solid var(--border); }
+.dh-sec li .chip { align-self: center; flex: none; }
+.dh-t { flex: 1 1 140px; min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dh-modal .dh-t { white-space: normal; overflow-wrap: anywhere; }
+.dh-sec li small { font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
+.dh-sec li.dh-closed .dh-t { color: var(--text-3); text-decoration: line-through; }
+.dh-more { color: var(--text-3); }
+.dh-since { border-top: 1px solid var(--border); padding-top: 8px; }
+.dh-card .dh-since { border-top: 0; }
+.dh-modal { display: grid; gap: 12px; }
+.dh-top:focus { outline: none; }
+@media (max-width: 700px) {
+  .dh-bar { flex-wrap: wrap; }
+  .dd-slots { margin-left: 0; }
+}

@@ -1,0 +1,22 @@
+/* Remember the fix: the line on Done, under a similar ticket, and on the finished ticket. Quiet on purpose. */
+.fx-opt { font-weight: 500; margin-left: 6px; }
+.fx-quiet { display: block; margin: 0; }
+.fx-under { margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+.fx-tag { font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; color: var(--text-3); margin-right: 4px; }
+.fx-note { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-2); display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.fx-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.fx-text { margin: 0; overflow-wrap: anywhere; }
+.fx-by { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fx-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fx-input { flex: 1 1 240px; min-width: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.fx-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fx-remind { flex-basis: 100%; }
+.fx-earlier summary { cursor: pointer; color: var(--text-3); }
+.fx-earlier ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.fx-was { text-decoration: line-through; text-decoration-color: var(--text-3); }
+/* A small laptop screen (1366x768): the Done sheet with the extra line still shows Send without scrolling. */
+@media (max-height: 800px) and (min-width: 901px) {
+  .pl-sheet:has(.fx-field) { gap: 6px; padding: 12px 16px; }
+  .pl-sheet:has(.fx-field) .pl-field { gap: 4px; }
+  .pl-sheet:has(.fx-field) textarea.pl-input { height: 58px; min-height: 58px; }
+}

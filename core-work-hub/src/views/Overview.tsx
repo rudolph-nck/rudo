@@ -1,5 +1,7 @@
 import { WinsStrip } from '../components/Wins';
 import { NeedsYou } from '../components/NeedsYou';
+import { MyView } from '../components/MyView';
+import { showsMyView } from '../model/myview';
 import { PromiseStrip } from '../components/Promises';
 import { isAdmin } from '../sections';
 import type { WorkItem } from '../model/types';
@@ -159,7 +161,7 @@ export function Overview() {
           </MenuButton>
         </div>
       </div>
-      {admin && <NeedsYou />}
+      {showsMyView(cfg, role) ? <MyView /> : admin && <NeedsYou />}
       <PromiseStrip compact />
 
       <section className="panel" aria-labelledby="team-h">

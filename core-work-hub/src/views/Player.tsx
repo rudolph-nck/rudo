@@ -11,7 +11,7 @@ import { findPerson, todayISO } from '../model/logic';
 import { isEscalated, type MyItem } from '../model/mywork';
 import {
   artFor, canAutoStart, closedInSd, dayLine, doneKind, fmtDay, fmtMinutes, kindWords, lookAgainDue, minutesToday, offerTicket, panelKind, pauseLabel, playerView,
-  relayedDone, requesterLine, tallyKind, waitPhrase, TICKET_AFTER_MINUTES, type PauseReason,
+  relayedDone, requesterLine, tallyKind, waitPhrase, TICKET_AFTER_MINUTES, type PauseReason, type PlayerCard,
 } from '../model/player';
 import { isOn } from '../model/features';
 import { UpdateCard } from '../components/player/UpdateCard';
@@ -21,6 +21,10 @@ import { usePlayerClock } from '../components/player/clock';
 import { usePlayerPrefs } from '../components/player/prefs';
 import { DoneSheet, PauseSheet, RelayCard, StuckSheet, UrgentSheet, timeEvent } from '../components/player/sheets';
 import { dayKey, fmtClock, fmtSpan, roundMinutes as clockRound } from '../model/clock';
+import { deskOn, nudgesFor } from '../model/desk';
+import { NudgeForm } from '../components/desk/Nudge';
+import { useTyping } from '../components/desk/useDesk';
+import { PlayerAnswer, PlayerAsks, PlayerSteps, StepsLeft } from '../components/InTicket';
 
 const first = (n?: string) => (n ?? '').split(' ')[0];
 const PAUSE_ICON = <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.500" fill="currentColor" /><rect x="14" y="5" width="4" height="14" rx="1.500" fill="currentColor" /></svg>;
@@ -43,7 +47,7 @@ function Row({ x, onClick, sub, testid }: { x: MyItem; onClick?: () => void; sub
   return <li className={`pl-item k-${panelKind(i)}`}>{onClick ? <button type="button" onClick={onClick} data-testid={testid}>{body}</button> : <div>{body}</div>}</li>;
 }
 
-export function Player({ rest }: { rest: ReactNode }) {
+export function Player({ rest, head }: { rest: ReactNode; /** The dispatcher's desk: the way back to it, while on support. */ head?: ReactNode }) {
   const { state, me, commit, readOnly } = useHub();
   const ui = useUi();
   const { go } = useNav();
@@ -186,19 +190,37 @@ export function Player({ rest }: { rest: ReactNode }) {
   );
   const interruptions = (state.interrupts ?? []).filter((x) => x.user === me && todayISO(new Date(x.ts)) === today).length;
   // A message picked from the list on the left shows even while an item is on.
-  const relay = view.relays.find((r) => r.ask.id === pickedRelay) ?? (view.card === 'relay' ? view.relays.find((r) => !(prefs.relayLater ?? []).includes(r.ask.id)) : undefined);
-  const card = relay ? 'relay' : view.card;
+  const relay0 = view.relays.find((r) => r.ask.id === pickedRelay) ?? (view.card === 'relay' ? view.relays.find((r) => !(prefs.relayLater ?? []).includes(r.ask.id)) : undefined);
+  // The dispatcher's desk: a nudge ("where is this?") plays between tasks. It never takes the place of an item that
+  // is on, an open sheet, a message being written or a box someone is typing in; only a P1's nudge shows while an
+  // item is on, and then only when nothing is open. Once it is showing it stays until it's answered or put off.
+  const nudges = useMemo(() => (deskOn(cfg) ? nudgesFor(state, me) : []), [cfg, state, me]);
+  const typing = useTyping();
+  const [nudgeOn, setNudgeOn] = useState<string | null>(null);
+  const [nudgeLater, setNudgeLater] = useState<string[]>([]);
+  const quietCard = !relay0 && (view.card === 'empty' || view.card === 'handed' || view.card === 'intake' || (view.card === 'item' && !prefs.pin && !clock.running));
+  const nudgeNext = nudges.find((n) => !nudgeLater.includes(n.ask.id) && (quietCard || (n.item.priority === 'P1' && !relay0 && view.card !== 'update')));
+  useEffect(() => {
+    if (nudgeOn && !nudges.some((n) => n.ask.id === nudgeOn)) { setNudgeOn(null); return; }
+    if (!nudgeOn && nudgeNext && !typing && !sheet && !ask && !offer) setNudgeOn(nudgeNext.ask.id);
+  }, [nudgeOn, nudges, nudgeNext, typing, sheet, ask, offer]);
+  // Choosing something to play puts the nudge aside; it stays in the list on the left.
+  useEffect(() => { if (ask) setNudgeOn(null); }, [ask]);
+  useEffect(() => { if (prefs.pin) setNudgeOn(null); }, [prefs.pin]);
+  const nudge = nudges.find((n) => n.ask.id === nudgeOn);
+  const relay = nudge ? undefined : relay0;
+  const card: PlayerCard | 'nudge' = nudge ? 'nudge' : relay ? 'relay' : view.card;
   const handed = card === 'handed' ? view.handed[0] : undefined;
   const upd = card === 'update' ? view.updates?.now : undefined;
-  const shown = relay?.item ?? upd?.item ?? handed?.item ?? (card === 'intake' ? undefined : item);
-  const kind = relay || upd ? 'update' : card === 'intake' ? 'calm' : handed ? panelKind(handed.item) : item ? panelKind(item) : 'calm';
+  const shown = nudge?.item ?? relay?.item ?? upd?.item ?? handed?.item ?? (card === 'intake' ? undefined : item);
+  const kind = nudge ? (nudge.item.priority === 'P1' ? 'p1' : 'update') : relay || upd ? 'update' : card === 'intake' ? 'calm' : handed ? panelKind(handed.item) : item ? panelKind(item) : 'calm';
   const logged = item ? minutesToday(state, me, item.id, today) : 0;
   const dk = item && view.started ? doneKind(state, item, me) : undefined;
   const label = card === 'takeover' ? 'This can’t wait' : paused ? `Paused${pausedFor ? ` · ${pauseLabel(pausedFor)}` : ''}` : view.started ? 'Now working on' : 'Here’s your next one';
   const nextThree = more ? view.upNext : view.upNext.slice(0, 3);
 
   const sheetNode = !cur ? null
-    : sheet === 'done' ? <DoneSheet x={cur} onSupport={view.onSupport} clock={clock} onClose={() => setSheet(null)} onNext={getNext} />
+    : sheet === 'done' ? <StepsLeft item={cur.item}><DoneSheet x={cur} onSupport={view.onSupport} clock={clock} onClose={() => setSheet(null)} onNext={getNext} /></StepsLeft>
       : sheet === 'stuck' ? <StuckSheet x={cur} onSupport={view.onSupport} clock={clock} onClose={() => setSheet(null)} onNext={getNext} />
         : sheet === 'urgent' ? <UrgentSheet options={view.upNext} onPlay={(x) => void playNow(x)} onNew={() => { setSheet(null); ui.openNew(); }} onClose={() => setSheet(null)} />
           : null;
@@ -230,10 +252,26 @@ export function Player({ rest }: { rest: ReactNode }) {
       <div className="pl-head">
         <h1>My work</h1>
         <span className="pl-quiet">{view.onSupport ? 'You’re on support. ' : ''}{view.limit ? `${view.limit - view.free} of ${view.limit} in progress` : ''}</span>
+        {head}
       </div>
       <div className="pl-desk">
         {/* ------------------------------------------------ left: what's next */}
         <aside className="pl-side" aria-label="Up next">
+          <PlayerAsks />
+          {nudges.length > 0 && (
+            <>
+              <h2>Dispatch is asking</h2>
+              <ul className="pl-list" data-testid="pl-nudges">
+                {nudges.map((n) => (
+                  <li key={n.ask.id} className="pl-item k-update">
+                    <button type="button" onClick={() => { setSheet(null); setAsk(null); setNudgeOn(n.ask.id); }} aria-current={nudge?.ask.id === n.ask.id ? 'true' : undefined} data-testid="pl-nudge-row">
+                      <span className="pl-row-text"><span className="t">{n.item.title}</span><span className="m">Where is this? One tap answers it</span></span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {view.relays.length > 0 && (
             <>
               <h2>To send for the team</h2>
@@ -315,6 +353,7 @@ export function Player({ rest }: { rest: ReactNode }) {
 
         {/* ------------------------------------------------ middle: the player */}
         <section className={`pl-stage k-${card === 'takeover' ? 'p1' : kind}`} aria-label="Now" data-testid="pl-stage" data-card={card} data-item={shown?.id ?? ''}>
+          {nudge && <NudgeForm key={nudge.ask.id} nudge={nudge} stage onLater={() => { setNudgeLater((l) => [...l, nudge.ask.id]); setNudgeOn(null); }} />}
           {relay && <RelayCard key={relay.ask.id} relay={relay} onLater={() => { setPickedRelay(null); setPrefs((p) => ({ relayLater: [...new Set([...(p.relayLater ?? []), relay.ask.id])] })); }} />}
 
           {upd && view.updates && (
@@ -362,6 +401,7 @@ export function Player({ rest }: { rest: ReactNode }) {
                   {dk?.kind === 'task' && <p className="pl-meta" data-testid="pl-task">Your part now: <strong>{dk.task.title}</strong></p>}
                   {card === 'takeover' && view.also.length > 0 && <p className="pl-meta">{view.also[0].item.title} stays in progress and waits.</p>}
                   <p className="pl-meta" data-testid="pl-today">{logged > 0 ? `${fmtMinutes(logged)} logged on it today` : 'No time logged on it today'}</p>
+                  <PlayerSteps item={item} />
                 </div>
               </div>
 
@@ -377,6 +417,7 @@ export function Player({ rest }: { rest: ReactNode }) {
               </div>
 
               {lines}
+              <PlayerAnswer item={item} />
 
               {offer && (
                 <div className="pl-offer" role="status" data-testid="pl-offer">
@@ -465,7 +506,7 @@ export function Player({ rest }: { rest: ReactNode }) {
           win={mini.win}
           kind={card === 'takeover' ? 'p1' : kind}
           on={(card === 'item' || card === 'takeover') && item && view.started ? { id: item.id, title: item.title, label, paused } : undefined}
-          idle={card === 'update' || card === 'relay' ? 'A requester is waiting on a message. It’s up in the hub.'
+          idle={card === 'nudge' ? 'Dispatch is asking where a ticket is. It’s up in the hub.' : card === 'update' || card === 'relay' ? 'A requester is waiting on a message. It’s up in the hub.'
             : card === 'intake' ? 'New tickets to file come first. They’re in the hub.'
               : card === 'handed' ? 'Something new was handed to you. It’s in the hub.'
                 : item ? `Next: ${item.title}. Start it in the hub.` : 'Your list is clear.'}

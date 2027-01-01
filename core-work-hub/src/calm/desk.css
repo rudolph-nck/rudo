@@ -1,0 +1,95 @@
+/* The dispatcher's desk (Settings → Features → Dispatcher's desk). It sits on the player's page frame and uses the
+   player's panel; only classes the desk adds are here. Nothing applies unless the desk's own markup is on the page. */
+
+.desk-page .pl-head { flex-wrap: wrap; row-gap: 4px; }
+.pl-head .dk-mine, .pl-head [data-testid='dk-to-desk'] { margin-left: auto; }
+.dk-back-line { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 14px; color: var(--text-2); }
+
+.desk-page .pl-desk { grid-template-columns: 288px minmax(0, 1fr) minmax(250px, 22%); }
+.dk-mid { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; overflow-y: auto; }
+.dk-mid > .pl-stage { flex: 1 0 auto; overflow: visible; min-height: 300px; }
+.dk-mid > .dd { flex: none; }
+
+/* ---- left */
+.dk-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pl-side .dk-side-head h2 { margin: 0; }
+.pl-side h2 .n { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-3); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.dk-group { display: flex; flex-direction: column; gap: 6px; }
+.desk-page .pl-item > button[aria-current='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.dk-note { margin: 2px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; line-height: 1.45; }
+
+/* ---- middle: the card that is playing */
+.dk-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dk-card .pl-title { margin-bottom: 0; }
+.dk-quote { margin: 0; padding-left: 12px; border-left: 3px solid var(--pl-line); color: var(--pl-ink-2); font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+/* The hub's own forms (the grade form, the first reply) sit on a plain sheet inside the coloured panel. */
+.dk-paper { display: grid; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--surface); color: var(--text); border: 1px solid var(--border); min-width: 0; }
+.dk-paper.slim { padding: 10px 12px; justify-self: start; align-self: flex-start; }
+.dk-rows { margin: 0; display: grid; gap: 6px; }
+.dk-rows > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: baseline; gap: 10px; }
+.dk-rows dt { font-size: 12px; font-weight: 700; color: var(--text-3); }
+.dk-rows dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.dk-rows.on-stage { padding: 10px 14px; border-radius: 12px; background: rgba(0, 0, 0, 0.18); border: 1px solid var(--pl-line); }
+.dk-rows.on-stage dt { color: var(--pl-ink-2); }
+.dk-rows.on-stage dd { color: var(--pl-ink); }
+.dk-problem { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); font-weight: 600; font-size: 14px; }
+.dk-paper .pl-row .pl-btn { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
+.dk-acts { margin-top: auto; padding-top: 4px; }
+.dk-later { align-self: flex-start; min-height: 32px; padding: 0; font-size: 13px; color: var(--pl-ink-2); }
+.dk-history { padding: 10px 14px; border-radius: 12px; background: rgba(0, 0, 0, 0.18); border: 1px solid var(--pl-line); }
+.dk-history .pl-label { margin: 0 0 4px; }
+.dk-history ul, .dk-esc-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 14px; }
+.dk-history li, .dk-esc-history li { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; }
+.dk-history .when { color: var(--pl-ink-2); font-variant-numeric: tabular-nums; }
+.dk-fix .field > span { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.dk-via { flex-wrap: wrap; }
+
+/* ---- right: where everything stands */
+.dk-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.dk-person { display: flex; gap: 10px; padding: 7px 2px; border-top: 1px solid var(--border); min-width: 0; }
+.dk-person:first-child { border-top: 0; }
+.dk-dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--border-strong); }
+.dk-person.s-on .dk-dot { background: var(--success); }
+.dk-person.s-stuck .dk-dot { background: var(--warn); }
+.dk-person.s-paused .dk-dot { background: var(--accent); }
+.dk-person-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.dk-person-text .t { font-size: 14px; }
+.dk-state { color: var(--text-2); }
+.dk-person.s-offline .t, .dk-person.s-off .t { color: var(--text-3); }
+.dk-person-text .m { font-size: 12.5px; color: var(--text-3); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dk-person-text .dk-unseen { color: var(--text-2); white-space: normal; }
+
+/* ---- the owner's side of a nudge, on plain My work (player off), and the manager's escalations */
+.dk-nudge.plain { display: grid; gap: 8px; padding: 10px 0 12px; border-top: 1px solid var(--border); }
+.dk-nudge-title { margin: 0; font-size: 15px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dk-nudge.plain p { margin: 0; }
+.dk-field { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.dk-label { font-size: 12px; font-weight: 700; color: var(--text-3); min-width: 72px; }
+.dk-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dk-pick { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.dk-pick:hover { background: var(--surface-2); }
+.dk-pick[aria-checked='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.dk-pick:focus-visible { outline: none; box-shadow: var(--focus); }
+.input.dk-date { width: auto; min-height: 36px; padding: 4px 10px; }
+.dk-nudge-acts { gap: 8px; justify-content: flex-end; }
+.dk-esc { display: grid; gap: 8px; padding: 10px 0 12px; border-top: 1px solid var(--border); min-width: 0; }
+.dk-esc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.dk-esc-title { font-weight: 700; text-align: left; }
+.dk-esc-history { padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.dk-esc-history .when { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.dk-esc-answer { gap: 8px; flex-wrap: wrap; }
+.dk-esc-answer .input { flex: 1 1 220px; min-width: 0; }
+dialog .dk-escs { min-width: 0; }
+dialog .dk-esc:first-child { border-top: 0; padding-top: 0; }
+dialog .dk-esc-history li { grid-template-columns: 132px minmax(0, 1fr); }
+
+@media (max-width: 1100px) {
+  .desk-page .pl-desk { grid-template-columns: 250px minmax(0, 1fr); }
+  .desk-page .dk-right { grid-column: 1 / -1; }
+  .main:has(.desk-page:not(.rest-open)) { overflow: auto; }
+}
+@media (max-width: 760px) {
+  .desk-page .pl-desk { grid-template-columns: minmax(0, 1fr); }
+  .desk-page .dk-mid { order: -1; overflow: visible; }
+  .dk-history li, .dk-esc-history li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

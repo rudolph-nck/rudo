@@ -9,6 +9,7 @@ import { currentDispatch, findPerson, supportNow } from '../model/logic';
 import type { WorkItem } from '../model/types';
 import { Icon } from './ui';
 import { useNow } from '../views/Notifications';
+import { FixUnder } from './Fixes';
 
 export function SeenBefore({ item, compact = false }: { item: WorkItem; compact?: boolean }) {
   const { state } = useHub();
@@ -26,6 +27,7 @@ export function SeenBefore({ item, compact = false }: { item: WorkItem; compact?
             <li key={s.item.id}>
               <button className="linkish" onClick={() => openItem(s.item.id)}>{s.item.title}</button>
               <span className="small muted"> · solved by {name(s.by)}{s.days !== undefined ? ` in ${s.days < 1 ? 'under a day' : `${s.days} business day${s.days === 1 ? '' : 's'}`}` : ''}{s.item.done ? `, ${new Date(s.item.done).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
+              <FixUnder item={s.item} />
             </li>
           ))}
         </ul>

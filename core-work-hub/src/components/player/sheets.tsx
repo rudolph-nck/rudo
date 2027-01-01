@@ -14,6 +14,8 @@ import {
   relayTo, roundMinutes, stuckMessage, taskDoneMessage, timeBucketFor, waitPhrase, type PauseReason, type PlayerClock, type Relay,
 } from '../../model/player';
 import { WAIT_ONS, type NewEvent, type WaitOn, type WorkItem } from '../../model/types';
+import { doneFixEvents } from '../../model/fixes';
+import { FixLine, FixShared } from '../Fixes';
 
 const newId = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const first = (n?: string) => (n ?? '').split(' ')[0];
@@ -104,6 +106,8 @@ export function DoneSheet({ x, onSupport, clock, onClose, onNext }: SheetProps) 
   const [told, setTold] = useState(false);
   const [docs, setDocs] = useState<'done' | 'na' | 'todo'>('na');
   const [problem, setProblem] = useState('');
+  // Remember the fix: the optional line for the team (nothing is saved with the switch off, or when it's left empty).
+  const [fix, setFix] = useState('');
   const { busy, run } = useOnce();
   const timeEv = useTimeEvent(item, onSupport, clock);
   const closeStatus = DEFAULT_CLOSE_STATUS;
@@ -120,7 +124,7 @@ export function DoneSheet({ x, onSupport, clock, onClose, onNext }: SheetProps) 
     setProblem('');
     if (kind.kind === 'sd' && support) {
       // P1 / P2: the person on support tells the requester. They get the facts; the ticket closes when they send.
-      const ok = await commit([{ type: 'ask.add', item: item.id, data: { id: newId('rl'), to: support, kind: 'help', note: relayNote('done', text), relay: { what: 'done' } } }, ...timeEv(minutes)]);
+      const ok = await commit([{ type: 'ask.add', item: item.id, data: { id: newId('rl'), to: support, kind: 'help', note: relayNote('done', text), relay: { what: 'done' } } }, ...doneFixEvents(state.config, item.id, { ownerLine: text }), ...timeEv(minutes)]);
       if (!ok) { setProblem('The hub couldn’t save that. Try again.'); return; }
       clock.settle?.(item.id);
       toast(`${supportName} will tell the requester and close it.`);
@@ -133,7 +137,7 @@ export function DoneSheet({ x, onSupport, clock, onClose, onNext }: SheetProps) 
       const r = await setSdStatus(item, closeStatus, text);
       if (r === 'skipped') { setProblem(whyNot); return; }
       if (r !== 'done') { setProblem(`Service Desk didn’t close it: ${r}`); return; }
-      await finish(timeEv(minutes));
+      await finish([...timeEv(minutes), ...doneFixEvents(state.config, item.id, { line: fix })]);
       return;
     }
     if (kind.kind === 'task') {
@@ -143,7 +147,7 @@ export function DoneSheet({ x, onSupport, clock, onClose, onNext }: SheetProps) 
       onNext(item.id);
       return;
     }
-    const extra: NewEvent[] = [...timeEv(minutes), ...(docs === 'todo' ? [{ type: 'todo.add', data: { id: `td-${Date.now().toString(36)}`, text: `Document: ${item.title}` } } as NewEvent] : [])];
+    const extra: NewEvent[] = [...timeEv(minutes), ...doneFixEvents(state.config, item.id, { line: fix }), ...(docs === 'todo' ? [{ type: 'todo.add', data: { id: `td-${Date.now().toString(36)}`, text: `Document: ${item.title}` } } as NewEvent] : [])];
     const ok = await requestMove(item, 'Done', { checks: { told, docs }, extra });
     if (!ok) { setProblem('It wasn’t marked done.'); return; }
     clock.settle?.(item.id);
@@ -157,6 +161,7 @@ export function DoneSheet({ x, onSupport, clock, onClose, onNext }: SheetProps) 
           <span className="pl-label">One line for {supportName}: what fixed it?</span>
           <input className="pl-input" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder="e.g. Restarted the print service on the branch server" autoFocus data-testid="pl-line" />
         </label>
+        <FixShared />
         <Minutes value={minutes} onChange={setMinutes} />
         {problem && <p className="pl-problem" role="alert">{problem}</p>}
         <div className="pl-row end">
@@ -173,6 +178,7 @@ export function DoneSheet({ x, onSupport, clock, onClose, onNext }: SheetProps) 
           <span className="pl-label">Message{item.requester ? ` to ${item.requester}` : ' to the requester'}</span>
           <textarea className="pl-input" value={text} onChange={(e) => setText(e.target.value)} rows={4} autoFocus data-testid="pl-message" />
         </label>
+        <FixLine value={fix} onChange={setFix} />
         <Minutes value={minutes} onChange={setMinutes} />
         {!canSd && <p className="pl-problem" role="status" data-testid="pl-reason">{whyNot} Nothing was sent. Copy the message and close it in Service Desk; it leaves your list on the next sync.</p>}
         {problem && <p className="pl-problem" role="alert" data-testid="pl-reason">{problem} The ticket stays with you. Nothing was logged.</p>}
@@ -228,6 +234,7 @@ export function DoneSheet({ x, onSupport, clock, onClose, onNext }: SheetProps) 
           ))}
         </div>
       </div>
+      <FixLine value={fix} onChange={setFix} />
       <Minutes value={minutes} onChange={setMinutes} />
       {problem && <p className="pl-problem" role="alert">{problem}</p>}
       <div className="pl-row end">

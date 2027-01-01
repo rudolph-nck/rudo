@@ -58,6 +58,8 @@ function describeRead(e: HubEvent, cfg: HubConfig): string {
       if (d.system !== undefined) bits.push(`system → ${systemName(cfg.systems, d.system)}`);
       if (d.effort !== undefined) bits.push(`size ${fmt(b('effort'))} → ${d.effort}`);
       if (d.wait !== undefined) bits.push(d.wait ? `stuck: waiting on ${d.wait.on === 'team' ? 'another team' : d.wait.on === 'manager' ? 'the manager' : d.wait.on === 'teammate' ? 'a teammate' : `the ${d.wait.on}`}${d.wait.what ? ` (${d.wait.what})` : ''}${d.wait.until ? `, look again ${d.wait.until}` : ''}` : 'moving again (no longer stuck)');
+      // Inside the ticket: one change to the checklist.
+      if (d.step && !bits.length) return d.step.op === 'add' ? `added a step${d.step.text ? `: “${d.step.text}”` : ''}` : d.step.op === 'tick' ? 'ticked off a step' : d.step.op === 'untick' ? 'reopened a step' : 'removed a step';
       return 'changed ' + bits.join(', ');
     }
     case 'item.ack':
@@ -68,6 +70,8 @@ function describeRead(e: HubEvent, cfg: HubConfig): string {
       return { split: 'decided to split it (rolled over)', blocked: `marked it blocked on ${e.data.blocker ?? 'something'} (rolled over)`, resize: `re-sized it to ${e.data.effort} (rolled over)`, backlog: 'sent it back to the backlog (rolled over)', keep: `kept it going (rolled over): ${e.data.note ?? ''}` }[e.data.action];
     case 'sprint.commit':
       return `committed to the plan for ${sprintTitle(cfg, e.data.n)}`;
+    case 'desk.tick':
+      return `${e.data.off ? 'unticked' : 'ticked off'} “${({ standup: 'stand-up', runsheet: 'the Core run sheet', mail1: 'the core mailbox, start of day', mail2: 'the core mailbox, midday', mail3: 'the core mailbox, end of day', aged: 'one aged ticket moved to Ready' } as Record<string, string>)[e.data.key] ?? e.data.key}” on the desk’s list for ${e.data.day}`;
     case 'feed.post':
       return `posted in the team room: “${e.data.text.slice(0, 80)}${e.data.text.length > 80 ? '…' : ''}”`;
     case 'feed.reply':
@@ -85,7 +89,7 @@ function describeRead(e: HubEvent, cfg: HubConfig): string {
     case 'item.handoff':
       return `handed it off to ${who(e.data.to)}: “${e.data.next.slice(0, 80)}”`;
     case 'item.comment':
-      return `commented: “${e.data.text.length > 80 ? e.data.text.slice(0, 80) + '…' : e.data.text}”`;
+      return `${e.data.fix === true ? 'wrote what fixed it' : 'commented'}: “${e.data.text.length > 80 ? e.data.text.slice(0, 80) + '…' : e.data.text}”`;
     case 'item.sdstatus':
       return `set the Service Desk status to “${e.data.status}”`;
     case 'item.reply':
@@ -137,9 +141,15 @@ function describeRead(e: HubEvent, cfg: HubConfig): string {
       return `sorted out paused work after a priority change${e.data.note ? `: ${e.data.note}` : ''}`;
     case 'focus.set':
       return e.data.until ? `started a focus block until ${new Date(e.data.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'ended their focus block';
-    case 'ask.add':
+    case 'ask.add': {
+      // Inside the ticket: Get approval, Escalate and "lower a priority" ride on Ask for help.
+      const need = e.data.escalation?.need;
+      const what: Record<string, string> = { approval: 'an approval', decision: 'a decision', priority: 'a higher priority', lower: 'a lower priority', outside: 'help from outside the team', answer: 'help getting an answer' };
+      if (need && what[need]) return `asked ${cfg.people.find((p) => p.username === e.data.to)?.name ?? e.data.to} for ${what[need]}${e.data.escalation?.priority ? ` (${e.data.escalation.priority})` : ''}${e.data.note ? `: “${e.data.note}”` : ''}`;
       return `asked ${cfg.people.find((p) => p.username === e.data.to)?.name ?? e.data.to} for ${e.data.kind === 'review' ? 'a second look' : e.data.kind === 'pair' ? 'to pair on it' : 'help'}${e.data.note ? `: “${e.data.note}”` : ''}`;
+    }
     case 'ask.update':
+      if (cfg.features?.inTicket && e.data.decision && e.data.status !== 'withdrawn') return `answered ${e.data.decision.verdict === 'yes' ? 'yes' : e.data.decision.verdict === 'no' ? 'not yet' : e.data.decision.verdict === 'taken' ? '“I’ll step in”' : 'a request'}${e.data.decision.priority ? ` (${e.data.decision.priority})` : ''}${e.data.note ? `: “${e.data.note}”` : ''}`;
       return `${e.data.status === 'on-it' ? 'is on the request for help' : e.data.status === 'done' ? 'finished helping' : e.data.status === 'declined' ? 'can’t help right now' : e.data.status === 'withdrawn' ? 'withdrew a request for help' : 'reopened a request for help'}${e.data.note ? `: “${e.data.note}”` : ''}`;
     case 'kudos.add':
       return `thanked ${cfg.people.find((p) => p.username === e.data.to)?.name ?? e.data.to}: “${e.data.text}”`;
