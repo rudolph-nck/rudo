@@ -1,4 +1,5 @@
 import { defaultConfig } from './model/config';
+import { PIECES, type PieceKey } from './model/features';
 import { addDays, todayISO } from './model/logic';
 import type { Bucket, Column, HubConfig, HubEvent, Priority, SourceChange, SourceTicket, TicketsSnapshot } from './model/types';
 import { sprintAt } from './model/sprints';
@@ -8,6 +9,10 @@ export function demoSeed(): { config: HubConfig; snapshot: TicketsSnapshot; even
   const config = defaultConfig();
   // The demo shows everything, including the extras a real hub starts without.
   config.features = { todos: true, priorities: true, standup: true, wip: true, teamscore: true, pandahq: true, pandaplus: true, insights: true };
+  // The new pieces stay off in the demo unless asked for: ?demo&feat=player,updatesFirst,dispatch,twoPc
+  try {
+    for (const k of (new URLSearchParams(location.search).get('feat') ?? '').split(',')) if (PIECES.some((p) => p.key === k)) config.features[k as PieceKey] = true;
+  } catch { /* no page (unit tests) */ }
   const today = todayISO();
   const monday = addDays(today, -((new Date().getDay() + 6) % 7));
   // Demo rotation: the same running order, with the current shift ending this coming Sunday.

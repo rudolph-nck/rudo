@@ -1,7 +1,15 @@
 // Rollout: which parts of the hub are switched on, so a new team learns it in stages instead of all at once.
 import type { HubConfig } from './types';
 
-export type FeatureKey = 'priorities' | 'standup' | 'wip' | 'teamscore' | 'pandahq' | 'pandaplus' | 'insights' | 'todos';
+export type FeatureKey = 'priorities' | 'standup' | 'wip' | 'teamscore' | 'pandahq' | 'pandaplus' | 'insights' | 'todos' | PieceKey;
+/** New ways of working, each behind its own switch. Off = the hub exactly as it was before the piece existed. */
+export type PieceKey = 'player' | 'updatesFirst' | 'twoPc' | 'dispatch';
+export const PIECES: { key: PieceKey; label: string; what: string }[] = [
+  { key: 'player', label: 'Now working on (the player)', what: 'My work plays one item at a time with Done, Stuck and Pause, the ticket beside it, a clock and a mini player' },
+  { key: 'updatesFirst', label: 'Requester updates play first', what: 'Updates owed to requesters come up in the player before normal work, at most three in a row. Needs the player' },
+  { key: 'dispatch', label: 'Dispatcher basics', what: 'Filing a ticket drafts the first reply (number, owner, next update), and the rules follow How IT Core Prioritizes Work' },
+  { key: 'twoPc', label: 'Safe on two computers', what: 'A second computer signed in as the same person opens view-only until the first one closes' },
+];
 export const FEATURES: { key: FeatureKey; label: string; what: string }[] = [
   { key: 'todos', label: 'To-dos and notes', what: 'Personal to-do list and scratch notes on My work' },
   { key: 'priorities', label: 'Priority targets', what: 'P1–P4 targets on cards (“Day 4 of 3”), aging, and the Priorities tab' },
@@ -22,7 +30,7 @@ export const PHASES: { id: string; label: string; when: string; on: FeatureKey[]
 ];
 
 /** The extras a new team doesn't need on day one: off until the manager switches them on in Settings → Rollout. */
-export const STARTS_OFF: FeatureKey[] = ['teamscore', 'insights'];
+export const STARTS_OFF: FeatureKey[] = ['teamscore', 'insights', 'player', 'updatesFirst', 'twoPc', 'dispatch'];
 /** A switch the manager set wins. Otherwise the everyday parts are on and the extras start off. */
 export const isOn = (cfg: HubConfig | undefined, key: FeatureKey) => cfg?.features?.[key] ?? !STARTS_OFF.includes(key);
 export const phaseOf = (cfg: HubConfig | undefined) => PHASES.find((p) => FEATURES.every((f) => isOn(cfg, f.key) === p.on.includes(f.key)));

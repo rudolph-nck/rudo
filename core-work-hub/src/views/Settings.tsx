@@ -14,7 +14,7 @@ import { BUCKETS, BUCKET_LABEL, LEVEL_LABEL, TIME_BUCKETS, PRIORITIES, type Leve
 import { DemoStore } from '../store/storage';
 import { FeedbackInbox } from '../components/Feedback';
 import { TeamsSettings } from '../components/TeamsPost';
-import { FEATURES, PHASES, isOn, phaseOf, type FeatureKey } from '../model/features';
+import { FEATURES, PHASES, PIECES, isOn, phaseOf, type FeatureKey } from '../model/features';
 import { matchPastedSprints, sprintAt, sprintByNumber, sprintEpoch } from '../model/sprints';
 import { fmtSprintDates } from './Sprint';
 
@@ -575,6 +575,16 @@ function RolloutSettings() {
           ))}
         </div>
         <p className="small muted" style={{ margin: 0 }}>Always on: tickets, the dispatcher, My work, the Board, Intake and Team.</p>
+        <h3 id="feat-h" style={{ margin: '8px 0 0', fontSize: 14 }}>Features</h3>
+        <p className="small muted" style={{ margin: 0 }}>New ways of working. Each has its own switch; off puts that screen back exactly as it was.</p>
+        <div className="ro-list" data-testid="piece-switches">
+          {PIECES.map((f) => (
+            <label key={f.key} className="ro-item">
+              <input type="checkbox" data-testid={`piece-${f.key}`} checked={isOn(cfg, f.key)} disabled={!edit} onChange={(e) => void commit([{ type: 'config.features', data: { [f.key]: e.target.checked } }])} />
+              <span><strong>{f.label}</strong><br /><span className="small muted">{f.what}</span></span>
+            </label>
+          ))}
+        </div>
       </div>
     </Fold>
   );
