@@ -59,8 +59,12 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   check(/Stand-up/.test(back) && /Panda HQ/.test(iback), `Everything brings it all back (${back} / ${iback})`);
 
   // My work: requesters waiting
-  await w.goto(file + '?demo&as=trey#/mine'); await w.waitForSelector('.my-work');
-  check((await w.locator('.mw-waiting .mw-wait-list li').count()) > 0 && (await w.locator('.mw-waiting').getByRole('button', { name: 'Log update' }).count()) > 0, 'My work lists requesters waiting, with Log update');
+  // The demo's late updates depend on the day and hour, so this check runs on a fixed Monday afternoon.
+  const fixed = await b.newContext({ viewport: { width: 1440, height: 1000 } });
+  const w2 = await fixed.newPage(); w2.on('pageerror', (e) => errs.push(e.message));
+  await w2.clock.install({ time: new Date('2027-01-04T15:00:00Z') });
+  await w2.goto(file + '?demo&as=trey#/mine'); await w2.waitForSelector('.my-work');
+  check((await w2.locator('.mw-waiting .mw-wait-list li').count()) > 0 && (await w2.locator('.mw-waiting').getByRole('button', { name: 'Log update' }).count()) > 0, 'My work lists requesters waiting, with Log update');
 
   console.log('errors', errs);
   if (errs.length) process.exitCode = 1;

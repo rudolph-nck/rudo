@@ -414,6 +414,28 @@ If a switch is interrupted (the window is closed, the share drops), run it again
 
 `hub-config.json`, `tickets.json` and `changes\` are never touched. Desktop icons don't need reinstalling. **Settings → About this version** shows the build each person is running.
 
+## 12a. The four switches (Settings → Features)
+
+Each piece added in January 2027 has its own switch under Settings → Rollout → Features. All four start **off**, and off means the hub behaves as it did before they existed.
+
+| Switch | What it turns on | Before switching on |
+|---|---|---|
+| Now working on | The player on My work, with the clock and Pop out | Nothing to set up. Try Done once on a test ticket (below). |
+| Requester updates first | Owed updates play in the player before normal work | Needs Now working on. |
+| Safe on two computers | One writer per person; a second computer is view-only | Everyone runs **Restart Core Work Hub** once after the update, then do the check in section 5a. |
+| Dispatcher basics | First reply on Intake, next-update dates, owner rules, reasons for priority changes | Open Settings → Priority standard and check P1 "first reply": a value saved there earlier (1 hour) wins over the new default of 2 business hours. |
+
+**One test ticket, five minutes (Now working on).** Use a Service Desk test ticket whose requester is a mailbox you can read.
+1. Connect yourself to Service Desk (section 7b), assign the ticket to yourself and start it from My work.
+2. Press Done, write a sentence you will recognise, press Send and get next.
+3. In Service Desk: the ticket is closed, the resolution holds your sentence, and Conversations has no extra note.
+4. In the mailbox: count the emails. One is right. Two means Service Desk's own notification rules send both a "resolved" and a "closed" email; change that in Service Desk (Admin → Automation → Notification Rules), not in the hub.
+5. On a second test ticket press Stuck on "A vendor": the status changes to your waiting status and one note is posted. Count the emails again.
+
+**Edge and sleeping tabs.** Edge puts background tabs to sleep, which stops alerts and, after 30 minutes, lets the hub's helper stop. On each computer add `127.0.0.1` to Edge → Settings → System and performance → "Never put these sites to sleep" (or set the `SleepingTabsBlockedForUrls` policy). The clock is not lost if a tab does sleep: it stops at the last moment it was seen and asks "Away N minutes. Count it?" on return.
+
+**Settings with no page.** Holidays, work hours and the go-live date for the reply and update clocks are lines in `hub-config.json` under `commStandard`, for example `"commStandard": { "enforceFrom": "2027-01-04", "holidays": ["2027-01-18"] }`. WIP limits, levels and the start date for aging are on the Settings pages.
+
 ## 13. Data, privacy and security
 
 - **Stored:** ticket metadata only (ID, subject, status, technician, dates, SLA, department, sub-category). No descriptions or notes (they can be viewed live in a ticket's details, see below, but are never saved). Card/account-number patterns in subjects are masked.

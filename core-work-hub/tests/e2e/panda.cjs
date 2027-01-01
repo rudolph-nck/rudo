@@ -7,6 +7,8 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 } });
   const errs = [];
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  // A fixed mid-month day: on the first days of a month nobody has points yet, so no goal can be reached.
+  await ctx.clock.install({ time: new Date('2027-01-20T15:00:00Z') });
   await p.goto(file + '?demo&as=nick');
   await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cwh.demo.') || k.startsWith('cwh.fire.') || k.startsWith('cwh.panda')).forEach((k) => localStorage.removeItem(k)));
   await p.goto(file + '?demo&as=nick#/pandahq'); await p.reload(); await p.waitForSelector('.dumpster-scene');

@@ -25,6 +25,18 @@
 4. After you comment on a ticket in Service Desk, the hub sees it on the next sync. Need it cleared now, or want the ready-made wording? Use **Log update** on the card.
 5. Log time against the capacity buckets in **My work**.
 
+## Now working on (when Nick switches it on)
+
+With **Now working on** switched on (Settings → Features), My work becomes one screen with three parts: **Up next** on the left, what you are **working on now** in the middle, and **the ticket** on the right. Everything else on My work is still there under "The rest of My work".
+
+- **Done** shows the message the requester will get and the minutes to log. Change either, then **Send and get next**. On a Service Desk ticket this closes the ticket; the next item only comes up once Service Desk has confirmed. If Service Desk says no, or you aren't connected, the ticket stays, the reason shows, and you can copy the message and open the ticket. On a project it finishes your current part; the project stays open.
+- **Stuck** asks who you are waiting on, one line on what you need, and when to look again. A teammate or Nick goes through Ask for help.
+- **Pause** asks "What came up?" (Teams message, walk-up, phone call, email, urgent ticket, break). You can skip it. Back after more than 15 minutes, it offers to make the interruption a ticket.
+- **The clock** starts when you press Start or Resume, or when the next item comes up. It opens paused. It runs while you work in other windows and pauses by itself when you set Away, when the computer sleeps, and at the end of business hours. Nothing is logged until you have seen the minutes on the Done or Stuck sheet; they are rounded to 5 and under 5 is not logged. Nobody else sees your clock, your minutes or why you paused. The team sees only which item you are on and one word: On it, Paused or Stuck.
+- **Pop out** (beside the clock, in Edge) opens a small player that stays on top of other apps. It closes when you leave My work or close the hub tab.
+- **P1 and P2 tickets:** you write one line and move on; the person on support sends the requester's message.
+- **Requester updates first** (its own switch): updates you owe play before normal work, three at most in a row, then one piece of real work. Pick one of the five ready lines or write your own, then **Send and get next**. Nothing is sent until you press Send.
+
 ## The priority standard
 Business hours: Mon/Tue/Wed/Fri 8:30–5:30, Thu 10:00–5:30. All times are business time.
 
