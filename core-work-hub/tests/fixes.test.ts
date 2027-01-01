@@ -165,3 +165,15 @@ describe('an older tab', () => {
     expect(Object.keys((e as { data: object }).data).sort()).toEqual(['fix', 'text']);
   });
 });
+
+describe('who may write the first fix', () => {
+  it('on a ticket someone else owns, a teammate’s line stays an ordinary comment', () => {
+    const owned = [closed('C9', 'Branch printer queue stuck', 23, { source_owner: "wes" })];
+    const fix: NewEvent = { type: 'item.comment', item: 'SD:C9', data: { text: 'Restarted the spooler', fix: true } } as NewEvent;
+    const s = replay(cfgWith(), snap(owned), as('cathy', [fix]));
+    expect(get(s, "C9").owner).toBe("wes");
+    expect(get(s, "C9").fix).toBeUndefined();
+    const own = replay(cfgWith(), snap(owned), as('wes', [fix]));
+    expect(get(own, 'C9').fix?.text).toBe('Restarted the spooler');
+  });
+});

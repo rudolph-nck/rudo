@@ -32,7 +32,7 @@ let b;
     await p.waitForTimeout(400);
   };
   const events = (who = 'trey') => p.evaluate((u) => (localStorage.getItem('cwh.demo.changes.' + u) ?? '').split('\n').filter(Boolean).map((l) => JSON.parse(l)), who);
-  const of = async (type, who) => (await events(who)).filter((e) => e.type === type);
+  const of = async (type, who) => (await events(who)).filter((e) => (type === 'desk.tick' ? e.type === 'profile.set' && e.data.tick : e.type === type)).map((e) => (type === 'desk.tick' ? { ...e, data: e.data.tick } : e));
   const has = (sel) => p.locator(sel).count().then((n) => n > 0);
   const shot = async (name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
   const row = (key) => p.locator(`[data-testid=dd-${key}]`).first();

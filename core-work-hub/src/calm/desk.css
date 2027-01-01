@@ -13,7 +13,7 @@
 /* ---- left */
 .dk-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pl-side .dk-side-head h2 { margin: 0; }
-.pl-side h2 .n { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-3); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.desk-page .pl-side h2 .n { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-3); margin-left: 4px; font-variant-numeric: tabular-nums; }
 .dk-group { display: flex; flex-direction: column; gap: 6px; }
 .desk-page .pl-item > button[aria-current='true'] { border-color: var(--accent); background: var(--accent-soft); }
 .dk-note { margin: 2px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; line-height: 1.45; }

@@ -179,7 +179,6 @@ export function rejectReason(config: HubConfig, file: string, e: HubEvent, item?
   if (e.type === 'ask.add') return e.data.to === file ? 'You can’t ask yourself' : findPerson(config, e.data.to) ? undefined : `"${e.data.to}" is not in hub-config.json`;
   if (e.type === 'ask.update') return undefined; // checked against the ask itself in replay
   if (e.type === 'feed.post' || e.type === 'feed.reply' || e.type === 'feed.react') return undefined;
-  if (e.type === 'desk.tick') return undefined; // a tick on the desk's rest-of-the-day list: anyone who can work can tick
   if (role === 'manager') return undefined;
   if (e.type.startsWith('config.') && personByUsername(config, file)?.settings) return undefined; // given Settings access in hub-config.json
   const grader = canGrade(config, file, new Date(e.ts));
@@ -716,7 +715,7 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
         break;
       case 'item.comment': {
         // Remember the fix: a comment marked as the fix also becomes the ticket's "what fixed it" line.
-        const fixed = e.data.fix === true ? recordFix(it!, e.data.text, file, e.ts, roleOf(config, file) === 'manager') : undefined;
+        const fixed = e.data.fix === true ? recordFix(it!, e.data.text, file, e.ts, roleOf(config, file) === 'manager', canGrade(config, file, new Date(e.ts))) : undefined;
         it!.comments.push({ id: e.id, ts: e.ts, user: file, text: fixed ?? e.data.text });
         break;
       }
@@ -1043,17 +1042,6 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
         feed.find((x) => x.id === e.data.post)!.removed = { by: file, ts: e.ts };
         break;
       }
-      case 'desk.tick': {
-        // The dispatcher's desk: one thing on the rest-of-the-day list, ticked (or unticked) by hand.
-        const day = validDay(e.data.day);
-        if (!day || !DESK_TICK_KEYS.includes(e.data.key)) break;
-        const d = { ...(deskTicks[day] ?? {}) };
-        if (e.data.off) delete d[e.data.key]; else d[e.data.key] = { by: file, ts: e.ts };
-        deskTicks[day] = d;
-        const days = Object.keys(deskTicks).sort();
-        for (const old of days.slice(0, Math.max(0, days.length - 45))) delete deskTicks[old];
-        break;
-      }
       case 'sprint.commit': {
         const k = String(e.data.n);
         sprintCommits[k] = { ...(sprintCommits[k] ?? {}), [file]: e.ts };
@@ -1122,6 +1110,18 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
         break;
       }
       case 'profile.set': {
+        const t = e.data.tick;
+        if (t && typeof t === 'object') {
+          // The dispatcher's desk: one thing on the rest-of-the-day list, ticked (or unticked) by hand. Not for viewers.
+          const day = validDay(t.day);
+          if (!day || !DESK_TICK_KEYS.includes(t.key) || roleOf(config, file) === 'viewer') break;
+          const d = { ...(deskTicks[day] ?? {}) };
+          if (t.off) delete d[t.key]; else d[t.key] = { by: file, ts: e.ts };
+          deskTicks[day] = d;
+          const days = Object.keys(deskTicks).sort();
+          for (const old of days.slice(0, Math.max(0, days.length - 45))) delete deskTicks[old];
+          break;
+        }
         // Applies to whoever wrote the file: nobody can restyle someone else.
         const p = config.people.find((x) => x.username === file);
         if (p) {

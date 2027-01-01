@@ -9,6 +9,7 @@
 import type { DispatchShift, FeedPost, HandoffNote, HubConfig, HubState, WorkItem } from './types';
 import { addDays, findPerson, isWorkday, pastShifts, rotationDay, rotationShifts, shiftEndAt, shiftStartAt, supportNow, todayISO, validDay } from './logic';
 import { isOn } from './features';
+import { maskNumbers } from './csv';
 
 const DAY = 864e5;
 const MAX_ROWS = 40;
@@ -100,7 +101,7 @@ export function handoffFill(state: HubState, now = new Date()): HandoffFill {
 
 /** The part of the note that is saved: ids, owners and dates. */
 export function toSaved(fill: HandoffFill, day: string, to: string | undefined, line?: string): HandoffNote {
-  const t = (line ?? '').replace(/\s+/g, ' ').trim().slice(0, HANDOFF_LINE_MAX);
+  const t = maskNumbers((line ?? '').replace(/\s+/g, ' ').trim()).slice(0, HANDOFF_LINE_MAX);
   return {
     day,
     ...(to ? { to } : {}),

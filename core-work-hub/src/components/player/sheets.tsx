@@ -101,6 +101,8 @@ export function DoneSheet({ x, onSupport, clock, onClose, onNext }: SheetProps) 
   const kind = useMemo(() => doneKind(state, item, me), [state, item, me]);
   const support = kind.kind === 'sd' ? relayTo(state, item, me) : undefined;
   const supportName = first(findPerson(state.config, support)?.name) || support;
+  // The line is kept as the fix only if it was written as the one line for support, not seeded as a message to the requester.
+  const relayAtOpen = useRef(!!support);
   const [text, setText] = useState(() => (kind.kind === 'task' ? taskDoneMessage(state, item, kind.task, kind.next, me) : support ? '' : doneMessage(state, item, me)));
   const [minutes, setMinutes] = useState(() => roundMinutes(clock.minutesFor(item.id)));
   const [told, setTold] = useState(false);
@@ -124,7 +126,7 @@ export function DoneSheet({ x, onSupport, clock, onClose, onNext }: SheetProps) 
     setProblem('');
     if (kind.kind === 'sd' && support) {
       // P1 / P2: the person on support tells the requester. They get the facts; the ticket closes when they send.
-      const ok = await commit([{ type: 'ask.add', item: item.id, data: { id: newId('rl'), to: support, kind: 'help', note: relayNote('done', text), relay: { what: 'done' } } }, ...doneFixEvents(state.config, item.id, { ownerLine: text }), ...timeEv(minutes)]);
+      const ok = await commit([{ type: 'ask.add', item: item.id, data: { id: newId('rl'), to: support, kind: 'help', note: relayNote('done', text), relay: { what: 'done' } } }, ...doneFixEvents(state.config, item.id, { ownerLine: relayAtOpen.current ? text : undefined }), ...timeEv(minutes)]);
       if (!ok) { setProblem('The hub couldn’t save that. Try again.'); return; }
       clock.settle?.(item.id);
       toast(`${supportName} will tell the requester and close it.`);

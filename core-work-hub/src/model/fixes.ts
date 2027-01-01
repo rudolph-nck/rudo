@@ -43,10 +43,13 @@ export const canAddFix = (cfg: HubConfig | undefined, item: WorkItem, user: stri
  * only) and the earlier line is kept in fixLog. Returns the words for the ticket's comment history, or undefined
  * when it isn't a fix (empty, or from someone who may not change it): then it stays an ordinary comment.
  */
-export function recordFix(w: WorkItem, raw: unknown, by: string, ts: string, manager: boolean): string | undefined {
+export function recordFix(w: WorkItem, raw: unknown, by: string, ts: string, manager: boolean, desk = false): string | undefined {
   const text = cleanFix(raw);
   if (!text) return undefined;
   const prev = w.fix;
+  // The first fix is the owner's to write (or the manager's, or the person on support who closed it from the desk);
+  // a ticket nobody owns takes it from whoever finished it.
+  if (!prev && !manager && !desk && w.owner && w.owner !== by) return undefined;
   if (prev && prev.by !== by && !manager) return undefined;
   if (prev && prev.text === text) return `What fixed it: ${text}`;
   if (prev) w.fixLog = [...(w.fixLog ?? []), prev];

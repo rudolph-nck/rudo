@@ -206,7 +206,7 @@ export function AddOne({ onClose }: { onClose: () => void }) {
   });
   const open = () => {
     if (canCreate) { setForm(true); return; }
-    // Without Service Desk on this PC the hub's own form opens with the subject only, so the pasted words are never saved by the hub.
+    // Without Service Desk on this PC the hub's own form opens with the subject only, so only the subject line (masked, and only once the form is saved) is kept by the hub.
     openNew(undefined, { title: subject });
     toast('You’re not connected to Service Desk here, so the hub’s own form opened with the subject only.');
     onClose();

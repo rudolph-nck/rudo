@@ -24,7 +24,7 @@ export function DeskDay() {
     busy.current = true;
     try { await f(); } finally { busy.current = false; }
   };
-  const tick = (key: DeskTickKey, off = false) => once(() => commit([{ type: 'desk.tick', data: { day: list.day, key, ...(off ? { off: true } : {}) } }]));
+  const tick = (key: DeskTickKey, off = false) => once(() => commit([{ type: 'profile.set', data: { tick: { day: list.day, key, ...(off ? { off: true } : {}) } } }]));
   const move = (r: DayRow) => once(async () => {
     if (!r.offer) return false;
     const ok = await commit([{ type: 'item.move', item: r.offer.id, data: { column: 'Ready' } }]);

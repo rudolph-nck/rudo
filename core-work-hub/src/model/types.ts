@@ -468,7 +468,7 @@ export type HubEvent = EventBase &
     | { type: 'item.sdstatus'; item: string; data: { status: string } }
     | { type: 'item.reply'; item: string; data: { via: string; kind?: 'first' | 'update' | 'follow-up' | 'internal'; nextUpdate?: string; note?: string } }
     | { type: 'time.log'; item?: string; data: { bucket: TimeBucket; hours: number; date: string; note?: string } }
-    | { type: 'profile.set'; data: { color?: string | null; emoji?: string | null; photo?: string | null; appearance?: import('./appearance').Appearance | null } }
+    | { type: 'profile.set'; data: { color?: string | null; emoji?: string | null; photo?: string | null; appearance?: import('./appearance').Appearance | null; /** The desk's rest-of-the-day list: one thing ticked (or unticked) by hand. Rides on this event because an older tab already reads it as a change with nothing in it. */ tick?: { day: string; key: DeskTickKey; off?: boolean } } }
     | { type: 'todo.add'; data: { id: string; text: string; due?: string; notes?: string; for?: string } }
     | { type: 'todo.update'; data: { id: string; text?: string; due?: string | null; notes?: string | null } }
     | { type: 'todo.done'; data: { id: string; done: boolean } }
@@ -523,7 +523,6 @@ export type HubEvent = EventBase &
     | { type: 'feed.react'; item?: undefined; data: { post: string; emoji: string; on: boolean } }
     | { type: 'feed.remove'; item?: undefined; data: { post: string } }
     /** The dispatcher's desk: one thing on the rest-of-the-day list ticked off by hand (or unticked). */
-    | { type: 'desk.tick'; item?: undefined; data: { day: string; key: DeskTickKey; off?: boolean } }
     /** An analyst takes project work into their own sprint (n), or hands it back (n null). Reaching past the pick window needs a reason; the items passed over are recorded. */
     | { type: 'sprint.pick'; item: string; data: { n: number | null; reason?: string; skipped?: string[]; /** Size set by the picker for unsized work (1-4). */ effort?: number } }
     | { type: 'item.dup'; item: string; data: { of?: string | null; notDupOf?: string } }

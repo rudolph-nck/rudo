@@ -2,7 +2,7 @@
 //
 // A short list that comes round every workday (never on weekends or the holidays in the settings) and ticks itself
 // off where the hub can tell: a stand-up check-in was recorded, an aged ticket went to Ready, no update is owed.
-// What the hub can't see (the run sheet, the core mailbox) is one tap, saved as a small `desk.tick` with the day and
+// What the hub can't see (the run sheet, the core mailbox) is one tap, saved as a small tick on a `profile.set` event with the day and
 // which thing: no words. Yesterday's gaps show as one quiet line and nothing carries over.
 //
 // This is not Routine work: a routine makes a ticket for every due date and repeats weekly at the shortest, so a

@@ -191,7 +191,7 @@ export function RequestAnswer({ ask, item, title }: { ask: Ask; item: WorkItem; 
           </div>
         </>
       )}
-      {forcing && <ExpediteDialog item={item} onClose={() => setForcing(false)} />}
+      {forcing && <ExpediteDialog item={item} onClose={() => { setForcing(false); if (!item.expedite) forced.current = false; }} />}
     </div>
   );
 }

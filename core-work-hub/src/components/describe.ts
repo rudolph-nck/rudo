@@ -70,8 +70,6 @@ function describeRead(e: HubEvent, cfg: HubConfig): string {
       return { split: 'decided to split it (rolled over)', blocked: `marked it blocked on ${e.data.blocker ?? 'something'} (rolled over)`, resize: `re-sized it to ${e.data.effort} (rolled over)`, backlog: 'sent it back to the backlog (rolled over)', keep: `kept it going (rolled over): ${e.data.note ?? ''}` }[e.data.action];
     case 'sprint.commit':
       return `committed to the plan for ${sprintTitle(cfg, e.data.n)}`;
-    case 'desk.tick':
-      return `${e.data.off ? 'unticked' : 'ticked off'} “${({ standup: 'stand-up', runsheet: 'the Core run sheet', mail1: 'the core mailbox, start of day', mail2: 'the core mailbox, midday', mail3: 'the core mailbox, end of day', aged: 'one aged ticket moved to Ready' } as Record<string, string>)[e.data.key] ?? e.data.key}” on the desk’s list for ${e.data.day}`;
     case 'feed.post':
       return `posted in the team room: “${e.data.text.slice(0, 80)}${e.data.text.length > 80 ? '…' : ''}”`;
     case 'feed.reply':
@@ -182,6 +180,7 @@ function describeRead(e: HubEvent, cfg: HubConfig): string {
     case 'config.priorityStandard':
       return `changed the priority standard${e.data.startFrom !== undefined ? ` (start date ${e.data.startFrom || 'none'})` : ''}`;
     case 'profile.set': {
+      if (e.data.tick) return `${e.data.tick.off ? 'unticked' : 'ticked off'} “${({ standup: 'stand-up', runsheet: 'the Core run sheet', mail1: 'the core mailbox, start of day', mail2: 'the core mailbox, midday', mail3: 'the core mailbox, end of day', aged: 'one aged ticket moved to Ready' } as Record<string, string>)[e.data.tick.key] ?? e.data.tick.key}” on the desk’s list for ${e.data.tick.day}`;
       const d = e.data;
       const parts = [
         d.photo !== undefined && (d.photo ? 'a new photo' : 'no photo'),

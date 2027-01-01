@@ -29,20 +29,23 @@ function subscribe(f: () => void) {
   window.addEventListener('storage', f);
   return () => { listeners.delete(f); window.removeEventListener('storage', f); };
 }
-const snapshot = (me: string) => `${alertChoice(localStorage, me) ?? ''}|${permission() ?? ''}|${shouldAsk(localStorage, me, permission()) ? 'ask' : ''}`;
+// Where site data is blocked, even naming localStorage throws: then alerts simply stay off.
+const NO_STORE = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } as unknown as Storage;
+const store = (): Storage => { try { return window.localStorage ?? NO_STORE; } catch { return NO_STORE; } };
+const snapshot = (me: string) => `${alertChoice(store(), me) ?? ''}|${permission() ?? ''}|${shouldAsk(store(), me, permission()) ? 'ask' : ''}`;
 
 /** The person's desktop-alert switch: whether it is on (and the browser allows it), and how to change it. */
 export function useAlertSwitch() {
   const { realMe } = useHub();
   const snap = useSyncExternalStore(subscribe, () => snapshot(realMe));
   const perm = permission();
-  const on = alertChoice(localStorage, realMe) === true && perm === 'granted';
+  const on = alertChoice(store(), realMe) === true && perm === 'granted';
   const set = async (want: boolean): Promise<boolean> => {
     let p = permission();
     if (want && p === 'default') { try { p = await Notification.requestPermission(); } catch { /* stays as it was */ } }
     const ok = want && p === 'granted';
     // "On" only counts once the browser allows it. A blocked or dismissed browser question leaves the switch off.
-    if (want && !ok && p === 'default') markAsked(localStorage, realMe); else setAlertChoice(localStorage, realMe, ok);
+    if (want && !ok && p === 'default') markAsked(store(), realMe); else setAlertChoice(store(), realMe, ok);
     changed();
     return ok;
   };
@@ -102,8 +105,8 @@ export function Alerts() {
     // Not while previewing someone else's view, and not before the first read of the shared folder: an empty hub
     // would make everything look new a moment later.
     if (!featureOn || viewAs || !lastSync || !known) return;
-    const plan = planAlerts(alertsFor(state, realMe, new Date(), desk), readSeen(localStorage, realMe), { on: sw.on, hold });
-    saveSeen(localStorage, realMe, plan.seen);
+    const plan = planAlerts(alertsFor(state, realMe, new Date(), desk), readSeen(store(), realMe), { on: sw.on, hold });
+    saveSeen(store(), realMe, plan.seen);
     if (plan.raise) show(plan.raise, (n) => { if (n.item) openItem(n.item); else if (n.view) location.hash = '/' + n.view; });
   }, [featureOn, viewAs, lastSync, known, state, realMe, sw.on, hold, now, openItem]);
 
@@ -113,7 +116,7 @@ export function Alerts() {
       <Icon name="bell" size={16} />
       <span className="grow">Get a desktop alert when you’re mentioned, asked for help or handed something?</span>
       <button className="btn sm primary" onClick={async () => toast((await sw.set(true)) ? 'Desktop alerts are on. Keep the hub open to get them.' : 'The browser didn’t allow notifications, so alerts stay off. You can switch them on in your profile menu.')}>Turn on</button>
-      <button className="btn sm ghost" onClick={() => { markAsked(localStorage, realMe); changed(); }}>Not now</button>
+      <button className="btn sm ghost" onClick={() => { markAsked(store(), realMe); changed(); }}>Not now</button>
     </div>
   );
 }

@@ -4,7 +4,7 @@
 import { isOn } from '../../model/features';
 import { RequestAnswer } from '../InTicket';
 import { isTicketNeed } from '../../model/inticket';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useHub } from '../../store/hub';
 import { useUi } from '../actions';
 import { AnswerAsk } from '../Asks';
@@ -124,6 +124,7 @@ export function AnswerCard({ reply }: { reply: NudgeReply }) {
   const owner = findPerson(cfg, ask.to)?.name ?? ask.to;
   const [text, setText] = useState(() => nudgeDraft(state, item, answer, ask.to, me));
   const [problem, setProblem] = useState('');
+  const posted = useRef(false);
   const { busy, run } = useOnce();
   const canSd = sd.canWrite(item);
   const next = answer.state !== 'done' && answer.until ? answer.until : undefined;
@@ -133,8 +134,13 @@ export function AnswerCard({ reply }: { reply: NudgeReply }) {
   const send = () => run(async () => {
     setProblem('');
     if (!text.trim() || !sd.api) return;
-    try { await sd.api.note(sdRid(item)!, text.trim(), true); } catch (e) { setProblem(`The note didn’t post: ${(e as Error).message || 'Service Desk said no'}. Nothing was sent.`); return; }
+    // One note, ever: if it posted but the hub couldn't record it, a second press only records it.
+    if (!posted.current) {
+      try { await sd.api.note(sdRid(item)!, text.trim(), true); } catch (e) { setProblem(`The note didn’t post: ${(e as Error).message || 'Service Desk said no'}. Nothing was sent.`); return; }
+      posted.current = true;
+    }
     if (await commit([told('hub')])) toast(`Sent to ${askerOf(item)} on #${item.source_id}.`);
+    else setProblem('The note was sent, but the hub couldn’t record it. Press Send again to record it; it won’t be sent twice.');
   });
   const know = () => run(async () => { if (await commit([told('desk')])) toast('Noted. Nothing was sent.'); });
 

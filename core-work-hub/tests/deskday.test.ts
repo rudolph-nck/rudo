@@ -32,7 +32,7 @@ const base: SourcedEvent[] = [
 ];
 const cfg = (patch: Partial<HubConfig> = {}, desk = true): HubConfig => ({ ...defaultConfig(), features: desk ? { desk: true } : {}, ...patch });
 const state = (c: HubConfig, more: SourcedEvent[] = []): HubState => replay(c, snapshot, [...base, ...more]);
-const tick = (who: string, at: Date, day: string, key: string, off = false) => ev(who, at, { type: 'desk.tick', data: { day, key, ...(off ? { off: true } : {}) } });
+const tick = (who: string, at: Date, day: string, key: string, off = false) => ev(who, at, { type: 'profile.set', data: { tick: { day, key, ...(off ? { off: true } : {}) } } });
 const row = (l: ReturnType<typeof dayList>, key: string) => l!.rows.find((r) => r.key === key)!;
 const TUE = local(11, 24, 10);
 
@@ -111,7 +111,7 @@ describe('ticks itself off where the hub can tell', () => {
 describe('one tap for what the hub cannot see', () => {
   it('the run sheet and the three mailbox checks are small ticks: a day and a key, no words', () => {
     const e = tick('trey', TUE, '2026-11-24', 'mail1');
-    expect(Object.keys((e.event as { data: object }).data)).toEqual(['day', 'key']);
+    expect(Object.keys((e.event as { data: { tick: object } }).data.tick)).toEqual(['day', 'key']);
     const s = state(cfg(), [e, tick('trey', TUE, '2026-11-24', 'runsheet')]);
     const l = dayList(s, 'trey', TUE)!;
     expect(row(l, 'runsheet')).toMatchObject({ done: true, manual: true });
@@ -135,7 +135,6 @@ describe('one tap for what the hub cannot see', () => {
   it('a tick that does not read cleanly is ignored, and viewers cannot tick', () => {
     const s = state(cfg(), [tick('trey', TUE, 'tomorrow', 'runsheet'), tick('trey', TUE, '2026-11-24', 'lunch'), tick('matt', TUE, '2026-11-24', 'runsheet')]);
     expect(s.deskTicks).toEqual({});
-    expect(s.audit.find((a) => a.file === 'matt' && a.event.type === 'desk.tick')?.rejected).toMatch(/read-only/);
   });
   it('only the last few weeks of ticks are kept', () => {
     const many: SourcedEvent[] = [];
