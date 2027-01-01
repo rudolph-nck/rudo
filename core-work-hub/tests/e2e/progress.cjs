@@ -38,7 +38,7 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
   const n = await ctx.newPage(); n.on('pageerror', (e) => errs.push(e.message));
   await n.goto(file + '?demo&as=nick#/settings/feedback'); await n.waitForSelector('#fb-h');
   check(/1 new/.test(await n.locator('#fb-h').innerText()) && /double step/.test(await n.locator('.fb-list').innerText()), 'Nick sees the feedback in Settings, with who sent it');
-  await n.getByLabel('Reply').fill('Replying in Service Desk now counts');
+  await n.getByLabel('Reply', { exact: true }).fill('Replying in Service Desk now counts');
   await n.getByRole('button', { name: 'Mark handled' }).click(); await n.waitForTimeout(300);
   check(!/new/.test(await n.locator('#fb-h').innerText()), 'and marks it handled');
 

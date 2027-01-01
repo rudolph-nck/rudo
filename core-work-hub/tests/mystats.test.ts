@@ -6,7 +6,8 @@ import { myStats } from '../src/model/mystats';
 import { analysts } from '../src/model/logic';
 import type { SourceTicket, TicketsSnapshot } from '../src/model/types';
 
-const now = new Date();
+// A fixed mid-year day: with the real date, the first days of January put yesterday's closes in last year.
+const now = new Date(2026, 5, 17, 12);
 const ago = (d: number) => new Date(now.getTime() - d * 864e5).toISOString();
 const tk = (id: string, extra: Partial<SourceTicket> = {}): SourceTicket => ({ source: 'SD', source_id: id, title: `T${id}`, source_status: 'Open', created: ago(3), ...extra } as SourceTicket);
 
