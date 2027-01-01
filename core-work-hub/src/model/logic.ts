@@ -1,5 +1,6 @@
 import type { AwayKind, Rotation, ShiftLength, Bucket, Column, DispatchShift, HubConfig, HubState, Level, Person, Priority, Role, SystemOwnership, TimeBucket, WorkItem } from './types';
 import { LEVEL_LABEL } from './types';
+import { dispatchOn, dispatchOwner, pausedOnSupport } from './dispatch';
 
 // ---------------------------------------------------------------- dates
 
@@ -595,6 +596,8 @@ export interface SuggestOpts { priority?: Priority; effort?: number; bucket?: Bu
  * finish wins; on the same day the primary/secondary order and the usual alternation decide.
  */
 export function suggestOwner(state: HubState, systemId?: string, excludeItem?: string, opts: SuggestOpts = {}): OwnerSuggestion | undefined {
+  // Dispatcher basics: the November 20 rule (primary for a P1, otherwise fewer open tickets, then alternate).
+  if (dispatchOn(state.config)) return dispatchOwner(state, systemId, excludeItem, opts);
   const base = suggestOwnerRaw(state, systemId, excludeItem);
   const sys = state.config.systems.find((x) => x.id === systemId);
   if (!base || !sys) return base;
@@ -686,7 +689,8 @@ export function checkWip(state: HubState, item: WorkItem, owner: string | undefi
     if (mine.length + 1 > limit) msgs.push(`${p?.name ?? owner} would have ${mine.length + 1} in Doing (limit ${limit}).`);
     // On a support shift, projects pause: support work comes first.
     const shift = currentDispatch(cfg);
-    if (item.bucket === 'Project' && shift?.analyst === owner) msgs.push(`${p?.name ?? owner} is on support until ${fmtShiftEnd(cfg, shift)}: projects are paused during a support shift.`);
+    // Dispatcher basics: a project with a hard deadline (a due date on the item) keeps moving.
+    if (shift?.analyst === owner && pausedOnSupport(cfg, item)) msgs.push(`${p?.name ?? owner} is on support until ${fmtShiftEnd(cfg, shift)}: ${dispatchOn(cfg) ? 'projects without a hard deadline' : 'projects'} are paused during a support shift.`);
     const bl = item.bucket ? p?.bucketWip?.[item.bucket] : undefined;
     if (item.bucket && bl !== undefined) {
       const n = mine.filter((i) => i.bucket === item.bucket).length + 1;

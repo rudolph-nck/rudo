@@ -1,6 +1,9 @@
 // Training: one lesson per part of the hub. Each lesson has what it's for, how-to steps, and a guided tour that
 // points at the real screen. The same tours are recorded as the lesson videos (scripts/record-training.cjs).
 import type { View } from '../nav';
+import { isOn } from '../model/features';
+import { responseTargets } from '../model/priority';
+import type { HubConfig } from '../model/types';
 
 export type Audience = 'everyone' | 'support' | 'manager';
 
@@ -24,6 +27,15 @@ export interface Lesson {
 }
 
 export const AUDIENCE_LABEL: Record<Audience, string> = { everyone: 'Everyone', support: 'On support', manager: 'Nick' };
+
+/**
+ * Dispatcher basics changes three rules the lessons mention (the P1 first reply, projects on a support shift, and when
+ * a missed update is seen). The hub tells the lessons which wording is true; off, they read exactly as before.
+ */
+let dispatchWords: { p1First: string } | undefined;
+export const setDispatchWording = (cfg: HubConfig | undefined) => {
+  dispatchWords = cfg && isOn(cfg, 'dispatch') ? { p1First: responseTargets(cfg).p1First } : undefined;
+};
 
 export const LESSONS: Lesson[] = [
   {
@@ -69,7 +81,7 @@ export const LESSONS: Lesson[] = [
       { view: 'board', target: '.board.flat .card', title: 'A card', body: 'Bucket dot, priority, owner and title, plus the one thing that most needs attention. “Day 4 of 3” means it is past its target. Click the title for everything else.' },
       { view: 'board', target: '.board.flat .card', title: 'Card menu', body: 'Point at a card and a “…” button appears: move the card without dragging, or open its details.' },
       { view: 'board', target: 'text:Pick up', title: 'Pick up', body: 'Takes the top-ranked card into Doing. Your WIP limit stops you starting too many things at once.' },
-      { view: 'board', target: '.col-head .wip', title: 'WIP limit', body: 'How many items are in Doing against the team’s limit. During your support week, projects pause.' },
+      { view: 'board', target: '.col-head .wip', title: 'WIP limit', get body() { return `How many items are in Doing against the team’s limit. During your support week, projects ${dispatchWords ? 'without a hard deadline pause. One with a due date keeps moving' : 'pause'}.`; } },
     ],
   },
   {
@@ -98,10 +110,10 @@ export const LESSONS: Lesson[] = [
     title: 'Notifications and the communication standard',
     minutes: 3,
     audience: 'everyone',
-    why: 'Requesters hear from us on time: P1 within an hour and hourly, P2 the same day and daily, P3 and P4 within a business day.',
+    get why() { return `Requesters hear from us on time: P1 within ${dispatchWords ? dispatchWords.p1First : 'an hour'} and hourly, P2 the same day and daily, P3 and P4 within a business day.`; },
     howTo: [
       { task: 'Clear a notification', steps: ['Comment on the ticket in Service Desk; the hub sees it on the next sync.', 'Or press Log update to record it now and copy a ready-made message.'] },
-      { task: 'Know what happens if it is missed', steps: ['It goes to you first, then to whoever is on support after a business day, then to Nick.'] },
+      { task: 'Know what happens if it is missed', get steps() { return [dispatchWords ? 'It goes to you first. Whoever is on support sees it as soon as it is late, and it goes to Nick one business day later. (A P1 moves faster: 15 minutes, then 30.)' : 'It goes to you first, then to whoever is on support after a business day, then to Nick.']; } },
     ],
     tour: [
       { view: 'notifications', target: '.topbar .bell', title: 'The bell', body: 'Opens your notifications from any page. The count turns red when something is late.' },

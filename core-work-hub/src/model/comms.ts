@@ -2,6 +2,7 @@ import { supportCommsFor } from './takeover';
 import { findPerson, offOn, supportNow, todayISO } from './logic';
 import { isStatus } from './replay';
 import { addBusiness, fmtTarget, priorityStandardOf } from './priority';
+import { dispatchOn, firstReplyText } from './dispatch';
 import type { CommStandard, HubConfig, HubState, WorkItem } from './types';
 
 /*
@@ -158,6 +159,8 @@ export interface CommStatus {
   attempts?: number;
   /** Plain-language label, e.g. "Weekly update". */
   label: string;
+  /** Dispatcher basics: late, and the person on support sees it too (they nudge the same day). */
+  dispatcherSees?: boolean;
 }
 
 const isCritical = (i: WorkItem) => i.priority === 'P1';
@@ -218,8 +221,12 @@ export function commStatus(state: HubState, i: WorkItem, now = new Date()): Comm
   const untilDue = now < due ? businessMinutesBetween(std, now, due) : 0;
   const toSupport = critical ? std.p1EscalateToSupportAfterMinutes : std.escalateToSupportAfterHours * 60;
   const toManager = critical ? std.p1EscalateToManagerAfterMinutes : std.escalateToManagerAfterHours * 60;
+  // Dispatcher basics, P2 to P4: the dispatcher sees a late one straight away and the manager one business day
+  // later. There is no separate "escalated to support" wait. P1 keeps its 15 and 30 minutes.
+  const sameDay = dispatchOn(cfg) && !critical;
   let level: CommLevel = 'ok';
-  if (late > 0) level = late >= toManager ? 'manager' : late >= toSupport ? 'support' : 'overdue';
+  if (late > 0 && sameDay) level = now >= addBusinessDays(std, due, 1) ? 'manager' : 'overdue';
+  else if (late > 0) level = late >= toManager ? 'manager' : late >= toSupport ? 'support' : 'overdue';
   else if (untilDue <= (critical ? std.p1DueSoonMinutes : std.dueSoonHours * 60)) level = 'soon';
 
   // Who acts: the owner, unless they're out or there is none; escalations go to support, then the manager.
@@ -240,6 +247,14 @@ export function commStatus(state: HubState, i: WorkItem, now = new Date()): Comm
     responsible = support;
     why = `${i.priority}: support handles communication`;
   }
+  // Dispatcher basics: until it's sent, the first reply is the dispatcher's to send, whatever the priority.
+  const firstIsDispatch = dispatchOn(cfg) && kind === 'first' && !supportOwns && !!support && !offOn(cfg, support, today);
+  if (firstIsDispatch) {
+    responsible = support;
+    why = 'First reply: the dispatcher sends it';
+  }
+  // Late, and not the dispatcher's own note: they see it the same day and nudge. (A late P2 is theirs already.)
+  const dispatcherSees = sameDay && level === 'overdue' && !!support && support !== responsible && !offOn(cfg, support, today);
   // Support can't escalate to themselves: if the owner is the person on support (or support is off), go to the manager.
   if (level === 'support' && (!support || support === i.owner || supportOwns || offOn(cfg, support, today))) {
     level = 'manager';
@@ -254,7 +269,7 @@ export function commStatus(state: HubState, i: WorkItem, now = new Date()): Comm
     if (!why.startsWith('Owner is on support') && !why.startsWith('Support owns')) why = 'Escalated to the manager';
   }
   const label = kind === 'first' ? 'First response' : kind === 'follow-up' ? `Requester follow-up${attempts !== undefined ? ` (attempt ${Math.min(attempts + 1, std.followUpAttempts)} of ${std.followUpAttempts})` : ''}` : critical ? 'P1 hourly update' : `${i.priority ?? 'P4'} update (${fmtTarget(pt.update, pt.updateUnit)})`;
-  return { kind, due, last, level, lateMinutes: late, responsible, why, critical, attempts, label };
+  return { kind, due, last, level, lateMinutes: late, responsible, why, critical, attempts, label, ...(dispatcherSees ? { dispatcherSees } : {}) };
 }
 
 export interface CommNotice {
@@ -277,7 +292,7 @@ export function noticesFor(state: HubState, username: string, now = new Date()):
       out.push({ item: i, status: st, role: i.owner === username ? 'owner' : username === manager ? 'manager' : 'support' });
     } else if (username === manager && (st.level === 'support' || st.level === 'manager')) {
       out.push({ item: i, status: st, role: 'manager' });
-    } else if (username === support && st.level === 'support') {
+    } else if (username === support && (st.level === 'support' || st.dispatcherSees)) {
       out.push({ item: i, status: st, role: 'support' });
     }
   }
@@ -315,6 +330,8 @@ export function commTemplate(state: HubState, i: WorkItem, kind: CommKind, nextU
   const owner = findPerson(state.config, i.owner ?? me)?.name ?? me;
   const when = new Date(nextUpdate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   const t = `#${i.source_id}`;
+  // Dispatcher basics: the first reply is written from whoever sends it and names the owner.
+  if (kind === 'first' && dispatchOn(state.config)) return firstReplyText(state, i, { owner: i.owner, next: nextUpdate, me });
   if (kind === 'first') return `Hello${i.requester ? ` ${i.requester}` : ''}, this is ${owner} with IT Core. I've taken ownership of ticket ${t} ("${i.title}"). Your next update will be by ${when}.`;
   if (kind === 'follow-up') return `Hello${i.requester ? ` ${i.requester}` : ''}, following up on ticket ${t} ("${i.title}"). We need your reply to continue. ${owner}, IT Core.`;
   return `Update on ticket ${t} ("${i.title}"): <what changed>. Owner: ${owner}, IT Core. Next update by ${when}.`;

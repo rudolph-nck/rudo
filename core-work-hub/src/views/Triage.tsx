@@ -7,7 +7,10 @@ import { useUi, rankEvents } from '../components/actions';
 import { useNav } from '../nav';
 import { DuplicateNote, OutageBanner, SeenBefore } from '../components/Assist';
 import { FocusChip } from '../components/Wellbeing';
-import { GradeForm, effectiveGrade, seededDraft, type Draft } from '../components/GradeForm';
+import { GradeForm, effectiveGrade, seededDraft, withReasonCheck, type Draft } from '../components/GradeForm';
+import { FirstRepliesOwed, FirstReplyBox, keepReply, useSendFirstReply } from '../components/Dispatch';
+import { dispatchOn, firstReplyText } from '../model/dispatch';
+import { nextUpdateDate, owesFirstReply } from '../model/dispatchComms';
 import { suggestedRows, useGradeMany } from './BulkGrade';
 import { SdStatusDialog, useProjectHandoff, useSd, useSdAssign, wrikeHome } from '../components/ServiceDesk';
 import { IntakeSourceSwitch, INTAKE_SOURCE_LABEL, intakeSourceMatch, readIntakeSource, type IntakeSource } from '../components/IntakeSource';
@@ -70,7 +73,9 @@ function RankRow({ item, disabled }: { item: WorkItem; disabled: boolean }) {
 }
 
 export function Triage() {
-  const { state, grader, readOnly, commit } = useHub();
+  const { state, grader, readOnly, commit, me } = useHub();
+  // Dispatcher basics (Settings → Features): the first reply on the card, an owner on everything, a reason for an override.
+  const dsp = dispatchOn(state.config);
   const { openItem } = useUi();
   const { go } = useNav();
   const allQueue = useMemo(
@@ -93,6 +98,8 @@ export function Triage() {
   const draft = sel ? drafts[sel.id] ?? seededDraft(sel, selSug) : undefined;
   const untouched = !!sel && !!selSug && !drafts[sel.id];
   const setDraft = (d: Draft) => sel && setDrafts((x) => ({ ...x, [sel.id]: d }));
+  // The priority the hub suggests for a draft: the suggestion's own while its numbers stand, otherwise what the score gives.
+  const suggestFor = (d: Draft) => (selSug && d.impact === selSug.impact && d.urgency === selSug.urgency && d.effort === selSug.effort ? selSug.priority : suggestPriority(computeScore(d.impact, d.urgency, d.effort)));
   const canAct = grader && !readOnly;
   const selRef = useRef<HTMLLIElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -104,6 +111,11 @@ export function Triage() {
   const handoff = useProjectHandoff();
   const sd = useSd();
   const [closing, setClosing] = useState(false);
+  // First replies as people changed them, by ticket. Untouched, the reply follows the owner and the priority.
+  const [replies, setReplies] = useState<Record<string, string>>({});
+  const sendReply = useSendFirstReply();
+  const filing = useRef(false);
+  const [filingNow, setFilingNow] = useState(false);
 
   // Keep a valid selection as items leave the queue.
   useEffect(() => {
@@ -118,7 +130,8 @@ export function Triage() {
     const li = selRef.current;
     const ul = listRef.current;
     if (!li || !ul) return;
-    if (getComputedStyle(ul).overflowY === 'visible') return li.scrollIntoView({ block: 'nearest' }); // narrow screens: the page scrolls
+    // Narrow screens: the page scrolls. (Never return scrollIntoView's result: newer browsers hand back a promise, and an effect must not.)
+    if (getComputedStyle(ul).overflowY === 'visible') { li.scrollIntoView({ block: 'nearest' }); return; }
     // Room below the last tickets, so any of them can sit at the top of the list with its whole card showing.
     const spacer = spacerRef.current;
     if (spacer) {
@@ -136,9 +149,23 @@ export function Triage() {
   const grade = draft ? effectiveGrade(draft, sugOwner) : undefined;
   const insertAt = grade && grade.bucket === listBucket && listCol === 'To Do' ? suggestedRankIndex(list, grade.priority, score) : undefined;
 
-  const send = async () => {
+  // The first reply for the selected ticket: only a Service Desk ticket whose requester hasn't heard from us yet.
+  const wantsReply = dsp && !!sel && sel.source === 'SD' && !!sel.source_id && owesFirstReply(state, sel);
+  const ownerMissing = dsp && !!sel && !!grade && !grade.owner && !sel.ownerFromSource;
+  const nextIso = nextUpdateDate(state.config, grade?.priority ?? pri);
+  const replyTemplate = wantsReply && sel ? firstReplyText(state, sel, { owner: grade?.owner ?? (sel.ownerFromSource ? sel.owner : sugOwner), next: nextIso, me }) : '';
+  const replyText = sel ? replies[sel.id] ?? replyTemplate : '';
+
+  const send = async (withReply = false) => {
     if (!sel || !canAct) return;
-    if (!grade) return toast('Pick a bucket and all three scores first.');
+    if (dsp && filing.current) return; // a second press while the first is still filing does nothing
+    if (!grade) return toast(dsp && draft?.reasonNeeded && !draft.reason?.trim() ? 'Add one line on why the priority differs. It is kept in the history.' : 'Pick a bucket and all three scores first.');
+    if (ownerMissing) return toast('Pick an owner first. Nothing is filed without one.');
+    if (withReply && !replyText.trim()) return toast('The reply is empty. Write it, or file without a reply.');
+    if (dsp) { filing.current = true; setFilingNow(true); }
+    try { await fileIt(sel, grade, withReply); } finally { filing.current = false; setFilingNow(false); }
+  };
+  const fileIt = async (sel: WorkItem, grade: NonNullable<ReturnType<typeof effectiveGrade>>, withReply: boolean) => {
     const target = rankedList(state, grade.bucket);
     const idx = suggestedRankIndex(target, grade.priority, score);
     const { pre, key } = rankEvents(target, sel, idx, grade.bucket);
@@ -151,7 +178,21 @@ export function Triage() {
       const who = findPerson(state.config, grade.owner)?.name ?? grade.owner;
       // A project leaves Service Desk: closed there as moved to project; the sync makes it a Wrike project.
       const ho = await handoff(sel, grade.bucket);
-      const tail = ho === 'done' ? ` Closed #${sel.source_id} in Service Desk as moved to project; the next sync makes it a Wrike project in ${wrikeHome(state)}.` : ho !== 'skipped' ? ` Service Desk didn’t take the move to project: ${ho}` : '';
+      let tail = ho === 'done' ? ` Closed #${sel.source_id} in Service Desk as moved to project; the next sync makes it a Wrike project in ${wrikeHome(state)}.` : ho !== 'skipped' ? ` Service Desk didn’t take the move to project: ${ho}` : '';
+      // Dispatcher basics: the reply the person just read goes on the ticket as them. The ticket is filed either way.
+      if (wantsReply) {
+        const kept = { text: replyText.trim(), next: nextIso };
+        if (!withReply) {
+          if (replies[sel.id] !== undefined) keepReply(sel.id, kept);
+          tail += ' No reply was sent: it’s listed under First replies owed.';
+        } else {
+          const r = await sendReply(sel, kept);
+          if (r === 'sent') tail += ` ${sel.requester?.split(/[\s,@]/)[0] || 'The requester'} has the ticket number, the owner and the next update (${fmtShortDate(nextIso)}).`;
+          else if (r === 'not-connected') tail += ' The reply isn’t on the ticket: you’re not connected to Service Desk. It’s kept under First replies owed, ready to copy.';
+          else if (r !== 'busy') tail += ` Filed, but the reply didn’t go. Service Desk said: ${r.error}. It’s kept under First replies owed to send again.`;
+        }
+        setReplies((x) => { const { [sel.id]: _gone, ...rest } = x; return rest; });
+      }
       if (sdr === 'done') toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1} and assigned to ${who} in Service Desk (#${sel.source_id}).${tail}`);
       else if (sdr !== 'skipped') toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}, but Service Desk didn’t take the assignment: ${sdr}${tail}`);
       else toast(`Sent to ${BUCKET_LABEL[grade.bucket]} To Do at #${idx + 1}.${tail}`);
@@ -166,9 +207,10 @@ export function Triage() {
       const d = drafts[item.id];
       return { item, grade: (d && effectiveGrade(d, s.owner)) || s };
     });
+    const owing = dsp ? rows.filter((r) => owesFirstReply(state, r.item)).length : 0;
     const toSd = rows.filter((r) => r.grade.owner && r.item.source === 'SD' && !r.item.ownerFromSource).length;
     const n = rows.length;
-    if (!window.confirm(`Grade ${n === 1 ? 'this ticket' : `all ${n} waiting tickets`} into To Do with the suggested grade and owner?${toSd && sd.ready ? ` ${toSd} will get that owner as technician in Service Desk too.` : ''}`)) return;
+    if (!window.confirm(`Grade ${n === 1 ? 'this ticket' : `all ${n} waiting tickets`} into To Do with the suggested grade and owner?${toSd && sd.ready ? ` ${toSd} will get that owner as technician in Service Desk too.` : ''}${dsp ? ` Nothing is sent to requesters.${owing ? ` ${owing} will still owe a first reply, and ${owing === 1 ? 'it is' : 'they are'} listed here afterwards.` : ''}` : ''}`)) return;
     setBusy(true);
     if (await gradeMany(rows)) setDrafts({});
     setBusy(false);
@@ -212,11 +254,13 @@ export function Triage() {
         setSelId(queue[Math.max(0, i - 1)]?.id);
       } else if (['1', '2', '3', '4'].includes(e.key) && draft && canAct) {
         e.preventDefault();
-        setDraft({ ...draft, priority: PRIORITIES[Number(e.key) - 1], priorityTouched: true });
+        if (sel) setDraft(withReasonCheck(state.config, sel, { ...draft, priority: PRIORITIES[Number(e.key) - 1], priorityTouched: true }, suggestFor));
       } else if (e.key === 'o' || e.key === 'O') {
         e.preventDefault();
         openSource();
       } else if (e.key === 'Enter' && t.tagName !== 'BUTTON' && t.tagName !== 'A') {
+        // With a first reply on the card, filing is a deliberate press on a button: Enter alone sends nothing.
+        if (wantsReply) return;
         e.preventDefault();
         void send();
       }
@@ -244,12 +288,13 @@ export function Triage() {
         <div className="topbar-actions small muted" aria-label="Keyboard shortcuts">
           <span><span className="kbd">J</span>/<span className="kbd">K</span> move</span>
           <span><span className="kbd">1</span>–<span className="kbd">4</span> priority</span>
-          <span><span className="kbd">Enter</span> send</span>
+          {!wantsReply && <span><span className="kbd">Enter</span> send</span>}
           <span><span className="kbd">O</span> open in SD</span>
         </div>
       </div>
       {!canAct && <div className="banner info">{readOnly ? 'Read-only view.' : 'Grading and ranking happen in standup on Nick’s screen. You can review the queue here.'}</div>}
       <OutageBanner />
+      {dsp && canAct && <FirstRepliesOwed />}
 
       <div className="triage">
         <section className="panel" aria-labelledby="q-h">
@@ -303,12 +348,15 @@ export function Triage() {
                         disabled={!canAct}
                         compact
                         fallbackOwner={selSug?.owner}
+                        suggestFor={dsp ? suggestFor : undefined}
                         note={untouched ? <span className="small muted grade-sug" title={`Suggested from: ${selSug?.why.join(' · ') || 'no strong signals, so defaults'}. Change anything before you send.`}>Suggested</span> : undefined}
                         action={
                           <div className="q-send">
-                            <button className="btn primary" onClick={send} disabled={!canAct || !grade}>
-                              Send to To Do{grade ? ` · #${(grade.bucket === listBucket ? insertAt ?? list.length : suggestedRankIndex(rankedList(state, grade.bucket), grade.priority, score)) + 1} in ${BUCKET_LABEL[grade.bucket]}` : ''}
-                            </button>
+                            {!wantsReply && (
+                              <button className="btn primary" onClick={() => void send()} disabled={!canAct || !grade || ownerMissing}>
+                                Send to To Do{grade ? ` · #${(grade.bucket === listBucket ? insertAt ?? list.length : suggestedRankIndex(rankedList(state, grade.bucket), grade.priority, score)) + 1} in ${BUCKET_LABEL[grade.bucket]}` : ''}
+                              </button>
+                            )}
                             <details className="q-more">
                               <summary className="btn" aria-label="More actions" title="More actions"><Icon name="more" size={16} /></summary>
                               <div className="menu">
@@ -324,6 +372,18 @@ export function Triage() {
                           </div>
                         }
                       />
+                      {ownerMissing && <p className="small dq-hint dq-need" role="status">Pick an owner. Nothing is filed without one.</p>}
+                      {wantsReply && (
+                        <>
+                          <FirstReplyBox item={it} text={replyText} onChange={(t) => setReplies((x) => ({ ...x, [it.id]: t }))} next={nextIso} connected={sd.canWrite(it)} disabled={!canAct || filingNow} />
+                          <div className="dq-acts">
+                            <button className="btn primary" data-testid="file-reply" onClick={() => void send(true)} disabled={!canAct || !grade || ownerMissing || filingNow || !replyText.trim()} title={grade ? `Files it to ${BUCKET_LABEL[grade.bucket]} To Do at #${suggestedRankIndex(rankedList(state, grade.bucket), grade.priority, score) + 1}, then ${sd.canWrite(it) ? 'posts this reply on the ticket as you' : 'keeps this reply ready to copy'}` : undefined}>
+                              <Icon name="check" size={16} /> {filingNow ? 'Filing…' : 'File it and get next'}
+                            </button>
+                            <button className="btn ghost" data-testid="file-plain" onClick={() => void send(false)} disabled={!canAct || !grade || ownerMissing || filingNow}>File without a reply</button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
                 </li>

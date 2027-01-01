@@ -2,7 +2,8 @@ import { useMemo, type ReactNode } from 'react';
 import { useHub } from '../store/hub';
 import { srcName } from './ui';
 import { assignable, computeScore, suggestOwner, suggestPriority, findPerson, ownerList } from '../model/logic';
-import { BUCKETS, BUCKET_LABEL, PRIORITIES, type Bucket, type Grade, type Priority, type WorkItem } from '../model/types';
+import { BUCKETS, BUCKET_LABEL, PRIORITIES, type Bucket, type Grade, type HubConfig, type Priority, type WorkItem } from '../model/types';
+import { dispatchOn, overrideNeedsReason } from '../model/dispatch';
 import { Avatar, BucketDot, Pick } from './ui';
 import { EFFORT_LEVELS, EFFORT_SHORT, IMPACT_LEVELS, ScalePick, URGENCY_LEVELS } from './Scale';
 import { criteriaOf, effortCriterion } from '../model/teamscore';
@@ -17,6 +18,11 @@ export interface Draft {
   system?: string;
   owner?: string;
   ownerTouched?: boolean;
+  /** Dispatcher basics: the priority differs from the suggested one (or from the one it had), so a reason is needed. */
+  reasonNeeded?: boolean;
+  reason?: string;
+  /** What the priority was compared against. */
+  suggested?: Priority;
 }
 
 export const draftFrom = (i: WorkItem): Draft => ({
@@ -36,7 +42,10 @@ export function effectiveGrade(d: Draft, suggestedOwner?: string): Grade | undef
   const score = computeScore(d.impact, d.urgency, d.effort);
   const priority = d.priorityTouched ? d.priority : suggestPriority(score) ?? d.priority;
   if (!d.bucket || !priority || !d.impact || !d.urgency || !d.effort) return undefined;
-  return { bucket: d.bucket, priority, impact: d.impact, urgency: d.urgency, effort: d.effort, system: d.system, owner: d.ownerTouched ? d.owner : d.owner ?? suggestedOwner };
+  // Dispatcher basics: a changed priority isn't saved without its one-line reason.
+  const why = d.reasonNeeded && d.suggested !== priority ? d.reason?.trim() : undefined;
+  if (d.reasonNeeded && d.suggested !== priority && !why) return undefined;
+  return { bucket: d.bucket, priority, impact: d.impact, urgency: d.urgency, effort: d.effort, system: d.system, owner: d.ownerTouched ? d.owner : d.owner ?? suggestedOwner, ...(why ? { reason: why, suggested: d.suggested } : {}) };
 }
 
 /** A draft that starts from a suggested grade (the one Grade in bulk shows), so an ungraded ticket can be sent as it is. */
@@ -61,7 +70,21 @@ export function seededDraft(i: WorkItem, s?: Grade): Draft {
  * compact: one short row per choice and no helper text (Intake). fallbackOwner: who to suggest when the system map has nobody.
  * note sits at the end of the first row; action (the send button) sits beside System and Owner.
  */
-export function GradeForm({ item, draft, onChange, disabled, compact, fallbackOwner, note, action }: { item: WorkItem; draft: Draft; onChange: (d: Draft) => void; disabled?: boolean; compact?: boolean; fallbackOwner?: string; note?: ReactNode; action?: ReactNode }) {
+/** The priority a draft's own numbers give it (a person's pick wins). */
+export const draftPriority = (d: Draft) => (d.priorityTouched ? d.priority : suggestPriority(computeScore(d.impact, d.urgency, d.effort)) ?? d.priority);
+
+/**
+ * Dispatcher basics: marks a draft whose priority differs from the one to compare against (the priority a graded item
+ * already has, otherwise the suggested one), so the form asks why. Switch off: the draft comes back unchanged.
+ */
+export function withReasonCheck(cfg: HubConfig, item: WorkItem, d: Draft, suggestFor?: (d: Draft) => Priority | undefined): Draft {
+  if (!dispatchOn(cfg)) return d;
+  const base = item.graded ? item.priority : suggestFor ? suggestFor(d) : suggestPriority(computeScore(d.impact, d.urgency, d.effort));
+  const needed = overrideNeedsReason(cfg, base, draftPriority(d));
+  return { ...d, reasonNeeded: needed || undefined, suggested: needed ? base : undefined };
+}
+
+export function GradeForm({ item, draft, onChange, disabled, compact, fallbackOwner, note, action, suggestFor }: { item: WorkItem; draft: Draft; onChange: (d: Draft) => void; disabled?: boolean; compact?: boolean; fallbackOwner?: string; note?: ReactNode; action?: ReactNode; /** Dispatcher basics: the priority the hub suggests for a draft (defaults to what its score gives). */ suggestFor?: (d: Draft) => Priority | undefined }) {
   const { state } = useHub();
   const cfg = state.config;
   const projectEffort = effortCriterion(criteriaOf(cfg));
@@ -72,7 +95,9 @@ export function GradeForm({ item, draft, onChange, disabled, compact, fallbackOw
   const sugOwner = sug?.username ?? fallbackOwner;
   const owner = draft.ownerTouched ? draft.owner : draft.owner ?? sugOwner;
   const ownerSuggested = !draft.ownerTouched && !draft.owner && !!owner;
-  const set = (p: Partial<Draft>) => onChange({ ...draft, ...p });
+  const set = (p: Partial<Draft>) => onChange(withReasonCheck(cfg, item, { ...draft, ...p }, suggestFor));
+  const dsp = dispatchOn(cfg);
+  const askWhy = dsp && !!draft.reasonNeeded && draft.suggested !== priority;
   const ownerName = (u?: string) => findPerson(cfg, u)?.name ?? u;
   const sys = cfg.systems.find((s) => s.id === draft.system);
 
@@ -138,6 +163,12 @@ export function GradeForm({ item, draft, onChange, disabled, compact, fallbackOw
           </div>
         </div>
       )}
+      {askWhy && (
+        <div className="grade-row dq-why">
+          <label className="label" htmlFor={`why-${item.id}`}>Why?</label>
+          <input id={`why-${item.id}`} className="input" value={draft.reason ?? ''} disabled={disabled} maxLength={200} onChange={(e) => onChange({ ...draft, reason: e.target.value })} placeholder={item.graded ? `Why ${priority}, not ${draft.suggested}? One short line, kept in the history` : `The hub suggested ${draft.suggested}. Why ${priority}? One short line, kept in the history`} aria-required />
+        </div>
+      )}
       <div className={compact ? 'grade-last' : 'grid2'}>
         <label className="field">
           <span>System</span>
@@ -170,9 +201,9 @@ export function GradeForm({ item, draft, onChange, disabled, compact, fallbackOw
             {item.ownerFromSource ? (
               <>Assigned in {srcName(item)} to {item.owner ? ownerName(item.owner) : item.source_owner}</>
             ) : sug ? (
-              <>Next in rotation: {ownerName(sug.username)} <span className="muted">({sug.slot})</span></>
+              <>{dsp ? 'Suggested owner' : 'Next in rotation'}: {ownerName(sug.username)} <span className="muted">({sug.slot})</span></>
             ) : (
-              'No owners on the map for this system'
+              dsp ? 'Nobody listed for this system can take it right now. Pick an owner.' : 'No owners on the map for this system'
             )}
           </span>
           {sug && owner !== sug.username && !item.ownerFromSource && (
@@ -190,9 +221,9 @@ export function GradeForm({ item, draft, onChange, disabled, compact, fallbackOw
               {item.ownerFromSource ? (
                 <>Assigned in {srcName(item)} to {item.owner ? ownerName(item.owner) : item.source_owner}</>
               ) : sug ? (
-                <>Next in rotation: {ownerName(sug.username)} <span className="muted">({sug.slot})</span></>
+                <>{dsp ? 'Suggested owner' : 'Next in rotation'}: {ownerName(sug.username)} <span className="muted">({sug.slot})</span></>
               ) : (
-                'No owners on the map for this system'
+                dsp ? 'Nobody listed for this system can take it right now. Pick an owner.' : 'No owners on the map for this system'
               )}
             </div>
             <div className="small muted">

@@ -1,0 +1,34 @@
+/* Dispatcher basics (Settings → Features → Dispatcher basics). Loaded last; only classes this piece adds. */
+
+/* ---- The first reply on the Intake card: “<who> hears”. */
+.dq-reply { background: var(--accent-soft); border-radius: 12px; padding: 8px 10px 10px; display: grid; gap: 6px; }
+.dq-reply .field { gap: 4px; }
+.dq-reply-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dq-reply-head strong { font-weight: 700; color: var(--text); }
+.dq-reply textarea.input { min-height: 56px; field-sizing: content; max-height: 160px; resize: vertical; line-height: 1.45; background: var(--surface); }
+.dq-hint { margin: 0; }
+.dq-need { color: var(--warn); font-weight: 600; }
+.dq-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dq-acts .btn.primary { flex: 0 1 auto; }
+.dq-why .input { flex: 1; min-height: 36px; padding-top: 4px; padding-bottom: 4px; min-width: 0; }
+.grade:not(.compact) .dq-why { display: flex; align-items: center; gap: 10px; }
+
+/* ---- First replies owed: one short row per ticket. */
+.dq-owed { padding: 8px 12px 10px; display: grid; gap: 6px; }
+.dq-owed-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dq-owed-head h2 { font-size: 15px; margin: 0; }
+.dq-owed-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.dq-owed-list > li { display: grid; gap: 6px; padding: 6px 0; }
+.dq-owed-list > li + li { border-top: 1px solid var(--border); }
+.dq-owed-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dq-owed-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dq-owed-row .btn { flex: none; }
+.dq-owed-err { margin: 0; color: var(--danger); font-weight: 600; }
+.dq-owed-list textarea.input { min-height: 56px; field-sizing: content; max-height: 160px; resize: vertical; line-height: 1.45; }
+@media (max-width: 700px) {
+  .dq-owed-row { flex-wrap: wrap; }
+  .dq-owed-t { flex-basis: 100%; white-space: normal; }
+}
+
+/* ---- Hold form: a project with a hard deadline. */
+.dq-hold { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-weight: 600; }

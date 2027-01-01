@@ -5,6 +5,7 @@
 import { analysts, findPerson, fmtShortDate, outSoon, suggestOwner } from './logic';
 import { PRIORITIES, type HubState, type WorkItem } from './types';
 import { guessSystem } from './offpath';
+import { rotationSkips } from './dispatch';
 
 export interface Recommendation {
   username?: string;
@@ -77,7 +78,9 @@ export function planAssignments(state: HubState, queue: WorkItem[], today?: stri
     if (mapPick && !outSoon(state.config, mapPick.username, today)) {
       out.set(item.id, { username: mapPick.username, how: 'map', system: sysId, guessed: guess?.why, reason: `${guess ? `Looks like ${sysName} (${guess.why})` : `Owns ${sysName}`} · ${mapPick.reason}` });
     } else {
-      const avail = load.filter((p) => !p.off);
+      // Dispatcher basics: work on the dispatcher's own systems doesn't come back to them through the rotation.
+      const skip = rotationSkips(state.config, sysId, today);
+      const avail = load.filter((p) => !p.off && !skip.includes(p.username));
       if (!avail.length) { out.set(item.id, { how: 'none', reason: 'Everyone is off today' }); continue; }
       const total = (p: PersonLoad) => p.open + (extra.get(p.username) ?? 0);
       const pick = [...avail].sort((a, b) =>

@@ -6,6 +6,7 @@ import { rankedList, todayISO } from '../model/logic';
 import { COLUMN_LABEL, PRIORITIES, type NewEvent, type Priority, type WorkItem } from '../model/types';
 import { fmtResolve, priorityStandardOf, PRIORITY_MEANING } from '../model/priority';
 import { Modal, toast } from './ui';
+import { dispatchOn, reasonNeeded } from '../model/dispatch';
 
 const R: Record<Priority, number> = { P1: 1, P2: 2, P3: 3, P4: 4 };
 
@@ -20,10 +21,13 @@ export function ReprioritizeDialog({ item, to: initial, onClose }: { item: WorkI
   const [reRank, setReRank] = useState(item.column === 'To Do' || item.column === 'Ready');
   const lower = !!item.priority && R[to] > R[item.priority];
   const same = to === item.priority;
+  // Dispatcher basics: a written reason both ways, not only when lowering.
+  const mustSay = dispatchOn(state.config) && reasonNeeded(state.config, item.priority, to);
   const message = `Hi${item.requester ? ` ${item.requester.split(/[\s,@]/)[0]}` : ''}, an update on ${item.source_id ? `#${item.source_id}` : 'your request'} (“${item.title}”): because of higher-priority work across IT Core, we've moved this to ${to}. Our target for ${to} items is ${fmtResolve(ps[to], to)}. ${reason.trim() ? reason.trim() + ' ' : ''}We'll keep you updated. — IT Core`;
   const save = async () => {
     if (same) return onClose();
     if (lower && !reason.trim()) return toast('Add a reason for lowering the priority.');
+    if (mustSay && !reason.trim()) return toast('Add one line on why the priority is changing. It is kept in the history.');
     const ev: NewEvent[] = [{ type: 'item.reprioritize', item: item.id, data: { priority: to, reason: reason.trim() || (lower ? '' : 'Raised'), toldRequester: lower ? told : undefined, managerAware: lower ? aware : undefined } }];
     if (reRank && item.bucket && (item.column === 'To Do' || item.column === 'Ready')) {
       const list = rankedList(state, item.bucket, item.column).filter((x) => x.id !== item.id);
@@ -52,7 +56,7 @@ export function ReprioritizeDialog({ item, to: initial, onClose }: { item: WorkI
       </div>
       <p className="small muted" style={{ margin: 0 }}>{PRIORITY_MEANING[to]} Target: {fmtResolve(ps[to], to)}.</p>
       <label className="field">
-        <span>Why?{lower ? ' (required when lowering)' : ' (optional)'}</span>
+        <span>Why?{mustSay ? ' (required, one short line)' : lower ? ' (required when lowering)' : ' (optional)'}</span>
         <textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={lower ? 'e.g. P1 outage this week; requester agreed it can wait until Dec 15' : 'e.g. Exam finding due Friday'} data-autofocus />
       </label>
       {lower && (

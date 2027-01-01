@@ -10,6 +10,9 @@ import { Icon, PriorityChip, SourceBadge, toast } from '../components/ui';
 import { bulkCandidates, type Suggestion } from '../model/bulkgrade';
 import { planAssignments, unassignedQueue } from '../model/assign';
 import { assignable, computeScore, fmtAge, rankedList, suggestPriority, suggestedRankIndex } from '../model/logic';
+import { FirstRepliesOwed } from '../components/Dispatch';
+import { dispatchOn } from '../model/dispatch';
+import { owesFirstReply } from '../model/dispatchComms';
 import { BUCKETS, type Bucket, type Grade, type HubState, type NewEvent, type Priority, type WorkItem } from '../model/types';
 
 type Row = Grade & { priorityTouched?: boolean };
@@ -29,8 +32,17 @@ export function useGradeMany() {
   const { state, commit } = useHub();
   const sdAssign = useSdAssign();
   const handoff = useProjectHandoff();
-  return async (rows: { item: WorkItem; grade: Grade }[]): Promise<boolean> => {
-    if (!rows.length) return false;
+  return async (all: { item: WorkItem; grade: Grade }[]): Promise<boolean> => {
+    // Dispatcher basics: nothing is filed without an owner. Those stay in Intake, and the message says so.
+    const dsp = dispatchOn(state.config);
+    const rows = dsp ? all.filter((r) => r.grade.owner || r.item.ownerFromSource) : all;
+    const noOwner = all.length - rows.length;
+    if (!rows.length) {
+      if (noOwner) toast(`${noOwner === 1 ? 'That ticket has' : `Those ${noOwner} tickets have`} no owner yet. Pick one first: nothing is filed without an owner.`);
+      return false;
+    }
+    // Grading in bulk sends nothing to requesters. These still owe a first reply afterwards.
+    const owing = dsp ? rows.filter((r) => owesFirstReply(state, r.item)).length : 0;
     // Rank: start from each bucket's To Do list as it is, and place each new item where its priority and score put it.
     const lists = new Map<Bucket, WorkItem[]>();
     for (const b of BUCKETS) lists.set(b, [...rankedList(state, b, 'To Do')]);
@@ -63,7 +75,7 @@ export function useGradeMany() {
       else if (h !== 'skipped') failed.push(`#${item.source_id ?? item.id}: ${h}`);
     }
     const sdNote = (done ? ` ${done} assigned in Service Desk.` : '') + (moved ? ` ${moved} closed in Service Desk as moved to project; the next sync makes them Wrike projects.` : '');
-    toast(`Graded ${ordered.length} ticket${ordered.length === 1 ? '' : 's'} into To Do, in priority order.${sdNote}${failed.length ? ` Service Desk refused ${failed.length}: ${failed.slice(0, 2).join('; ')}${failed.length > 2 ? '…' : ''}` : ''}`);
+    toast(`Graded ${ordered.length} ticket${ordered.length === 1 ? '' : 's'} into To Do, in priority order.${sdNote}${failed.length ? ` Service Desk refused ${failed.length}: ${failed.slice(0, 2).join('; ')}${failed.length > 2 ? '…' : ''}` : ''}${dsp ? `${noOwner ? ` ${noOwner} left in Intake: no owner yet.` : ''} Nothing was sent to requesters.${owing ? ` ${owing} still owe${owing === 1 ? 's' : ''} a first reply: see First replies owed.` : ''}` : ''}`);
     return true;
   };
 }
@@ -96,9 +108,15 @@ export function BulkGrade() {
 
   const gradeAll = async () => {
     if (!selected.length) return;
+    // Dispatcher basics: a priority changed from the suggested one needs its reason, and this table has no room to ask.
+    // Those rows stay for Intake, where the card asks why.
+    const changed = dispatchOn(cfg) ? selected.filter(({ item, s }) => rowOf(item.id, s).priority !== s.priority) : [];
+    const go = selected.filter((x) => !changed.includes(x));
+    if (changed.length) toast(`${changed.length === 1 ? 'One ticket has' : `${changed.length} tickets have`} a different priority than suggested. File ${changed.length === 1 ? 'it' : 'them'} from Intake, where the hub asks why.`);
+    if (!go.length) return;
     setBusy(true);
-    if (await gradeMany(selected.map(({ item, s }) => ({ item, grade: rowOf(item.id, s) })))) {
-      setEdits({});
+    if (await gradeMany(go.map(({ item, s }) => ({ item, grade: rowOf(item.id, s) })))) {
+      setEdits(Object.fromEntries(changed.filter(({ item }) => edits[item.id]).map(({ item }) => [item.id, edits[item.id]])));
       setOff(new Set());
     }
     setBusy(false);
@@ -111,6 +129,7 @@ export function BulkGrade() {
         <h1 title="A suggested grade and owner for every ticket waiting in Intake. Change any row, untick what you want to grade one by one, then grade the rest at once.">Grade in bulk</h1>
       </div>
       {!canAct && <div className="banner info">{readOnly ? 'Read-only view.' : 'Only the manager (or whoever is on support) grades. You can look at the suggestions.'}</div>}
+      {canAct && dispatchOn(cfg) && <FirstRepliesOwed />}
 
       <section className="panel bulk-bar bulk-bar-1" aria-label="Summary">
         <IntakeSourceSwitch value={srcF} onChange={setSrcF} count={(v) => cands.filter(({ item }) => intakeSourceMatch(v, item)).length} />

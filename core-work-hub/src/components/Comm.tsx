@@ -1,13 +1,13 @@
 import { SdConnectDialog, sdRid, useSd } from './ServiceDesk';
 import { useRef, useState } from 'react';
 import { useHub } from '../store/hub';
-import { addBusinessDays, commStatus, commTemplate, fmtBusiness, standardOf, type CommKind, type CommStatus } from '../model/comms';
+import { commStatus, commTemplate, fmtBusiness, standardOf, type CommKind, type CommStatus } from '../model/comms';
 import { findPerson, todayISO, validDay } from '../model/logic';
 import { responseTargets } from '../model/priority';
+import { nextUpdateDate } from '../model/dispatchComms';
 import type { NewEvent, WorkItem } from '../model/types';
 import { Icon, Modal, Tip, openLink, toast } from './ui';
 
-const dateIso = (d: Date) => todayISO(d);
 /** The blank in the suggested status update (see commTemplate). */
 const BLANK = '<what changed>';
 const fmtDue = (d: Date) => d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -58,8 +58,8 @@ export function LogUpdateDialog({ item, onClose }: { item: WorkItem; onClose: ()
   const std = standardOf(state.config);
   const st = commStatus(state, item);
   const [kind, setKind] = useState<CommKind>(st?.kind ?? 'update');
-  const crit = item.priority === 'P1';
-  const defaultNext = dateIso(crit ? new Date() : addBusinessDays(std, new Date(), std.updateBusinessDays));
+  // The date fits the priority when Dispatcher basics is on (P1 today, P2 next business day, P3 two, P4 a week).
+  const defaultNext = nextUpdateDate(state.config, item.priority);
   const [next, setNext] = useState(item.next_update_due && item.next_update_due > todayISO() ? item.next_update_due : defaultNext);
   const [text, setText] = useState(() => commTemplate(state, item, st?.kind ?? 'update', defaultNext, me));
   // The suggested wording follows the date and the kind only while it's still the suggestion. Once you've typed

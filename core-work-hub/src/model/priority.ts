@@ -2,6 +2,7 @@
 // and the daily stand-up list. All clocks are business time (Mon/Tue/Wed/Fri 8:30-5:30, Thu 10:00-5:30).
 import { addBusinessDays, addBusinessMinutes, businessMinutesBetween, commStatus, endOfBusinessDay, standardOf, workdayMinutes } from './comms';
 import { currentDispatch, findPerson, ownerList, todayISO } from './logic';
+import { dispatchOn, P1_FIRST_REPLY_HOURS } from './dispatch';
 import { isStatus } from './replay';
 import type { CommStandard, HubConfig, HubState, Priority, PriorityStandard, PriorityTarget, WorkItem } from './types';
 import { STANDUP_LABEL } from './types';
@@ -31,6 +32,8 @@ export function priorityStandardOf(c: HubConfig): PriorityStandard {
   const p = c.priorityStandard ?? {};
   const merged = { ...DEFAULT_PRIORITY_STANDARD, ...p } as PriorityStandard;
   for (const k of PRIORITIES) merged[k] = { ...DEFAULT_PRIORITY_STANDARD[k], ...(p[k] ?? {}) };
+  // Dispatcher basics: the built-in P1 first reply is 2 business hours. A value saved in Settings still wins.
+  if (dispatchOn(c) && p.P1?.respond === undefined && p.P1?.respondUnit === undefined) merged.P1 = { ...merged.P1, respond: P1_FIRST_REPLY_HOURS, respondUnit: 'h' };
   return merged;
 }
 

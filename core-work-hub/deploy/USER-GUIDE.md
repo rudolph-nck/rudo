@@ -30,7 +30,7 @@ Business hours: Mon/Tue/Wed/Fri 8:30–5:30, Thu 10:00–5:30. All times are bus
 
 | | What it means | First response | Updates | Target to resolve |
 |---|---|---|---|---|
-| **P1 Critical** | Core or member-facing system down / badly impaired, no workaround; regulatory or money-movement risk | 1 hour | every hour (after hours: on-call, on any change, and first thing next morning) | same business day; all hands |
+| **P1 Critical** | Core or member-facing system down / badly impaired, no workaround; regulatory or money-movement risk | 2 business hours once **Dispatcher basics** is on (1 hour before) | every hour (after hours: on-call, on any change, and first thing next morning) | same business day; all hands |
 | **P2 High** | One department or process significantly affected; member-facing with a workaround; hard deadline | same day (4 business hours) | daily | 3 business days |
 | **P3 Medium** | One team or user affected, workaround exists | 1 business day | twice a week | 10 business days |
 | **P4 Low** | Requests, questions, minor changes | 1 business day | weekly | 20 business days |
@@ -39,7 +39,15 @@ Requester not responding: follow up every 48 h (P1 every 2 h); copy their manage
 
 **Nothing gets neglected:** past its target, a P3 or P4 is treated one level higher (two at twice the target, never P1 automatically). Work that keeps getting passed over is flagged after 3 bumps. Departments whose work hasn't been touched in 10 business days are flagged.
 
-If an update is missed, it goes to **you**, then to **whoever is on support** after a business day, then to **Nick**.
+If an update is missed, it goes to **you**, then to **whoever is on support** after a business day, then to **Nick**. With **Dispatcher basics** on, whoever is on support sees a late P2, P3 or P4 update as soon as it is late, and it goes to Nick one business day later. A P1 keeps its 15 and 30 minutes.
+
+**Dispatcher basics** (Nick switches it on in Settings → Features). When it is on:
+- **Filing a Service Desk ticket on Intake shows the first reply first**: the ticket number, the owner and the date of the next update, written from you and naming the owner. Read it, change it if you like, then **File it and get next** files the ticket and posts the reply on the ticket as you. **File without a reply** files it and sends nothing. Nothing is ever sent by itself. If the reply doesn't go (or you aren't connected to Service Desk), the ticket is still filed and the reply waits under **First replies owed** at the top of Intake, to send again or to copy onto the ticket.
+- **The first reply is the dispatcher's to send**, whatever the priority, until it has gone.
+- **The next-update date fits the priority**: today for a P1, the next business day for a P2, two business days for a P3, a week for a P4.
+- **Owner suggestions**: a P1 goes to the system's primary unless they are out or on support. Anything else goes to whichever of the primary and secondary has fewer open tickets, and they alternate when even. Work on the dispatcher's own systems goes to the secondary, then the third backup. Nothing is filed without an owner.
+- **Changing a priority needs one line on why**, up or down, and so does filing with a different priority than the hub suggested. It is kept in the ticket's history.
+- **Grade all as suggested sends nothing** to requesters. Afterwards, First replies owed lists the ones still waiting to hear from us.
 
 ## Stand-up
 - **Stand-up page** (run by Nick and whoever is on support), in order: open P1s, **due today** (last day of target, e.g. a P2 on day 3 of 3: address it or re-prioritize), past target, missed commitments, **coming up** (next two business days, a quick touch base), repeatedly bumped, departments waiting, and the backlog to clear next.
@@ -50,7 +58,7 @@ If an update is missed, it goes to **you**, then to **whoever is on support** af
 - **Overview:** what's held up and everyone's load.
 
 ## Good to know
-- **WIP limit:** Now (Doing) is capped (seniors 3, mid 3, juniors 2), tickets and projects together. When it's full and something has to come in, pick what goes back to Up next and say why: the reason stays on both cards and Nick sees it. During your **support week, projects pause**: support work comes first.
+- **WIP limit:** Now (Doing) is capped (seniors 3, mid 3, juniors 2), tickets and projects together. When it's full and something has to come in, pick what goes back to Up next and say why: the reason stays on both cards and Nick sees it. During your **support week, projects pause** (with Dispatcher basics on, only projects without a hard deadline pause: one with a due date keeps moving, and putting it on hold needs Nick's approval): support work comes first.
 - **Sprints:** two weeks, one per on-call shift (8 AM handover to 8 AM handover), each with a themed name. **Plan → Sprint** shows the project work planned for each person, the burndown (planned work left each day; a jump up is work added mid-sprint) under **Sprint charts**, and how much support and maintenance came in and got closed.
 - **Where your work lives:** the badge on each card says where it came from. **SD #** is a Service Desk ticket (requests, incidents, routine tickets made in Service Desk): update the requester and close it there (or from the hub, which saves it in Service Desk as you). **Wrike #** is project work from Wrike (IT Core → Projects, or anything assigned to you in any Wrike space): the project plan and tasks live in Wrike. **Hub** is work made in the hub itself (new work, routine tickets, sub-tasks). Whatever the source, it's on your board and in My work, so you don't have to check three places.
 - **Routine work** (Ctrl+K → Routine work): patching, reviews and expiries that come round on a schedule. The ticket shows up by itself a few days before it's due, for whoever's turn it is (or whoever is on support), with the steps as a checklist. Tick through the steps, then close it like any other ticket.
