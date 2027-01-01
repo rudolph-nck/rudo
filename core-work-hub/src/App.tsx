@@ -36,6 +36,7 @@ import { Sprint } from './views/Sprint';
 import { Capacity } from './views/Capacity';
 import { Dupes } from './views/Dupes';
 import { PriorityAlerts } from './components/PriorityAlert';
+import { Alerts, AlertsSwitch } from './components/Alerts';
 import { CloseOutAuto } from './components/CloseOut';
 import { MyStats } from './views/MyStats';
 import { Triage } from './views/Triage';
@@ -246,6 +247,7 @@ function ProfileMenu() {
           </div>
           <button role="menuitem" className="pm-item" onClick={() => { setOpen(false); setAppearanceOpen(true); }}><Icon name="palette" size={16} />Appearance and custom themes…</button>
           <button role="menuitem" className="pm-item" disabled={!!viewAs} onClick={() => { setOpen(false); setProfileOpen(true); }}><Icon name="me" size={16} />Change my picture</button>
+          <AlertsSwitch />
           {(realRole === 'manager' || realRole === 'viewer') && (
             <button role="menuitem" className="pm-item" onClick={() => setPage('viewas')}><Icon name="eye" size={16} />View as…<span className="grow" /><span className="muted">›</span></button>
           )}
@@ -498,6 +500,7 @@ function Shell() {
         <ErrorBoundary fallback={null}><TourHost /></ErrorBoundary>
         <ErrorBoundary fallback={null}><Welcome /></ErrorBoundary>
         <ErrorBoundary fallback={null}><PriorityAlerts /></ErrorBoundary>
+        <ErrorBoundary fallback={null}><Alerts /></ErrorBoundary>
         <ErrorBoundary fallback={null}><CloseOutAuto /></ErrorBoundary>
         <ErrorBoundary fallback={null}><RoutineRunner /></ErrorBoundary>
         <ErrorBoundary fallback={null}><CommandPalette /></ErrorBoundary>

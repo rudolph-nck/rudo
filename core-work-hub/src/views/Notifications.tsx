@@ -9,6 +9,8 @@ import { fmtBusiness, noticesFor, standardOf, type CommNotice } from '../model/c
 import { findPerson } from '../model/logic';
 import { responseTargets } from '../model/priority';
 import type { WorkItem } from '../model/types';
+import { isOn } from '../model/features';
+import { useAlertSwitch } from '../components/Alerts';
 
 const fmtDue = (d: Date) => d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -39,6 +41,9 @@ export function Notifications() {
   const [logging, setLogging] = useState<WorkItem | null>(null);
   const [perm, setPerm] = useState(() => (typeof Notification !== 'undefined' ? Notification.permission : 'denied'));
   const [alerts, setAlerts] = useState(() => { try { return localStorage.getItem('cwh.alerts') === '1'; } catch { return false; } });
+  // Alerts that reach people: this button is then the person's one switch (the same one as in the profile menu).
+  const one = useAlertSwitch();
+  const oneSwitch = isOn(state.config, 'alerts');
 
   return (
     <div className="page">
@@ -55,8 +60,9 @@ export function Notifications() {
             )}
             <button
               className="btn"
-              aria-pressed={alerts && perm === 'granted'}
+              aria-pressed={oneSwitch ? one.on : alerts && perm === 'granted'}
               onClick={async () => {
+                if (oneSwitch) { await one.set(!one.on); return; }
                 let p = perm;
                 if (p !== 'granted') p = await Notification.requestPermission();
                 setPerm(p);
@@ -65,7 +71,7 @@ export function Notifications() {
                 try { localStorage.setItem('cwh.alerts', on ? '1' : '0'); } catch { /* ignore */ }
               }}
             >
-              <Icon name="bell" size={16} /> Desktop alerts: {alerts && perm === 'granted' ? 'On' : 'Off'}
+              <Icon name="bell" size={16} /> Desktop alerts: {(oneSwitch ? one.on : alerts && perm === 'granted') ? 'On' : 'Off'}
             </button>
           </div>
         )}
@@ -144,6 +150,7 @@ export function useDesktopAlerts() {
   const now = useNow(60_000);
   useEffect(() => {
     if (viewAs) return; // previewing someone else's view: their alerts aren't yours
+    if (isOn(state.config, 'alerts')) return; // Alerts that reach people raises these (components/Alerts.tsx)
     let on = false;
     try { on = localStorage.getItem('cwh.alerts') === '1'; } catch { /* ignore */ }
     if (!on || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;

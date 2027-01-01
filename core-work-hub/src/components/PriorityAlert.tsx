@@ -10,6 +10,8 @@ import { TeamsButton } from './Teams';
 import { findPerson, supportNow } from '../model/logic';
 import { pausedMessage, pausedToTell, pendingAlerts, requesterMessage, takeoverMessage, takeoverReport, type PendingAlert } from '../model/takeover';
 import type { NewEvent, WorkItem } from '../model/types';
+import { isOn } from '../model/features';
+import { useAlertSwitch } from './Alerts';
 
 const PRI_RANK: Record<string, number> = { P1: 1, P2: 2, P3: 3, P4: 4 };
 const NOTIFIED_KEY = 'cwh.alertsNotified';
@@ -27,6 +29,7 @@ export function PriorityAlerts() {
 
   // Desktop notification, once per alert, if the person allowed them. Stays until clicked.
   useEffect(() => {
+    if (isOn(state.config, 'alerts')) return; // Alerts that reach people raises these (components/Alerts.tsx)
     if (!pending.length || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     const seen = readNotified();
     const fresh = pending.filter((p) => !seen.includes(p.alert.id));
@@ -39,7 +42,7 @@ export function PriorityAlerts() {
       n.onclick = () => { window.focus(); n.close(); };
     }
     if (fresh.length) saveNotified([...seen, ...fresh.map((p) => p.alert.id)]);
-  }, [pending]);
+  }, [pending, state.config]);
 
   // The tab title shows there's something to acknowledge.
   useEffect(() => {
@@ -69,6 +72,7 @@ function AlertDialog({ p, count }: { p: PendingAlert; count: number }) {
   const [pause, setPause] = useState<Set<string>>(() => new Set(mine.filter((i) => a.displaced.includes(i.id)).map((i) => i.id)));
   const [busy, setBusy] = useState(false);
   const [perm, setPerm] = useState(() => (typeof Notification !== 'undefined' ? Notification.permission : 'denied'));
+  const one = useAlertSwitch();
 
   useEffect(() => {
     const d = ref.current;
@@ -149,7 +153,7 @@ function AlertDialog({ p, count }: { p: PendingAlert; count: number }) {
         {perm === 'default' && (
           <div className="banner info row wrap" style={{ gap: 8 }}>
             <span className="grow">Get these as desktop notifications too, even when the hub is in the background.</span>
-            <button className="btn sm" onClick={async () => setPerm(await Notification.requestPermission())}>Turn on desktop alerts</button>
+            <button className="btn sm" onClick={async () => { if (isOn(cfg, 'alerts')) { await one.set(true); setPerm(Notification.permission); } else setPerm(await Notification.requestPermission()); }}>Turn on desktop alerts</button>
           </div>
         )}
       </div>
