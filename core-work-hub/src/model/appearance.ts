@@ -188,6 +188,21 @@ body { font-family: var(--font); }
 .brand { font-weight: 800; }
 .mw-tile[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--brand-line); border-color: var(--brand-line); }
 .rp-head { border-bottom-color: var(--brand-line); }`;
+/**
+ * The "one thing at a time" panels (player, desk, manager's view) in the brand's colours: Button Blue for ticket work
+ * and the manager's card, Anchor Gray for the calm panel, a light Yosemite Blue for the small label. Urgent stays red.
+ * White text keeps at least 7:1 on both panels; the label keeps at least 4.5:1 on every panel colour.
+ */
+const BRAND_PANELS = (() => {
+  const light = '--pl-ticket: #00538b; --pl-calm: #53575a; --pl-accent: #7fdcf5; --mv-bg: #00538b; --mv-accent: #7fdcf5;';
+  const dark = '--pl-ticket: #004a7c; --pl-calm: #3f4346; --pl-accent: #7fdcf5; --mv-bg: #004a7c; --mv-accent: #7fdcf5;';
+  const on = (pre: string) => `${pre}.player-page, ${pre}.mv`;
+  return `
+${on('')} { ${light} }
+:root[data-theme='dark'] .player-page, :root[data-theme='dark'] .mv { ${dark} }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .player-page, :root:not([data-theme='light']) .mv { ${dark} } }
+body.pl-mini-body { background: #53575a; }`;
+})();
 const darkSel = (body: string) => `@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { ${body} } }\n:root[data-theme='dark'] { ${body} }`;
 
 /** CSS that overrides the base tokens for this theme ('' for the default look). */
@@ -195,7 +210,7 @@ export function themeCss(a?: Appearance): string {
   if ((a?.palette ?? DEFAULT_PALETTE) === 'addition') {
     const l = { ...BRAND_LIGHT, ...bucketVars('addition', false, 'brand', false) };
     const d = { ...BRAND_DARK, ...bucketVars('addition', false, 'brand', true) };
-    return `:root { ${decl(l)} }\n${darkSel(decl(d))}\n${BRAND_RULES}`;
+    return `:root { ${decl(l)} }\n${darkSel(decl(d))}\n${BRAND_RULES}\n${BRAND_PANELS}`;
   }
   const t = resolveTheme(a);
   if (t.isDefault) return '';
