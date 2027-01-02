@@ -485,7 +485,7 @@ export type HubEvent = EventBase &
     // Priority takeover: a new priority bumps someone's work. They (and support, for P1/P2) must acknowledge it.
     | { type: 'priority.ack'; data: { alert: string; as: 'owner' | 'support'; paused?: string[] } }
     | { type: 'priority.followup'; data: { alert: string; note?: string } }
-    | { type: 'interrupt.note'; data: { id: string; who?: string; dept?: string; note?: string } }
+    | { type: 'interrupt.note'; data: { id: string; who?: string; dept?: string; note?: string; /** How long it took (whole minutes). An event with this sets the length and leaves the remark alone. */ minutes?: number } }
     | { type: 'focus.set'; data: { until: string | null } }
     | { type: 'kudos.add'; data: { id: string; to: string; text: string; item?: string } }
     | { type: 'ask.add'; item: string; data: { id: string; to: string; kind: AskKind; note?: string; /** The player: a Done or Stuck on a P1/P2 that the person on support tells the requester about. */ relay?: AskRelay; /** The dispatcher's desk: "where is this?" to the owner. */ nudge?: AskNudge; /** The dispatcher's desk: sent to the manager, with the history in structured form only. */ escalation?: AskEscalation } }
@@ -905,7 +905,11 @@ export const AWAY_LABEL: Record<AwayKind, string> = { lunch: 'At lunch', meeting
 export type InterruptKind = 'teams' | 'walkup' | 'phone' | 'email';
 /** One logged interruption. who = a hub username (a teammate, the manager, the boss); dept = a department or
  *  anyone not on the hub; note = a few words. All optional: the click alone still counts. */
-export interface Interrupt { id?: string; user: string; kind: InterruptKind; ts: string; who?: string; dept?: string; note?: string }
+export interface Interrupt {
+  id?: string; user: string; kind: InterruptKind; ts: string; who?: string; dept?: string; note?: string;
+  /** How long it took, in whole minutes (1 to 480), saved when the person came back to their work. Absent when it was never timed. */
+  minutes?: number;
+}
 export const INTERRUPT_LABEL: Record<InterruptKind, string> = { teams: 'Teams ping', walkup: 'Walk-up', phone: 'Phone call', email: 'Email' };
 
 export interface Feedback {

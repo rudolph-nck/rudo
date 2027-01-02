@@ -91,3 +91,26 @@ export function interruptReport(state: HubState, period: InterruptPeriod, now = 
   const remarks = inRange.filter((x) => x.who || x.dept || x.note).sort((a, b) => b.ts.localeCompare(a.ts));
   return { from, days, total, byKind, topKind, people: rows, sources: named, notSaid, byHour, byWeekday, weekly, remarks };
 }
+
+// ---------------------------------------------------------------- how long they took (the "listView" switch)
+
+export interface InterruptTime { user: string; minutes: number; timed: number; count: number; byKind: Record<InterruptKind, number> }
+/** Minutes are for the manager and for the person themselves. Teammates (and leadership viewers) see counts only. */
+export const canSeeInterruptTime = (state: HubState, viewer: string, user: string) => viewer === user || findPerson(state.config, viewer)?.role === 'manager';
+/**
+ * Time lost to interruptions per person and kind, for the period: only the rows this viewer may see, and only people
+ * with at least one interruption. Interruptions that were never timed count in `count`, never as a guess in minutes.
+ */
+export function interruptTime(state: HubState, viewer: string, period: InterruptPeriod, now = new Date()): InterruptTime[] {
+  const from = periodFrom(period, now);
+  const rows = new Map<string, InterruptTime>();
+  for (const x of state.interrupts ?? []) {
+    const t = new Date(x.ts);
+    if (t < from || t > now || !canSeeInterruptTime(state, viewer, x.user)) continue;
+    const r = rows.get(x.user) ?? { user: x.user, minutes: 0, timed: 0, count: 0, byKind: zero() };
+    r.count++;
+    if (typeof x.minutes === 'number') { r.minutes += x.minutes; r.timed++; r.byKind[x.kind] += x.minutes; }
+    rows.set(x.user, r);
+  }
+  return [...rows.values()].sort((a, b) => b.minutes - a.minutes || (findPerson(state.config, a.user)?.name ?? a.user).localeCompare(findPerson(state.config, b.user)?.name ?? b.user));
+}

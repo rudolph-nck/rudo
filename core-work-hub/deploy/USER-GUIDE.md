@@ -76,6 +76,18 @@ Open any ticket.
 - **Escalate:** tap what you need (a decision, a higher or lower priority, help from outside the team, help getting an answer) and add one line. Help getting an answer goes to whoever is on support first; the rest go to Nick. Only Nick changes or forces a priority from a request.
 - **If you're asked:** it's under "Waiting on your answer" in your player, under "Asked from a ticket" on My work, and at the top of the ticket.
 
+## Player or List (when Nick switches it on)
+
+My work has **Player | List** at the top right. Pick the one you prefer; the hub remembers it on your computer. The rules are the same in both.
+
+- **List** shows your whole list under a clock bar that stays on screen. **Start** on a row moves the clock there and stops the last one, so the clock is always on one thing. Pause, Stuck and Done work as in the player. Updates owed to requesters sit at the top.
+- **Where today went** shows your time today by kind of work, and how long interruptions took.
+- **Interruptions are timed for you.** Pause, tap what came up (Teams message, walk-up, phone call, email), and Resume when you're back: the hub saves how long it took. Breaks are not counted. Nick sees the totals; teammates see counts only.
+
+## The small player that stays (when Nick switches it on)
+
+Beside **Pop out** there is a tick, **Pop out when I start**. With it on, pressing Start or Resume opens the small player, which floats over your other programs; drag it wherever suits you. It stays open when you move to other pages of the hub, and while you're paused it shows what came up and for how long, with Resume. Closing the hub tab closes it.
+
 ## The priority standard
 Business hours: Mon/Tue/Wed/Fri 8:30–5:30, Thu 10:00–5:30. All times are business time.
 

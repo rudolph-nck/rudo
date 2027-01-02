@@ -787,6 +787,13 @@ export function replay(baseConfig: HubConfig, rawSnapshot: TicketsSnapshot | und
       case 'interrupt.note': {
         // Remarks added after the click: only to your own entry.
         const x = interrupts.find((y) => y.id === e.data.id && y.user === file);
+        // How long it took: its own kind of note. The remark stays as it is (the event repeats it only so that an
+        // older open tab, which rewrites the remark from every note, keeps it). Anything but 1 to 480 whole minutes is ignored.
+        if (x && (e.data as { minutes?: unknown }).minutes !== undefined) {
+          const m = (e.data as { minutes?: unknown }).minutes;
+          if (typeof m === 'number' && Number.isInteger(m) && m >= 1 && m <= 480) x.minutes = m;
+          break;
+        }
         if (x) { delete x.who; delete x.dept; delete x.note; Object.assign(x, interruptRemark(config, e.data)); }
         break;
       }

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { elapsed, fmtClock, type ClockState } from '../../model/clock';
+import { sinceLine } from '../../model/ministay';
 
 interface PipApi { requestWindow: (o?: { width?: number; height?: number }) => Promise<Window>; window?: Window | null }
 const pipApi = (): PipApi | undefined => {
@@ -33,7 +34,8 @@ export interface Mini {
   supported: boolean;
   /** The small window, while it's open. */
   win: Window | null;
-  open: () => Promise<void>;
+  /** `quiet`: opened by Start rather than by Pop out. If the browser says no, nothing changes and nothing is shown. */
+  open: (quiet?: boolean) => Promise<void>;
   close: () => void;
   /** Ask the browser to bring the hub tab forward. Resolves to whether it has the focus a moment later. */
   focusHub: () => Promise<boolean>;
@@ -47,7 +49,7 @@ export function useMini(): Mini {
   const ref = useRef<Window | null>(null);
   ref.current = win;
 
-  const open = useCallback(async () => {
+  const open = useCallback(async (quiet?: boolean) => {
     const api = pipApi();
     if (!api || ref.current) return;
     try {
@@ -57,7 +59,7 @@ export function useMini(): Mini {
       w.addEventListener('pagehide', () => setWin((cur) => (cur === w ? null : cur)));
       setWin(w);
     } catch {
-      setBlocked(true); // a policy or the browser said no: the button goes away and nothing else changes
+      if (quiet !== true) setBlocked(true); // a policy or the browser said no: the button goes away and nothing else changes
     }
   }, []);
   const close = useCallback(() => { try { ref.current?.close(); } catch { /* already gone */ } setWin(null); }, []);
@@ -87,12 +89,24 @@ function MiniClock({ win, state, item, off }: { win: Window; state: ClockState; 
   return <span className={`pl-clock${off ? ' off' : ''}`} role="timer" aria-label="Time on it today, not logged yet" data-testid="mini-clock">{fmtClock(elapsed(state, item, nowMs()))}</span>;
 }
 
+/** What the pause is for and how long it has been ("Phone call · 6 min"), redrawn by the small window's own timer. */
+function MiniSince({ win, label, at }: { win: Window; label: string; at: number }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const h = win.setInterval(() => setTick((n) => n + 1), 1000);
+    return () => win.clearInterval(h);
+  }, [win]);
+  return <p className="pl-since" role="status" data-testid="mini-since">{sinceLine(label, at, nowMs())}</p>;
+}
+
 export interface MiniProps {
   win: Window;
   /** The colour of the panel, as in the hub. */
   kind: string;
   /** What's on, when it's an item that has been started. */
   on?: { id: string; title: string; label: string; paused: boolean };
+  /** Paused for a reason (the "miniStay" switch): what for, and since when. */
+  since?: { label: string; at: number };
   /** Shown when nothing is on: what the hub is showing instead. */
   idle: string;
   clock: ClockState;
@@ -110,7 +124,7 @@ export interface MiniProps {
   onHub: () => void;
 }
 
-export function MiniPlayer({ win, kind, on, idle, clock, line, sheet, pausing, readOnly, onPause, onResume, onDone, onStuck, onHub }: MiniProps) {
+export function MiniPlayer({ win, kind, on, since, idle, clock, line, sheet, pausing, readOnly, onPause, onResume, onDone, onStuck, onHub }: MiniProps) {
   const body = (
     <div className="player-page">
       <section className={`pl-stage pl-mini k-${kind}`} aria-label="Now working on" data-testid="mini" data-item={on?.id ?? ''}>
@@ -122,6 +136,7 @@ export function MiniPlayer({ win, kind, on, idle, clock, line, sheet, pausing, r
               <MiniClock win={win} state={clock} item={on.id} off={on.paused} />
               <button type="button" className="pl-x" onClick={onHub} data-testid="mini-hub">Open the hub</button>
             </div>
+            {on.paused && since && <MiniSince win={win} label={since.label} at={since.at} />}
             {line}
             <div className="pl-mini-row">
               {on.paused

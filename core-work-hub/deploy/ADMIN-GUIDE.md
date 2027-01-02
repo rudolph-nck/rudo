@@ -463,6 +463,22 @@ All five start **off**; with all of them off the hub behaves exactly as build 38
 5. *Inside the ticket:* an analyst adds two steps, ticks one, and presses Get approval with one line. On your PC press Not yet with a reason. The analyst sees it on the ticket and in the player; nothing changed in Service Desk.
 6. *Manager's view:* open Overview: "Needs your call" shows one card. Press Talk first on one (a Teams chat opens, the card leaves until the next business day) and Approve on another. Open the hub as a viewer: the old "Needs you" shows and no "Too much" mark anywhere.
 
+## 12c. Two more switches (Settings → Features)
+
+Both start **off** and both need **Now working on (the player)**.
+
+| Switch | What it turns on |
+|---|---|
+| List view with the timer | Each person chooses Player or List on My work (remembered per computer; everyone starts on Player). Also saves how long each interruption took, in both views. |
+| Small player that stays | "Pop out when I start", the small player staying open across hub pages, and the interruption shown in it. Separate because the small player depends on Edge. |
+
+- **Interruption minutes** are saved when the person resumes after a Teams message, walk-up, phone call or email: whole minutes, 1 to 480. Nothing is saved for a break, an urgent ticket, a pause under 30 seconds, or a pause never resumed that day. The Interruptions page (manager only) shows "Time lost to interruptions"; each person sees their own in Where today went. Like every change, the minutes are also in the audit log, which managers and leadership viewers can open.
+- **Not in this build:** timing help given to a teammate. It is planned with the time-off assignment rules.
+
+**Live checks**
+1. *List view:* switch it on. On My work choose List, Start a row, Pause → Phone call, wait two minutes, Resume. Where today went shows Interruptions 0h 02m, and your Interruptions page shows it under that person.
+2. *Small player (real Edge):* switch it on, tick "Pop out when I start", press Start, then open the Board. The small window opens, stays on top of other programs and keeps ticking. If it does not open, leave this switch off; nothing else depends on it.
+
 ## 13. Data, privacy and security
 
 - **Stored:** ticket metadata only (ID, subject, status, technician, dates, SLA, department, sub-category). No descriptions or notes (they can be viewed live in a ticket's details, see below, but are never saved). Card/account-number patterns in subjects are masked.

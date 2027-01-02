@@ -12,7 +12,7 @@ import {
 
 const keyFor = (me: string) => `cwh.clock.${me}`;
 /** Tests can move the clock's "now" without waiting: window.__cwhClockSkew = ms to add. */
-const nowMs = () => Date.now() + (Number((globalThis as { __cwhClockSkew?: number }).__cwhClockSkew) || 0);
+export const nowMs = () => Date.now() + (Number((globalThis as { __cwhClockSkew?: number }).__cwhClockSkew) || 0);
 
 function read(me: string): ClockState {
   let raw: string | null = null;

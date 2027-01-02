@@ -1,5 +1,6 @@
 import { BrandMark } from './components/logo';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { MiniStayProvider } from './components/player/MiniStay';
 import { splash } from './components/Splash';
 import { Standup } from './views/Standup';
 import { Training } from './views/Training';
@@ -446,6 +447,7 @@ function Shell() {
     <NavCtx.Provider value={{ ...route, go }}>
       <PresenceProvider>
       <UiProvider>
+      <MiniStayProvider>
         <div className={`app ${collapsed ? 'collapsed' : ''}`}>
           <ErrorBoundary fallback={<nav className="sidebar" aria-label="Menu"><a className="btn" href="#/overview" style={{ margin: 12 }}>Overview</a></nav>}><Sidebar collapsed={collapsed} onToggle={toggle} sectionId={sectionId} /></ErrorBoundary>
           <main className="main" tabIndex={-1} style={{ outline: 'none' }}>
@@ -505,6 +507,7 @@ function Shell() {
         <ErrorBoundary fallback={null}><RoutineRunner /></ErrorBoundary>
         <ErrorBoundary fallback={null}><CommandPalette /></ErrorBoundary>
         <ErrorBoundary fallback={null}><WeeklyAutoPost /></ErrorBoundary>
+      </MiniStayProvider>
       </UiProvider>
       </PresenceProvider>
     </NavCtx.Provider>

@@ -241,6 +241,8 @@ export interface PlayerPrefs {
   updRun?: number;
   /** Requester updates put off for now (ticket ids). */
   updLater?: string[];
+  /** The interruption the clock is paused for (its id in the tally, and the item that was on), so its length can be saved on return. */
+  intr?: { id: string; item: string };
 }
 
 export type PlayerCard = 'takeover' | 'relay' | 'intake' | 'update' | 'handed' | 'item' | 'empty';

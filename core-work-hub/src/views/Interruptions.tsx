@@ -4,7 +4,9 @@ import { useMemo, useState } from 'react';
 import { useHub } from '../store/hub';
 import { ChartCard, RankedBars, StackedColumns, StackedRows, type Series } from '../components/charts';
 import { findPerson } from '../model/logic';
-import { INTERRUPT_KINDS, interruptReport, sourceLabel, type InterruptPeriod } from '../model/interrupts';
+import { INTERRUPT_KINDS, interruptReport, interruptTime, sourceLabel, type InterruptPeriod } from '../model/interrupts';
+import { isOn } from '../model/features';
+import { fmtHm } from '../model/listview';
 import { INTERRUPT_LABEL } from '../model/types';
 import { useNow } from './Notifications';
 
@@ -21,11 +23,13 @@ const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`;
 const when = (ts: string) => new Date(ts).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export function Interruptions() {
-  const { state } = useHub();
+  const { state, me, role } = useHub();
   const now = useNow(5 * 60_000);
   const [period, setPeriod] = useState<InterruptPeriod>('30d');
   const [who, setWho] = useState('');
   const r = useMemo(() => interruptReport(state, period, now), [state, period, now]);
+  // How long they took (the "listView" switch): the manager sees everyone's, each person their own, nobody else's.
+  const timeRows = useMemo(() => (isOn(state.config, 'listView') ? interruptTime(state, me, period, now) : []), [state, me, period, now]);
   const name = (u: string) => findPerson(state.config, u)?.name ?? u;
   const people = r.people;
   const busiest = people[0]?.total ? people[0] : undefined;
@@ -100,6 +104,33 @@ export function Interruptions() {
           />
         </ChartCard>
       </div>
+
+      {timeRows.length > 0 && (
+        <section className="panel" aria-labelledby="ir-time-h" data-testid="ir-time">
+          <div className="panel-head">
+            <h2 id="ir-time-h" className="grow">Time lost to interruptions <span className="muted">({PERIOD[period].toLowerCase()})</span></h2>
+          </div>
+          <p className="small muted" style={{ margin: '0 16px 10px' }}>
+            Timed from Pause (with a reason) until the person came back to their work. An interruption nobody came back from that day has no time, rather than a guess.
+            {role === 'manager' ? ' You see everyone’s; each person sees only their own row.' : ' This is your own row. Only you and your manager see it; teammates see counts.'}
+          </p>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Person</th><th className="num">Total</th>{SERIES.map((x) => <th key={x.key} className="num">{x.label}</th>)}<th className="num">Timed</th></tr></thead>
+              <tbody>
+                {timeRows.map((t) => (
+                  <tr key={t.user} data-testid="ir-time-row" data-user={t.user}>
+                    <td className="nowrap">{name(t.user)}</td>
+                    <td className="num strong">{fmtHm(t.minutes)}</td>
+                    {INTERRUPT_KINDS.map((k) => <td key={k} className="num">{t.byKind[k] ? fmtHm(t.byKind[k]) : <span className="muted">—</span>}</td>)}
+                    <td className="num small">{t.timed} of {t.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <section className="panel" aria-labelledby="ir-h">
         <div className="panel-head">

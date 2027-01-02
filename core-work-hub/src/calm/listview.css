@@ -1,0 +1,100 @@
+/* My work as a list with the timer (the "listView" switch). Loaded with the list view only; every rule is under
+   .list-page or an lv- class, so nothing here touches the player. Colours come from the player's --pl-* variables
+   (and the theme's own), so the Addition Financial theme carries over without anything extra. */
+
+.lv-choice { margin-left: auto; align-self: center; flex: none; }
+.lv-choice button { min-height: 32px; }
+.pl-head:has(.lv-choice) { align-items: center; flex-wrap: wrap; row-gap: 6px; }
+
+/* The list scrolls as a page (the player does not), and the clock bar stays at the top of it. */
+.main:has(.player-page.list-page) { overflow: auto; }
+.page.player-page.list-page { flex: none; min-height: 0; max-width: 1320px; padding-bottom: 28px; gap: 12px; }
+
+.lv-bar { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border-radius: 14px; background: var(--pl-bg, var(--pl-calm)); color: var(--pl-ink); box-shadow: 0 6px 14px -10px rgba(0, 0, 0, 0.55); }
+.lv-bar.k-ticket { --pl-bg: var(--pl-ticket); }
+.lv-bar.k-project { --pl-bg: var(--pl-project); }
+.lv-bar.k-upkeep { --pl-bg: var(--pl-upkeep); }
+.lv-bar.k-p1 { --pl-bg: var(--pl-p1); }
+.lv-bar.k-calm { --pl-bg: var(--pl-calm); }
+.lv-bar.has-sheet { max-height: calc(100dvh - 76px); overflow-y: auto; overscroll-behavior: contain; }
+.lv-bar-main { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.lv-bar-what { flex: 1 1 auto; min-width: 0; }
+.lv-bar-title { margin: 2px 0; font-size: 18px; line-height: 1.25; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-bar .pl-meta { font-size: 13px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-bar [data-testid='lv-idle'] .pl-meta { white-space: normal; }
+.lv-bar .pl-clock { flex: none; }
+.lv-bar-btns { flex: none; display: flex; align-items: center; gap: 10px; }
+.lv-bar-note { margin: 0; font-size: 12.5px; color: var(--pl-ink-2); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
+.lv-bar-note .pl-popout { margin-left: auto; min-height: 0; font-size: 12.5px; }
+.lv-card-open.pl-stage { padding: 18px 20px; overflow: visible; }
+.lv-card-open .pl-between { margin: 0; }
+
+.lv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+.lv-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.lv-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 4px 14px 10px; min-width: 0; }
+.lv-card h2, .lv-asks h2 { margin: 12px 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.lv-card h2 .n, .lv-asks h2 .n { text-transform: none; letter-spacing: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lv-card h2 .note { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.lv-asks:empty { display: none; }
+.lv-asks { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 4px 14px 12px; }
+
+.lv-rows { list-style: none; margin: 0; padding: 0; }
+.lv-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.lv-row:first-child { border-top-color: transparent; }
+.lv-row.on { background: var(--accent-soft); margin: 0 -14px; padding: 8px 14px; border-radius: 8px; border-top-color: transparent; }
+.lv-row.on + .lv-row { border-top-color: transparent; }
+.lv-row.k-ticket .pl-art { --pl-tile: var(--pl-ticket); }
+.lv-row.k-project .pl-art { --pl-tile: var(--pl-project); }
+.lv-row.k-upkeep .pl-art { --pl-tile: var(--pl-upkeep); }
+.lv-row.k-p1 .pl-art { --pl-tile: var(--pl-p1); }
+.lv-row.k-update .pl-art { --pl-tile: var(--pl-update); }
+.lv-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.lv-title { max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: 4px; }
+.lv-title.plain { cursor: default; }
+.lv-title:not(.plain):hover { text-decoration: underline; text-underline-offset: 3px; }
+.lv-title:focus-visible { outline: none; box-shadow: var(--focus); }
+.lv-meta { max-width: 100%; font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv-side { display: flex; align-items: center; gap: 12px; }
+.lv-time { min-width: 96px; text-align: right; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lv-act { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.lv-act .btn { min-width: 84px; }
+.lv-act .btn.ghost { min-width: 0; }
+.lv-foot { margin: 0; padding: 8px 0 2px; font-size: 13px; color: var(--text-3); }
+
+.lv-day { position: sticky; top: 112px; padding: 12px 14px 12px; }
+.lv-day h3 { margin: 0 0 2px; font-size: 16px; }
+.lv-big { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lv-small { margin: 2px 0 0; font-size: 12.5px; color: var(--text-3); }
+.lv-bars { margin: 10px 0 6px; }
+.lv-barrow { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; margin: 7px 0; font-size: 13.5px; }
+.lv-barrow dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv-barrow dd { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) 58px; align-items: center; gap: 8px; }
+.lv-barrow i { display: block; height: 10px; border-radius: 5px; background: var(--accent); }
+.lv-barrow.lost { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.lv-barrow.lost i { background: var(--text-3); }
+.lv-barrow b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lv-privacy { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+/* ---- narrower: the panel drops below the list */
+@container (max-width: 900px) {
+  .lv-grid { grid-template-columns: minmax(0, 1fr); }
+  .lv-day { position: static; }
+  .lv-card h2 .note { margin-left: 0; flex-basis: 100%; }
+}
+/* ---- phone width: the bar's buttons go under the title, the row's chip and time under its text */
+@container (max-width: 620px) {
+  .lv-bar { padding: 10px 12px; gap: 8px; }
+  .lv-bar-main { flex-wrap: wrap; gap: 6px 12px; }
+  .lv-bar-what { flex-basis: 100%; }
+  .lv-bar-title { font-size: 16px; }
+  .lv-bar .pl-clock { font-size: 26px; }
+  .lv-bar-btns { margin-left: auto; gap: 6px; }
+  .lv-bar-btns .pl-btn { min-height: 40px; padding: 0 12px; }
+  .lv-bar-note span + span { display: none; }
+  .lv-row { grid-template-columns: 38px minmax(0, 1fr) auto; }
+  .lv-row > .lv-side { grid-column: 2; grid-row: 2; gap: 8px; }
+  .lv-row > .lv-side:empty { display: none; }
+  .lv-row > .lv-act { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; align-items: stretch; }
+  .lv-time { min-width: 0; text-align: left; }
+  .lv-act .btn { min-width: 72px; }
+}

@@ -22,6 +22,7 @@ import { closeOutList } from '../model/closeout';
 import { MyDirectives } from '../components/Directives';
 import { isOn } from '../model/features';
 import { Player } from './Player';
+import { useWorkView } from '../components/player/view';
 import { Desk } from './Desk';
 import { deskFor } from '../model/desk';
 import { DeskEscalations, DeskNudges } from '../components/desk/Nudge';
@@ -104,6 +105,7 @@ export function MyWork() {
   const { go, param } = useNav();
   // The dispatcher's desk (the "desk" switch): whoever is on support or covering gets the desk here, their own work one tap away.
   const [deskMode, setDeskMode] = useDeskMode(me);
+  const [workView, setWorkView] = useWorkView(me); // Player or List (the "listView" switch); this computer only
   const onDesk = useMemo(() => deskFor(hubState, me, now).on, [hubState, me, now]);
   // Arriving from a "Needs you" tile: go straight to that section.
   useEffect(() => {
@@ -496,7 +498,7 @@ export function MyWork() {
   const escDialog = param === 'escalations' ? <DeskEscalations dialog onClose={() => go('mine')} /> : null;
   if (onDesk && deskMode === 'desk') return <>{<Desk rest={page} onMine={() => setDeskMode('mine')} />}{escDialog}</>;
   const toDesk = onDesk ? <button type="button" className="btn sm" onClick={() => setDeskMode('desk')} data-testid="dk-to-desk">Back to the desk</button> : undefined;
-  return <>{isOn(cfg, 'player') ? <Player rest={page} head={toDesk} /> : page}{escDialog}</>;
+  return <>{isOn(cfg, 'player') ? <Player rest={page} head={toDesk} choice={isOn(cfg, 'listView') ? { view: workView, set: setWorkView } : undefined} /> : page}{escDialog}</>;
 }
 
 const KIND_ORDER: WorkKind[] = ['Support', 'Maintenance', 'Project', 'Ungraded'];

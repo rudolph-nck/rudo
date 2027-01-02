@@ -113,7 +113,7 @@ function describeRead(e: HubEvent, cfg: HubConfig): string {
     case 'away.set':
       return e.data.until ? `stepped away (${e.data.kind ?? 'away'})` : 'came back';
     case 'interrupt.note':
-      return 'added a remark to an interruption';
+      return (e.data as { minutes?: unknown }).minutes !== undefined ? 'saved how long an interruption took' : 'added a remark to an interruption';
     case 'backlog.plan': {
       const d = e.data;
       const parts = [d.priority !== undefined && `priority ${fmt(d.priority)}`, d.owner !== undefined && `owner ${who(d.owner)}`, d.target !== undefined && `target ${fmt(d.target)}`, d.note !== undefined && 'note'].filter(Boolean);
