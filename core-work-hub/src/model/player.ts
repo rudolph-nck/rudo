@@ -376,15 +376,29 @@ export const panelKind = (i: WorkItem): PanelKind => (i.priority === 'P1' || i.e
 export const kindWords = (i: WorkItem) => (isProject(i) ? 'Project' : i.source === 'SD' && i.source_id ? `Ticket #${i.source_id}` : i.bucket === 'Maintenance' ? 'Maintenance' : 'Hub item');
 
 /** The small built-in pictures. Chosen by system, then by the kind of work. */
-export type ArtKey = 'printer' | 'network' | 'server' | 'mail' | 'people' | 'phone' | 'shield' | 'backup' | 'laptop' | 'folder' | 'project' | 'upkeep' | 'ticket';
+export type ArtKey = 'core' | 'scheduler' | 'transfer' | 'documents' | 'digital' | 'atm' | 'payments' | 'lending' | 'code' | 'printer' | 'network' | 'server' | 'mail' | 'people' | 'phone' | 'shield' | 'backup' | 'laptop' | 'folder' | 'project' | 'upkeep' | 'ticket';
 const ART_WORDS: [ArtKey, RegExp][] = [
+  // The platforms a credit union's core team looks after come first: a product name says more than a general word.
+  // Short names are matched as whole words so "ach" is not found in "reach", nor "atm" in "treatment".
+  ['code', /power ?ons?\b|python|\bscripts?\b|specfile|powershell/i],
+  ['scheduler', /opcon|\bsma\b|batch|job schedul|scheduled job|power automate/i],
+  ['transfer', /\bs?ftp\b|file transfer|moveit/i],
+  ['atm', /\b[ai]tms?\b|hyosung|\bcards?\b|debit|credit card/i],
+  ['payments', /\bach\b|zelle|\bwires?\b|bill ?pay|payments?\b|alacrit/i],
+  ['lending', /meridian ?link|temenos|akcelerant|akuvo|open ?close|\bloans?\b|lending|mortgage|collections/i],
+  ['digital', /lumin|\bolb\b|online banking|mobile banking|digital banking|glia/i],
+  ['documents', /lanvera|synergy|image ?center|imaging|statements?\b|docusign|e-?sign|symform/i],
+  ['core', /symitar|episys|\baix\b|\bp(9|10|11)\b|fail ?over|data ?cent(er|re)|core banking|rate changes?/i],
+  ['shield', /patriot officer|\bbsa\b|\baml\b|\bofac\b/i],
+  ['people', /synapsys/i],
+  ['server', /\barcu\b|data warehouse/i],
   ['printer', /print|scan|copier/i],
   ['phone', /phone|voice|teams|call|telephon/i],
   ['folder', /sharepoint|file share|folder|document|drive/i],
   ['mail', /mail|exchange|365|outlook|m365|dmarc/i],
   ['backup', /backup|restore|veeam|\bdr\b|archive|storage|\bsan\b/i],
   ['network', /network|vpn|firewall|wi-?fi|switch|dns|tls|certificate/i],
-  ['server', /server|vmware|esx|host|patch|core banking|symitar|database|sql/i],
+  ['server', /server|vmware|esx|host|patch|database|sql/i],
   ['shield', /security|mfa|passkey|compliance|intune|defender|audit/i],
   ['people', /directory|entra|account|access|new hire|leaver|onboard|permission/i],
   ['laptop', /laptop|endpoint|desktop|keyboard|display|monitor|workstation/i],

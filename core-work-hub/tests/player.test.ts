@@ -7,6 +7,7 @@ import { describeEvent } from '../src/components/describe';
 import {
   canAutoStart, doneKind, doneMessage, hoursOf, isStuck, lookAgainChoices, matchWaitStatus, minutesToday, nextAfter, NO_CLOCK, offerTicket, playerView,
   relayMessage, relayTo, relaysFor, roundMinutes, stuckMessage, tallyKind, taskDoneMessage, timeBucketFor, topReady,
+  artFor,
 } from '../src/model/player';
 import type { HubConfig, HubEvent, TicketsSnapshot } from '../src/model/types';
 
@@ -328,5 +329,25 @@ describe('the limit after closing or parking in Service Desk from the hub', () =
     // Before the close it counts, player on or not.
     const before = replay(on, snapOf([a, b, c]), base);
     expect(checkWip(before, before.items.get(ids[2])!, 'wes', 'Doing').ok).toBe(false);
+  });
+});
+
+describe('pictures for the core team’s platforms', () => {
+  const pic = (title: string) => artFor({ config: { systems: [] } } as unknown as Parameters<typeof artFor>[0], { title, bucket: 'Support' } as unknown as Parameters<typeof artFor>[1]);
+  it.each([
+    ['Symitar failover to the primary data center', 'core'], ['Upgrade secondary box from p9 to p11', 'core'], ['Rate changes for January', 'core'],
+    ['OpCon job failed overnight', 'scheduler'], ['Power Automate flow stopped', 'scheduler'], ['SFTP folder for a new vendor', 'transfer'],
+    ['Lanvera statements missing', 'documents'], ['DocuSign template update', 'documents'], ['Synergy search slow', 'documents'],
+    ['Lumin Digital login errors', 'digital'], ['OLB outage', 'digital'], ['Glia chat not loading', 'digital'],
+    ['Hyosung ATM offline at branch', 'atm'], ['ACH file rejected', 'payments'], ['Zelle enrolment failing', 'payments'],
+    ['MeridianLink decision rules', 'lending'], ['Temenos queue stuck', 'lending'], ['Akuvo import', 'lending'], ['OpenClose sync', 'lending'],
+    ['Run PowerOn for the dev team', 'code'], ['Python job for report', 'code'], ['Patriot Officer alert export', 'shield'],
+    ['Synapsys tracker missing', 'people'], ['ARCU load failed', 'server'], ['Server patching window', 'server'],
+    ['Printer on floor 2', 'printer'],
+  ])('%s → %s', (title, want) => { expect(pic(title)).toBe(want); });
+  it('short names only match as whole words', () => {
+    expect(pic('Reach the vendor about treatment')).toBe('ticket');
+    expect(pic('Discard old laptop')).toBe('laptop');
+    expect(pic('Teach the batch team')).toBe('scheduler');
   });
 });
