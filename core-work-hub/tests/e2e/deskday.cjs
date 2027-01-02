@@ -8,12 +8,13 @@ const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.e
 const SHOTS = process.env.DESKDAY_SHOTS; // a folder: also save screenshots there
 const lib = require('./player-lib.cjs');
 
-/** Milliseconds from now to `hour:min` on the next workday (today, on a workday). */
+// The whole test runs on a fixed Wednesday, so it reads the same on a weekend, a holiday or the day a demo shift ends.
+const FIXED = new Date('2027-01-20T15:00:00Z');
+/** Milliseconds from the fixed start to `hour:min` that day. */
 const skewTo = (hour, min = 0) => {
-  const d = new Date();
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+  const d = new Date(FIXED);
   d.setHours(hour, min, 0, 0);
-  return d.getTime() - Date.now();
+  return d.getTime() - FIXED.getTime();
 };
 
 let b;
@@ -25,6 +26,7 @@ let b;
   const open = async (query, hour, min = 0, { size = { width: 1366, height: 768 }, scheme = 'light', who = 'trey' } = {}) => {
     await ctx?.close();
     ({ ctx, p } = await lib.openHub(b, { size, scheme, onError: (e) => { errs.push(e.message); console.log('     pageerror:', e.message.slice(0, 300)); } }));
+    await ctx.clock.install({ time: FIXED });
     await p.goto('about:blank');
     await p.evaluate((ms) => { window.name = `skew:${ms}`; }, skewTo(hour, min));
     await p.goto(`${file}?demo&${query}&as=${who}#/mine`);
