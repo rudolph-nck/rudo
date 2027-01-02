@@ -472,7 +472,7 @@ Both start **off** and both need **Now working on (the player)**.
 | List view with the timer | Each person chooses Player or List on My work (remembered per computer; everyone starts on Player). Also saves how long each interruption took, in both views. |
 | Small player that stays | "Pop out when I start", the small player staying open across hub pages, and the interruption shown in it. Separate because the small player depends on Edge. |
 
-- **Interruption minutes** are saved when the person resumes after a Teams message, walk-up, phone call or email: whole minutes, 1 to 480. Nothing is saved for a break, an urgent ticket, a pause under 30 seconds, or a pause never resumed that day. The Interruptions page (manager only) shows "Time lost to interruptions"; each person sees their own in Where today went. Like every change, the minutes are also in the audit log, which managers and leadership viewers can open.
+- **Interruption minutes** are saved when the person resumes after a Teams message, walk-up, phone call or email: whole minutes, 1 to 480. Nothing is saved for a break, an urgent ticket, a pause under 30 seconds, or a pause never resumed that day. The Interruptions page (manager only) shows "Time lost to interruptions"; each person sees their own in Where today went. The audit export leaves the minutes out for everyone except the manager and the person themselves.
 - **Not in this build:** timing help given to a teammate. It is planned with the time-off assignment rules.
 
 **Live checks**

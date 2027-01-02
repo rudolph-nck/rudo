@@ -27,7 +27,7 @@ function shortStamp(ts: string, now = new Date()) {
 }
 
 export function Audit() {
-  const { state, problems } = useHub();
+  const { state, problems, me } = useHub();
   const { openItem } = useUi();
   const cfg = state.config;
   const [who, setWho] = useState('');
@@ -48,6 +48,14 @@ export function Audit() {
   }, [state.audit, state.items, who, q, onlyRejected, decisions, cfg]);
   const name = (u?: string) => findPerson(cfg, u)?.name ?? u ?? '';
 
+  // How long an interruption took is for the manager and the person themselves: it is left out of anyone else's export.
+  const seesMinutes = findPerson(cfg, me)?.role === 'manager';
+  const shown = (a: (typeof state.audit)[number]): unknown => {
+    const d = a.event.data as Record<string, unknown> | undefined;
+    if (a.event.type !== 'interrupt.note' || !d || !('minutes' in d) || seesMinutes || a.file === me) return d;
+    const { minutes: _m, ...rest } = d;
+    return rest;
+  };
   const exportCsv = () =>
     download(
       `core-hub-audit-${todayISO()}.csv`,
@@ -55,7 +63,7 @@ export function Audit() {
         ['ts', 'file', 'user_field', 'type', 'item', 'title', 'description', 'before', 'data', 'rejected'],
         ...state.audit.map((a) => {
           const it = 'item' in a.event && a.event.item ? state.items.get(a.event.item) : undefined;
-          return [a.event.ts, a.file, a.event.user, a.event.type, 'item' in a.event ? a.event.item : '', it?.title, describeEvent(a.event, cfg), JSON.stringify(a.event.before ?? {}), JSON.stringify(a.event.data), a.rejected];
+          return [a.event.ts, a.file, a.event.user, a.event.type, 'item' in a.event ? a.event.item : '', it?.title, describeEvent(a.event, cfg), JSON.stringify(a.event.before ?? {}), JSON.stringify(shown(a)), a.rejected];
         }),
       ]),
     );

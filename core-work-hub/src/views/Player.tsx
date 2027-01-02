@@ -137,6 +137,13 @@ export function Player({ rest, head, choice, headless }: {
   const getNext = (fromId: string) => {
     setSheet(null);
     after.current = fromId;
+    // Finished or parked while still paused for an interruption: the interruption ends here, so a later Start
+    // can't save hours against it.
+    const was = clock.state.interrupted;
+    if (prefs.intr?.item === fromId) {
+      if (was?.item === fromId) saveInterruption(fromId, was.kind as PauseReason, clockNow() - was.at);
+      else setPrefs({ intr: undefined });
+    }
     // A piece of real work is finished or parked: owed updates may play again (at most three in a row).
     setPrefs((p) => ({ pin: undefined, passed: [...new Set([...(p.passed ?? []), fromId])], updRun: 0 }));
   };

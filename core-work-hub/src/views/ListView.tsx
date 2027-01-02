@@ -291,7 +291,7 @@ export function ListView(p: ListViewProps) {
           <p className="lv-small lv-privacy" data-testid="lv-privacy">
             The running clock stays on this computer. Minutes you confirm at Done or Stuck are logged in the team’s shared folder, where the team’s pages show logged hours.
             {role === 'manager' ? ' How long interruptions took is saved there too: the hub’s pages show it to you, and to each person for their own.' : ' How long your interruptions took is saved there too: the hub’s pages show it only to you and your manager.'}
-            {' '}Like every change, both are in the audit log, which managers and leadership can open.
+            {' '}Like every change, logged hours are in the audit log, which managers and leadership can open; interruption minutes are left out of it for anyone but your manager.
           </p>
         </aside>
       </div>
